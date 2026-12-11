@@ -20,13 +20,14 @@
       <img src="docs/assets/platform-icons/macos.svg" height="34" alt="Apple logo"><br>
       <strong>macOS</strong><br>
       <sub>Apple silicon · Intel</sub><br><br>
-      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest#assets">Release downloads</a>
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-macOS-universal.zip">Download ZIP</a>
     </td>
     <td align="center" width="200">
       <img src="docs/assets/platform-icons/linux.svg" height="34" alt="Linux Tux logo"><br>
       <strong>Linux</strong><br>
       <sub>x64 · ARM64</sub><br><br>
-      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest#assets">Release downloads</a>
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Linux-x64.tar.gz">x64</a> ·
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Linux-arm64.tar.gz">ARM64</a>
     </td>
   </tr>
 </table>
