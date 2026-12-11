@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#161617">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161617" id="theme-color">
+<meta name="color-scheme" content="dark light">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,7 +24,8 @@
 <!-- ============ SIGN IN ============ -->
 <main id="login" class="login" hidden>
   <section class="login-card">
-    <img class="wordmark" src="/wordmark.png" alt="Programming with anything">
+    <img class="wordmark on-dark" src="/wordmark.png" alt="Programming with anything">
+    <img class="wordmark on-light" src="/wordmark-light.png" alt="Programming with anything">
     <form id="login-form" class="login-form" autocomplete="off" novalidate>
       <label for="key" class="micro" data-i18n="keyLabel">Clave de acceso</label>
       <input id="key" name="key" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false"
@@ -53,12 +54,15 @@
 
   <aside id="drawer" class="drawer" aria-hidden="true">
     <div class="drawer-head">
-      <img src="/wordmark.png" alt="Programming with anything" class="drawer-logo">
+      <img src="/wordmark.png" alt="Programming with anything" class="drawer-logo on-dark">
+      <img src="/wordmark-light.png" alt="Programming with anything" class="drawer-logo on-light">
     </div>
     <button id="new-chat" class="row-btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat">Nuevo chat</span></button>
+    <label class="search"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input id="search" type="search" placeholder="Buscar chats" data-i18n-placeholder="searchChats" autocomplete="off" enterkeyhint="search"></label>
     <div class="micro section-label" data-i18n="projects">Proyectos</div>
     <nav id="projects" class="projects"></nav>
     <div class="drawer-foot">
+      <button id="theme-btn" class="icon-btn" aria-label="Tema"><svg viewBox="0 0 24 24"><use id="theme-icon" href="#i-theme-auto"/></svg></button>
       <button id="logout" class="row-btn quiet"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span data-i18n="logout">Cerrar sesión</span></button>
       <a class="icon-btn" href="https://github.com/Marco260104/Programming-with-anything" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg viewBox="0 0 24 24" class="fill"><use href="#i-github"/></svg></a>
       <a class="icon-btn" href="https://t.me/neura_flok" target="_blank" rel="noopener noreferrer" aria-label="Telegram"><svg viewBox="0 0 24 24" class="fill"><use href="#i-telegram"/></svg></a>
@@ -68,7 +72,8 @@
 
   <section id="timeline" class="timeline" aria-live="polite">
     <div id="empty" class="empty">
-      <img src="/logo.png" alt="" class="empty-logo">
+      <img src="/logo.png" alt="" class="empty-logo on-dark">
+      <img src="/logo-light.png" alt="" class="empty-logo on-light">
       <h2 data-i18n="emptyTitle">¿En qué deberíamos trabajar?</h2>
       <p id="empty-hint" class="micro" hidden></p>
     </div>
@@ -102,6 +107,9 @@
   <symbol id="i-telegram" viewBox="0 0 24 24"><path d="M21.94 4.3 18.8 19.12c-.24 1.04-.86 1.3-1.73.81l-4.78-3.52-2.3 2.22c-.26.26-.47.47-.96.47l.34-4.86 8.86-8c.38-.34-.09-.53-.6-.19L6.68 13 1.97 11.53c-1.02-.32-1.04-1.02.22-1.51L20.6 2.94c.85-.32 1.6.19 1.34 1.36z"/></symbol>
   <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-shield-warn" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM12 8v5M12 16.5v.01"/></symbol>
+  <symbol id="i-theme-auto" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 3v18"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
 </svg>
 </body>

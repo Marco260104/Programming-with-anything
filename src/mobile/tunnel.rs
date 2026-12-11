@@ -222,6 +222,79 @@ fn fetches(host: &str, ip: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// Processes as `(pid, executable path)`, for this app's binary name and cloudflared's.
+fn processes(app_name: &str) -> Vec<(u32, String)> {
+    #[cfg(windows)]
+    let output = {
+        let filter = format!("Name='{BINARY}' OR Name='{}'", app_name.replace('\'', ""));
+        hidden(Command::new("powershell.exe").args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!("Get-CimInstance Win32_Process -Filter \"{filter}\" | ForEach-Object {{ \"$($_.ProcessId)|$($_.ExecutablePath)\" }}"),
+        ]))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    };
+    #[cfg(not(windows))]
+    let output = {
+        let _ = app_name;
+        Command::new("ps").args(["-eo", "pid=,args="]).stdin(Stdio::null()).stderr(Stdio::null()).output()
+    };
+    let Ok(output) = output else { return Vec::new() };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let (pid, rest) = if cfg!(windows) { line.split_once('|')? } else { line.split_once(' ')? };
+            // On Unix `args` is the command line; its first word is the program.
+            let path = if cfg!(windows) { rest.trim() } else { rest.trim().split(' ').next()? };
+            Some((pid.trim().parse().ok()?, path.to_owned()))
+        })
+        .collect()
+}
+
+/// Which of `processes` to stop: the cloudflared copies installed in `tools` that
+/// are left from an earlier run. Nothing when another window of the app is
+/// open, since those tunnels may be its own.
+fn orphans(processes: &[(u32, String)], tools: &Path, app_name: &str, own_pid: u32) -> Vec<u32> {
+    let file_name = |path: &str| Path::new(path).file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let another_window = processes
+        .iter()
+        .any(|(pid, path)| *pid != own_pid && file_name(path).as_deref() == Some(app_name.to_lowercase().as_str()));
+    if another_window {
+        return Vec::new();
+    }
+    let ours = tools.join(BINARY);
+    let same = |path: &str| {
+        if cfg!(windows) { path.eq_ignore_ascii_case(&ours.to_string_lossy()) } else { Path::new(path) == ours }
+    };
+    processes.iter().filter(|(_, path)| same(path)).map(|(pid, _)| *pid).collect()
+}
+
+/// Stop tunnels left running when the app was closed by force (a crash or the
+/// task manager), so none stays open in the background. Run once at startup.
+pub fn sweep_orphans(tools: &Path) -> usize {
+    let Some(app_name) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())) else {
+        return 0;
+    };
+    if !tools.join(BINARY).exists() {
+        return 0;
+    }
+    let found = orphans(&processes(&app_name), tools, &app_name, std::process::id());
+    for pid in &found {
+        let mut command = if cfg!(windows) { Command::new("taskkill") } else { Command::new("kill") };
+        if cfg!(windows) {
+            command.args(["/PID", &pid.to_string(), "/F"]);
+        } else {
+            command.arg(pid.to_string());
+        }
+        let _ = hidden(&mut command).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    found.len()
+}
+
 /// A running quick tunnel. Dropping it stops `cloudflared`.
 pub struct Tunnel {
     child: Child,
@@ -353,6 +426,22 @@ impl Drop for Tunnel {
 mod tests {
     use super::*;
     use crate::mobile::auth::sha256;
+
+    #[test]
+    fn only_this_apps_leftover_tunnels_are_stopped() {
+        let tools = Path::new(if cfg!(windows) { r"C:\data\tools" } else { "/data/tools" });
+        let ours = tools.join(BINARY).to_string_lossy().into_owned();
+        let app = if cfg!(windows) { r"C:\apps\programming-with-anything.exe" } else { "/apps/programming-with-anything" };
+        let name = Path::new(app).file_name().unwrap().to_string_lossy().into_owned();
+        let other = if cfg!(windows) { r"C:\other\cloudflared.exe" } else { "/usr/bin/cloudflared" };
+        let list = vec![(10, app.to_owned()), (20, ours.clone()), (30, other.to_owned())];
+        // Only this window is open: its leftover tunnel goes, someone else's stays.
+        assert_eq!(orphans(&list, tools, &name, 10), vec![20]);
+        // Another window is open: nothing is touched.
+        let mut two = list.clone();
+        two.push((11, app.to_owned()));
+        assert!(orphans(&two, tools, &name, 10).is_empty());
+    }
 
     #[test]
     fn digest_comes_from_the_field_or_the_notes() {

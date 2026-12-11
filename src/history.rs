@@ -72,6 +72,9 @@ pub struct Message {
     pub role: Role,
     pub content: String,
     pub timestamp: u64,
+    /// For an edit's result: the patch that was applied, to show what changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -135,6 +138,9 @@ pub struct Settings {
     pub mention_core: bool,
     pub read_only: bool,
     pub access: Access,
+    /// Mobile access turns itself off after this many minutes without a phone
+    /// using it; 0 keeps it on until it is stopped.
+    pub mobile_idle_minutes: u32,
 }
 
 /// The composer access control: the same three choices as the Electron app.
@@ -165,6 +171,7 @@ impl Default for Settings {
             mention_core: true,
             read_only: false,
             access: Access::Approval,
+            mobile_idle_minutes: 30,
         }
     }
 }
@@ -606,6 +613,7 @@ impl LegacyEvent {
             role,
             content,
             timestamp: self.authored_at.unwrap_or(self.time),
+            changes: None,
         })
     }
 }

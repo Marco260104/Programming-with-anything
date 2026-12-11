@@ -9,6 +9,7 @@ mod e2e;
 mod server;
 mod tunnel;
 
+pub use auth::{Device, Event};
 pub use tunnel::Stage;
 
 use eframe::egui;
@@ -29,6 +30,8 @@ pub enum Command {
     ApproveAll { project: String, chat: String },
     Cancel { project: String, chat: String },
     NewChat { project: String },
+    RenameChat { project: String, chat: String, title: String },
+    DeleteChat { project: String, chat: String },
     Access(String),
 }
 
@@ -84,6 +87,15 @@ fn tools_dir() -> Option<PathBuf> {
     Some(crate::history::data_dir()?.join("Programming-with-anything").join("tools"))
 }
 
+/// Close tunnels an earlier run left behind, in the background.
+pub fn sweep_orphans() {
+    let _ = std::thread::Builder::new().name("mobile-sweep".into()).spawn(|| {
+        if let Some(dir) = tools_dir() {
+            tunnel::sweep_orphans(&dir);
+        }
+    });
+}
+
 impl MobileAccess {
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
@@ -101,13 +113,36 @@ impl MobileAccess {
         self.key.as_deref()
     }
 
-    /// Open sessions (phones signed in right now).
-    pub fn sessions(&self) -> usize {
-        self.live
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map_or(0, |live| live.server.shared.auth.lock().unwrap().session_count())
+    fn with_auth<T>(&self, f: impl FnOnce(&mut auth::Auth) -> T) -> Option<T> {
+        self.live.lock().unwrap().as_ref().map(|live| f(&mut live.server.shared.auth.lock().unwrap()))
+    }
+
+    /// The phones signed in now.
+    pub fn devices(&self) -> Vec<Device> {
+        self.with_auth(|a| a.devices()).unwrap_or_default()
+    }
+
+    /// Sign one phone out; it needs the key to come back.
+    pub fn expel(&self, id: &str) {
+        self.with_auth(|a| a.expel(id));
+    }
+
+    /// Sign every phone out, keeping the same key.
+    pub fn expel_all(&self) {
+        self.with_auth(|a| a.expel_all());
+    }
+
+    /// Sign-ins and failed attempts since the last call.
+    pub fn take_events(&self) -> Vec<Event> {
+        self.with_auth(|a| a.take_events()).unwrap_or_default()
+    }
+
+    /// How long no signed-in phone has asked for anything, while access is on.
+    pub fn idle_for(&self) -> Option<Duration> {
+        if !self.active() {
+            return None;
+        }
+        self.with_auth(|a| a.last_active().elapsed())
     }
 
     pub fn locked(&self) -> bool {

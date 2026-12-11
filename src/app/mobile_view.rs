@@ -5,7 +5,7 @@
 use super::{App, truncate};
 use crate::flow::{self, StepState};
 use crate::history::{Access, Phase, Role};
-use crate::mobile::{Command, Stage, Status};
+use crate::mobile::{Command, Event, Stage, Status};
 use crate::theme::{self, px};
 use crate::widgets;
 use eframe::egui::{self, Align2, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind, Ui};
@@ -31,10 +31,37 @@ fn access_name(access: Access) -> &'static str {
 
 impl App {
     /// Answer every phone request that arrived since the last frame.
-    pub(super) fn serve_mobile(&mut self) {
+    pub(super) fn serve_mobile(&mut self, ctx: &egui::Context) {
         for call in self.mobile.take_calls() {
             let answer = self.mobile_command(call.command);
             let _ = call.reply.send(answer);
+        }
+        // Tell the person on the computer who signs in, and about wrong keys.
+        for event in self.mobile.take_events() {
+            let text = match &event {
+                Event::SignedIn(device) => if self.spanish() {
+                    format!("Nuevo dispositivo conectado: {device}.")
+                } else {
+                    format!("New device signed in: {device}.")
+                },
+                Event::Failed(left) => if self.spanish() {
+                    format!("Intento de acceso móvil con una clave incorrecta. Le quedan {left} intentos.")
+                } else {
+                    format!("Mobile sign-in attempt with a wrong key. {left} tries left.")
+                },
+                Event::Locked => self.t("Acceso móvil bloqueado por intentos fallidos. Genera una clave nueva.", "Mobile sign-in locked after failed attempts. Generate a new key.").to_owned(),
+            };
+            self.notify(text);
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+        // Turn access off when no phone has used it for the chosen time.
+        let minutes = self.ws.settings.mobile_idle_minutes;
+        if minutes > 0 && self.mobile.idle_for().is_some_and(|idle| idle.as_secs() >= u64::from(minutes) * 60) {
+            self.mobile.stop();
+            self.notify(self.t("Acceso móvil apagado por inactividad.", "Mobile access turned off after being idle."));
+        }
+        if self.mobile.active() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(5));
         }
     }
 
@@ -143,6 +170,19 @@ impl App {
                 self.cancel_turn();
                 Ok(json!({ "ok": true }))
             }
+            Command::RenameChat { project, chat, title } => {
+                self.known_chat(&project, &chat)?;
+                if let Some(chat) = self.chat_mut(&project, &chat) {
+                    chat.title = title;
+                    self.dirty = true;
+                }
+                Ok(json!({ "ok": true }))
+            }
+            Command::DeleteChat { project, chat } => {
+                self.known_chat(&project, &chat)?;
+                self.delete_chat(&project, &chat);
+                Ok(json!({ "ok": true }))
+            }
             Command::NewChat { project } => {
                 if !self.ws.projects.iter().any(|p| p.id == project) {
                     return Err("Project not found".into());
@@ -194,7 +234,13 @@ impl App {
                 Role::Assistant => Some(json!({ "role": "assistant", "content": truncate(&m.content, 60_000) })),
                 Role::Tool => flow::stored_result(&m.content).map(|(name, content)| {
                     let failed = content.starts_with("SKIPPED") || content.starts_with("READ_ONLY") || content.contains("Exit code: 1");
-                    json!({ "role": "tool", "name": name, "content": truncate(&content, 6_000), "failed": failed })
+                    json!({
+                        "role": "tool",
+                        "name": name,
+                        "content": truncate(&content, 6_000),
+                        "failed": failed,
+                        "changes": m.changes.as_deref().map(|c| truncate(c, 60_000)),
+                    })
                 }),
             })
             .collect();
@@ -214,6 +260,7 @@ impl App {
                         "index": index,
                         "title": truncate(&flow::step_title(&s.action, es), 200),
                         "detail": if state == "approval" { truncate(&s.action.description(), 20_000) } else { String::new() },
+                        "patch": matches!(s.action, crate::actions::Action::ApplyPatch { .. }),
                         "state": state,
                         "ok": ok,
                         "result": result,
@@ -344,6 +391,9 @@ impl App {
             });
             ui.add_space(6.0);
         }
+        self.encryption_note(ui);
+        ui.add_space(6.0);
+        self.idle_setting(ui);
         if let Some(error) = error {
             ui.add_space(4.0);
             egui::Frame::new()
@@ -445,13 +495,11 @@ impl App {
                 ui.add_space(2.0);
                 ui.label(RichText::new(self.t("Escanea el código o abre el link en el celular.", "Scan the code or open the link on your phone.")).font(theme::ui(px(11.0))).color(p.soft));
                 ui.add_space(6.0);
-                let sessions = self.mobile.sessions();
-                let text = if self.spanish() {
-                    format!("{sessions} dispositivo(s) conectado(s)")
-                } else {
-                    format!("{sessions} device(s) signed in")
-                };
-                ui.label(RichText::new(text).font(theme::ui(px(10.5))).color(p.faint));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(ph::LOCK_KEY).font(theme::icon(13.0)).color(p.green));
+                    ui.label(RichText::new(self.t("Cifrado de extremo a extremo", "End-to-end encrypted")).font(theme::ui(px(10.5))).color(p.soft));
+                });
                 if self.mobile.locked() {
                     ui.label(RichText::new(self.t("Inicio de sesión bloqueado por intentos fallidos. Genera una clave nueva.", "Sign-in locked after failed attempts. Generate a new key.")).font(theme::ui(px(10.5))).color(p.red));
                 }
@@ -490,6 +538,10 @@ impl App {
             "The link and key stop working when you stop access or close the app.",
         )).font(theme::ui(px(10.5))).color(p.faint));
         ui.add_space(14.0);
+        self.device_list(ui);
+        ui.add_space(10.0);
+        self.idle_setting(ui);
+        ui.add_space(14.0);
         ui.horizontal(|ui| {
             if widgets::text_button(ui, &p, self.t("Abrir link", "Open link"), false, Some(ph::ARROW_SQUARE_OUT)).clicked() {
                 super::open_url(url);
@@ -506,5 +558,126 @@ impl App {
         });
         // Keep the device count fresh while the dialog is open.
         ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+    }
+
+    /// The fourth point under the three steps, in the same plain style.
+    fn encryption_note(&self, ui: &mut Ui) {
+        let p = self.palette;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(ph::LOCK_KEY).font(theme::icon(16.0)).color(p.soft));
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(self.t("Cifrado de extremo a extremo.", "End-to-end encrypted.")).font(theme::ui(px(11.5))).color(p.soft)).wrap());
+        });
+        ui.add_space(6.0);
+    }
+
+    /// "Turn off when unused": a few lengths, or never.
+    fn idle_setting(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        let es = self.spanish();
+        let choices: [(u32, &str); 8] = [
+            (5, "5 min"),
+            (15, "15 min"),
+            (30, "30 min"),
+            (60, "1 h"),
+            (120, "2 h"),
+            (240, "4 h"),
+            (480, "8 h"),
+            (0, if es { "Nunca" } else { "Never" }),
+        ];
+        let current = self.ws.settings.mobile_idle_minutes;
+        let label = choices.iter().find(|(m, _)| *m == current).map_or_else(|| format!("{current} min"), |(_, l)| (*l).to_owned());
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(ph::TIMER).font(theme::icon(15.0)).color(p.soft));
+            ui.label(RichText::new(self.t("Apagar si no se usa durante", "Turn off when unused for")).font(theme::ui(px(11.0))).color(p.soft));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = widgets::pill(ui, &p, None, &label, true, true, None);
+                egui::Popup::menu(&button).align(egui::RectAlign::BOTTOM_END).show(|ui| {
+                    ui.set_width(150.0);
+                    for (minutes, text) in choices {
+                        let on = minutes == current;
+                        let (rect, response) = ui.allocate_exact_size(egui::vec2(150.0, 28.0), Sense::click());
+                        if on || response.hovered() {
+                            ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), if on { p.accent_wash } else { p.hover });
+                        }
+                        ui.painter().text(egui::pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, text, theme::ui(px(11.5)), p.ink);
+                        if on {
+                            ui.painter().text(egui::pos2(rect.right() - 14.0, rect.center().y), Align2::CENTER_CENTER, ph::CHECK, theme::icon(13.0), p.ink);
+                        }
+                        if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            chosen = Some(minutes);
+                        }
+                    }
+                });
+            });
+        });
+        if let Some(minutes) = chosen {
+            self.ws.settings.mobile_idle_minutes = minutes;
+            self.dirty = true;
+        }
+    }
+
+    /// The phones signed in now, each with a button to sign it out.
+    fn device_list(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        let devices = self.mobile.devices();
+        ui.horizontal(|ui| {
+            let title = if self.spanish() {
+                format!("DISPOSITIVOS CONECTADOS ({})", devices.len())
+            } else {
+                format!("SIGNED-IN DEVICES ({})", devices.len())
+            };
+            ui.label(RichText::new(title).font(theme::semibold(px(10.5))).color(p.faint));
+            if devices.len() > 1 {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let all = ui.add(egui::Label::new(RichText::new(self.t("Cerrar todas", "Sign all out")).font(theme::semibold(px(10.5))).color(p.red)).sense(Sense::click()));
+                    if all.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        self.mobile.expel_all();
+                        self.notify(self.t("Se cerró la sesión en todos los dispositivos.", "Every device was signed out."));
+                    }
+                });
+            }
+        });
+        ui.add_space(4.0);
+        if devices.is_empty() {
+            ui.label(RichText::new(self.t("Ningún celular ha entrado todavía.", "No phone has signed in yet.")).font(theme::ui(px(11.0))).color(p.faint));
+            return;
+        }
+        let mut expel = None;
+        for device in &devices {
+            egui::Frame::new()
+                .fill(p.sunk)
+                .stroke(Stroke::new(1.0_f32, p.line))
+                .corner_radius(CornerRadius::same(theme::R_MD))
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(ph::DEVICE_MOBILE).font(theme::icon(16.0)).color(p.soft));
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&device.label).font(theme::semibold(px(11.5))).color(p.ink));
+                            let ago = device.seen.elapsed().as_secs();
+                            let seen = match (ago, self.spanish()) {
+                                (0..=59, true) => "Activo ahora".to_owned(),
+                                (0..=59, false) => "Active now".to_owned(),
+                                (s, true) => format!("Visto hace {} min", s / 60),
+                                (s, false) => format!("Seen {} min ago", s / 60),
+                            };
+                            ui.label(RichText::new(seen).font(theme::ui(px(10.0))).color(p.faint));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if widgets::text_button(ui, &p, self.t("Cerrar sesión", "Sign out"), false, Some(ph::SIGN_OUT)).clicked() {
+                                expel = Some((device.id.clone(), device.label.clone()));
+                            }
+                        });
+                    });
+                });
+            ui.add_space(4.0);
+        }
+        if let Some((id, label)) = expel {
+            self.mobile.expel(&id);
+            self.notify(if self.spanish() { format!("Sesión cerrada en {label}.") } else { format!("{label} was signed out.") });
+        }
     }
 }

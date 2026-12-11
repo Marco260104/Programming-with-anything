@@ -75,6 +75,7 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install_fonts(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        crate::mobile::sweep_orphans();
         let (store, ws, error) = match Store::open_default() {
             Ok(store) => match store.load() {
                 Ok(ws) => (Some(store), ws, None),
@@ -485,7 +486,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.terminal.poll(ctx);
         self.refresh_skills(false);
-        self.serve_mobile();
+        self.serve_mobile(ctx);
         self.pump_review(ctx);
         self.top_bar(ctx);
         if self.sidebar_open {

@@ -26,6 +26,8 @@ const STYLE: &str = include_str!("web/app.css");
 const LOGO: &[u8] = include_bytes!("../../assets/mark-dark.png");
 const ICON: &[u8] = include_bytes!("web/icon-192.png");
 const WORDMARK: &[u8] = include_bytes!("../../assets/wordmark-dark.png");
+const LOGO_LIGHT: &[u8] = include_bytes!("../../assets/mark-light.png");
+const WORDMARK_LIGHT: &[u8] = include_bytes!("../../assets/wordmark-light.png");
 const INTRO: &str = include_str!("../../brand/intro.svg");
 
 /// The page with the launch animation (brand/intro.svg) inlined, so the site's
@@ -296,6 +298,8 @@ fn handle(shared: &Shared, stream: TcpStream) {
             "/app.css" => return serve(&stream, "text/css; charset=utf-8", STYLE.as_bytes()),
             "/logo.png" => return serve(&stream, "image/png", LOGO),
             "/wordmark.png" => return serve(&stream, "image/png", WORDMARK),
+            "/logo-light.png" => return serve(&stream, "image/png", LOGO_LIGHT),
+            "/wordmark-light.png" => return serve(&stream, "image/png", WORDMARK_LIGHT),
             "/icon.png" | "/favicon.ico" => return serve(&stream, "image/png", ICON),
             "/manifest.webmanifest" => {
                 let manifest = json!({
@@ -352,7 +356,8 @@ fn handle(shared: &Shared, stream: TcpStream) {
             };
             // A short pause on every attempt slows guessing further.
             std::thread::sleep(Duration::from_millis(250));
-            let result = shared.auth.lock().unwrap().login(&client, &login.nonce, &login.proof);
+            let device = device_label(request.header("user-agent").unwrap_or_default());
+            let result = shared.auth.lock().unwrap().login(&client, &login.nonce, &login.proof, &device);
             match result {
                 Ok(token) => {
                     let secure = if tunneled { "; Secure" } else { "" };
@@ -419,6 +424,26 @@ fn handle(shared: &Shared, stream: TcpStream) {
     }
 }
 
+/// "iPhone · Safari", "Android · Chrome"…: enough to tell phones apart in the
+/// desktop's list. Only names from a fixed set, never the raw header.
+fn device_label(agent: &str) -> String {
+    let system = [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Mac OS X", "Mac"), ("Linux", "Linux")]
+        .iter()
+        .find(|(needle, _)| agent.contains(needle))
+        .map_or("", |(_, name)| *name);
+    // Order matters: Edge and Opera also say Chrome, and Chrome also says Safari.
+    let browser = [("EdgA/", "Edge"), ("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser/", "Samsung Internet"), ("Firefox/", "Firefox"), ("FxiOS/", "Firefox"), ("CriOS/", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari")]
+        .iter()
+        .find(|(needle, _)| agent.contains(needle))
+        .map_or("", |(_, name)| *name);
+    match (system, browser) {
+        ("", "") => String::new(),
+        (s, "") => s.to_owned(),
+        ("", b) => b.to_owned(),
+        (s, b) => format!("{s} · {b}"),
+    }
+}
+
 fn login_error(stream: &TcpStream, error: LoginError) {
     match error {
         LoginError::Denied(left) => json_reply(stream, 401, &json!({ "error": "Wrong key", "left": left }), ""),
@@ -480,6 +505,18 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
             Command::Cancel { chat: chat(&t)?, project: t.project }
         }
         "/api/new-chat" => Command::NewChat { project: body()?.project },
+        "/api/rename-chat" => {
+            let t = body()?;
+            let title = t.text.trim().chars().take(120).collect::<String>();
+            if title.is_empty() {
+                return Err(400);
+            }
+            Command::RenameChat { chat: chat(&t)?, project: t.project, title }
+        }
+        "/api/delete-chat" => {
+            let t = body()?;
+            Command::DeleteChat { chat: chat(&t)?, project: t.project }
+        }
         "/api/access" => {
             let t = body()?;
             Command::Access(t.access)
@@ -504,6 +541,23 @@ mod tests {
 
     fn body(response: &str) -> Value {
         serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn chats_can_be_renamed_and_deleted_from_the_phone() {
+        let rename = command_for("/api/rename-chat", &json!({ "project": "p", "chat": "c", "text": "  Nuevo nombre  " }));
+        assert!(matches!(rename, Ok(Command::RenameChat { ref title, .. }) if title == "Nuevo nombre"));
+        assert!(matches!(command_for("/api/rename-chat", &json!({ "project": "p", "chat": "c", "text": "   " })), Err(400)));
+        assert!(matches!(command_for("/api/delete-chat", &json!({ "project": "p", "chat": "c" })), Ok(Command::DeleteChat { .. })));
+        assert!(matches!(command_for("/api/delete-chat", &json!({ "project": "p" })), Err(400)));
+    }
+
+    #[test]
+    fn device_labels_name_the_phone_and_browser() {
+        assert_eq!(device_label("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"), "Android · Chrome");
+        assert_eq!(device_label("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"), "iPhone · Safari");
+        assert_eq!(device_label("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0"), "Windows · Edge");
+        assert_eq!(device_label("<script>"), "");
     }
 
     #[test]

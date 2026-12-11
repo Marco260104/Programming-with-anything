@@ -65,6 +65,25 @@
     read: ['Leído', 'Read'], find: ['Búsqueda', 'Searched'], apply_patch: ['Edición', 'Edited'],
     exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'],
     now: ['ahora', 'now'],
+    searchChats: ['Buscar chats', 'Search chats'],
+    noResults: ['Ningún chat coincide.', 'No chats match.'],
+    rename: ['Renombrar', 'Rename'],
+    renameTitle: ['Renombrar chat', 'Rename chat'],
+    save: ['Guardar', 'Save'],
+    cancel: ['Cancelar', 'Cancel'],
+    remove: ['Eliminar', 'Delete'],
+    removeTitle: ['¿Eliminar este chat?', 'Delete this chat?'],
+    removeText: ['Se borra también en el computador y no se puede deshacer.', 'It is also deleted on the computer and cannot be undone.'],
+    renamed: ['Chat renombrado.', 'Chat renamed.'],
+    removed: ['Chat eliminado.', 'Chat deleted.'],
+    chatOptions: ['Opciones del chat', 'Chat options'],
+    themeAuto: ['Tema: como el teléfono', 'Theme: like the phone'],
+    themeLight: ['Tema claro', 'Light theme'],
+    themeDark: ['Tema oscuro', 'Dark theme'],
+    added: ['nuevo', 'new'],
+    updated: ['editado', 'edited'],
+    deleted: ['eliminado', 'deleted'],
+    changes: ['Cambios', 'Changes'],
   };
   const t = (k, vars) => {
     let s = (T[k] || [k, k])[es ? 0 : 1];
@@ -74,6 +93,20 @@
   if (!es) document.documentElement.lang = 'en';
   document.querySelectorAll('[data-i18n]').forEach((n) => { n.textContent = t(n.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((n) => { n.placeholder = t(n.dataset.i18nPlaceholder); });
+
+  // ---------- theme: like the phone, or light / dark from the menu ----------
+  const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
+  const themeMode = () => localStorage.getItem('pwa-theme') || 'auto';
+  function applyTheme() {
+    const mode = themeMode();
+    const resolved = mode === 'auto' ? (lightQuery.matches ? 'light' : 'dark') : mode;
+    document.documentElement.dataset.theme = resolved;
+    $('theme-color').setAttribute('content', resolved === 'light' ? '#f7f7f8' : '#161617');
+    const iconRef = $('theme-icon');
+    if (iconRef) iconRef.setAttribute('href', { auto: '#i-theme-auto', light: '#i-sun', dark: '#i-moon' }[mode]);
+  }
+  applyTheme();
+  lightQuery.addEventListener('change', applyTheme);
 
   // ---------- small DOM helpers ----------
   const SVG = 'http://www.w3.org/2000/svg';
@@ -87,6 +120,7 @@
     file: 'M6 3h8l4 4v14H6zM14 3v4h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5', pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
     term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h3', list: 'M9 7h11M9 12h11M9 17h11M4 7h.01M4 12h.01M4 17h.01', wrench: 'M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z',
     send: 'M12 19V5M6 11l6-6 6 6', reply: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3',
+    more: 'M5 12h.01M12 12h.01M19 12h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   };
   function icon(name, cls) {
     const s = document.createElementNS(SVG, 'svg');
@@ -371,10 +405,18 @@
     $('empty-hint').textContent = t('noProjects');
     $('empty-hint').hidden = S.projects.length > 0;
   }
+  // Accents and case do not matter when searching.
+  const fold = (text) => (text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function renderDrawer() {
     const nav = $('projects');
     nav.replaceChildren();
+    const query = fold(S.query).trim();
+    let shown = 0;
     for (const p of S.projects) {
+      const projectHit = query && fold(p.name).includes(query);
+      const chats = query && !projectHit ? p.chats.filter((c) => fold(c.title || t('newChat')).includes(query)) : p.chats;
+      if (query && !projectHit && !chats.length) continue;
+      shown++;
       const wrap = el('div', 'proj');
       const head = el('button', 'proj-name' + (p.id === S.project ? ' on' : ''));
       head.type = 'button';
@@ -390,17 +432,109 @@
         renderChat();
       });
       wrap.append(head);
-      if (!p.chats.length) wrap.append(el('div', 'muted', t('noChats')));
-      for (const c of p.chats.slice(0, 40)) {
+      if (!chats.length) wrap.append(el('div', 'muted', t('noChats')));
+      for (const c of query ? chats : chats.slice(0, 40)) {
+        const line = el('div', 'chat-line');
         const row = el('button', 'chat-row' + (c.id === S.chat && p.id === S.project ? ' on' : ''));
         row.type = 'button';
         if (c.phase !== 'draft') row.append(el('i', 'dot'));
         row.append(el('span', null, c.title || t('newChat')), el('small', null, relative(c.updated)));
         row.addEventListener('click', () => openChat(p.id, c.id));
-        wrap.append(row);
+        const more = el('button', 'chat-more');
+        more.type = 'button';
+        more.setAttribute('aria-label', t('chatOptions'));
+        more.append(icon('more'));
+        more.addEventListener('click', (e) => {
+          e.stopPropagation();
+          chatMenu(p.id, c);
+        });
+        line.append(row, more);
+        wrap.append(line);
       }
       nav.append(wrap);
     }
+    if (query && !shown) nav.append(el('div', 'muted', t('noResults')));
+  }
+
+  // ---------- bottom sheets: chat options, rename, delete ----------
+  function sheet(build) {
+    const wrap = el('div', 'sheet-wrap');
+    const box = el('div', 'sheet');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    wrap.append(box);
+    const close = () => {
+      wrap.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    document.addEventListener('keydown', onKey);
+    build(box, close);
+    document.body.append(wrap);
+    return close;
+  }
+  function menuItem(label, ic, danger, onClick) {
+    const b = el('button', 'menu-item' + (danger ? ' danger' : ''));
+    b.type = 'button';
+    b.append(icon(ic), el('span', null, label));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function chatMenu(project, chat) {
+    sheet((box, close) => {
+      box.append(
+        el('h3', null, chat.title || t('newChat')),
+        menuItem(t('rename'), 'pencil', false, () => { close(); renameChat(project, chat); }),
+        menuItem(t('remove'), 'trash', true, () => { close(); deleteChat(project, chat); }),
+      );
+    });
+  }
+  function renameChat(project, chat) {
+    sheet((box, close) => {
+      const field = el('input');
+      field.value = chat.title || '';
+      field.maxLength = 120;
+      field.setAttribute('aria-label', t('renameTitle'));
+      const save = async () => {
+        const text = field.value.trim();
+        if (!text) return field.focus();
+        try {
+          await api('/api/rename-chat', { project, chat: chat.id, text });
+          close();
+          toast(t('renamed'));
+          await loadState();
+        } catch (err) { toast(err.message); }
+      };
+      field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+      const acts = el('div', 'actions');
+      acts.append(button(t('cancel'), null, '', close), button(t('save'), 'check', 'solid', save));
+      box.append(el('h3', null, t('renameTitle')), field, acts);
+      setTimeout(() => { field.focus(); field.select(); }, 60);
+    });
+  }
+  function deleteChat(project, chat) {
+    sheet((box, close) => {
+      const acts = el('div', 'actions');
+      acts.append(
+        button(t('cancel'), null, '', close),
+        button(t('remove'), 'trash', 'danger', async () => {
+          try {
+            await api('/api/delete-chat', { project, chat: chat.id });
+            close();
+            if (S.chat === chat.id) {
+              S.chat = null;
+              S.data = null;
+              S.v = 0;
+              renderChat();
+            }
+            toast(t('removed'));
+            await loadState();
+          } catch (err) { toast(err.message); }
+        }),
+      );
+      box.append(el('h3', null, t('removeTitle')), el('p', null, t('removeText')), acts);
+    });
   }
   async function openChat(project, chat) {
     S.project = project;
@@ -428,6 +562,16 @@
     $('scrim').hidden = true;
   }
   $('menu-btn').addEventListener('click', openDrawer);
+  $('search').addEventListener('input', (e) => {
+    S.query = e.target.value;
+    renderDrawer();
+  });
+  $('theme-btn').addEventListener('click', () => {
+    const next = { auto: 'light', light: 'dark', dark: 'auto' }[themeMode()];
+    localStorage.setItem('pwa-theme', next);
+    applyTheme();
+    toast(t({ auto: 'themeAuto', light: 'themeLight', dark: 'themeDark' }[next]));
+  });
   $('scrim').addEventListener('click', closeDrawer);
   $('new-chat').addEventListener('click', async () => {
     if (!S.project) return toast(t('pickProject'));
@@ -598,6 +742,17 @@
         const box = el('div', 'msg assistant');
         markdown(m.content, box);
         msgs.append(box);
+      } else if (m.changes) {
+        // An edit: which files changed, how much, and the change itself.
+        const patch = parsePatch(m.changes);
+        const det = el('details', 'tool');
+        const sum = el('summary');
+        const names = patch.files.map((f) => f.path.split('/').pop()).join(', ');
+        const counts = el('span', 'counts');
+        counts.append(el('b', 'plus', '+' + patch.added), el('b', 'minus', '−' + patch.removed));
+        sum.append(icon('pencil'), el('span', null, t('apply_patch') + ' · ' + names), counts);
+        det.append(sum, diffView(m.changes));
+        msgs.append(det);
       } else {
         const det = el('details', 'tool' + (m.failed ? ' failed' : ''));
         const sum = el('summary');
@@ -702,9 +857,38 @@
     return card;
   }
 
+  // The files in a patch (*** Add/Update/Delete File) and its added and removed lines.
+  function parsePatch(text) {
+    const files = [];
+    let added = 0;
+    let removed = 0;
+    for (const line of text.split('\n')) {
+      const head = line.match(/^\*\*\* (Add|Update|Delete) File: (.+)$/);
+      if (head) files.push({ kind: head[1], path: head[2].trim() });
+      else if (line.startsWith('+') && !line.startsWith('+++')) added++;
+      else if (line.startsWith('-') && !line.startsWith('---')) removed++;
+    }
+    return { files, added, removed };
+  }
   function diffView(text) {
     const box = el('div', 'diff');
-    for (const line of text.split('\n').slice(0, 400)) {
+    const lines = text.split('\n');
+    if (!/^\*\*\* (Begin Patch|(Add|Update|Delete) File:)/m.test(text)) {
+      // Not a patch (a command, a plan): show it as it is.
+      for (const line of lines.slice(0, 400)) box.append(el('div', '', line || ' '));
+      return box;
+    }
+    let count = 0;
+    for (const line of lines) {
+      if (count++ > 1500) break;
+      if (/^\*\*\* (Begin|End) Patch/.test(line)) continue;
+      const head = line.match(/^\*\*\* (Add|Update|Delete) File: (.+)$/);
+      if (head) {
+        const file = el('div', 'file');
+        file.append(icon('file'), el('span', null, head[2].trim()), el('em', null, t({ Add: 'added', Update: 'updated', Delete: 'deleted' }[head[1]])));
+        box.append(file);
+        continue;
+      }
       const cls = line.startsWith('***') || line.startsWith('@@') ? 'meta' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : '';
       box.append(el('div', cls, line || ' '));
     }
