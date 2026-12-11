@@ -157,6 +157,22 @@ fn frontmatter(text: &str) -> (Option<String>, Option<String>) {
     (name, description)
 }
 
+/// The `/` word being typed at the end of a message, when every word before it is
+/// also a `/skill` (the same leading chain `exchange::skills_for_request` reads).
+/// Returns the byte offset where that word starts and the text after the `/`.
+pub fn slash_query(text: &str) -> Option<(usize, &str)> {
+    let start = text
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let query = text[start..].strip_prefix('/')?;
+    text[..start]
+        .split_whitespace()
+        .all(|word| word.starts_with('/'))
+        .then_some((start, query))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +193,16 @@ mod tests {
         assert_eq!(lint[0].description, "Run the linter");
         assert_eq!(lint[0].source, "repo");
     }
-}
 
+    #[test]
+    fn slash_query_follows_the_leading_skill_chain() {
+        assert_eq!(slash_query("/"), Some((0, "")));
+        assert_eq!(slash_query("/fro"), Some((0, "fro")));
+        assert_eq!(slash_query("  /fro"), Some((2, "fro")));
+        assert_eq!(slash_query("/frontend /des"), Some((10, "des")));
+        assert_eq!(slash_query("/frontend "), None);
+        assert_eq!(slash_query("hola /fro"), None);
+        assert_eq!(slash_query("crea un sitio"), None);
+        assert_eq!(slash_query("/añ"), Some((0, "añ")));
+    }
+}

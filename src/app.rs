@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+mod mobile_view;
+
 const GITHUB_URL: &str = "https://github.com/Marco260104/Programming-with-anything";
 const RELEASES_URL: &str = "https://github.com/Marco260104/Programming-with-anything/releases/latest";
 const TELEGRAM_URL: &str = "https://t.me/neura_flok";
@@ -45,6 +47,7 @@ pub struct App {
     files_open: bool,
     terminal_open: bool,
     composer: String,
+    plan_mode: bool,
     reply: String,
     review: Option<Review>,
     terminal: Terminal,
@@ -62,13 +65,18 @@ pub struct App {
     library: Vec<crate::skills::DiscoveredSkill>,
     library_for: Option<Option<PathBuf>>,
     skill_filter: String,
+    /// The `/` skill menu in the composer: highlighted row, and the text it was dismissed for.
+    slash_index: usize,
+    slash_dismissed: Option<String>,
     splash: crate::splash::Splash,
+    mobile: crate::mobile::MobileAccess,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install_fonts(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        crate::mobile::sweep_orphans();
         let (store, ws, error) = match Store::open_default() {
             Ok(store) => match store.load() {
                 Ok(ws) => (Some(store), ws, None),
@@ -90,6 +98,7 @@ impl App {
             files_open: false,
             terminal_open: false,
             composer: String::new(),
+            plan_mode: false,
             reply: String::new(),
             review: None,
             terminal: Terminal::default(),
@@ -106,7 +115,10 @@ impl App {
             library: Vec::new(),
             library_for: None,
             skill_filter: String::new(),
+            slash_index: 0,
+            slash_dismissed: None,
             splash: crate::splash::Splash::new(),
+            mobile: crate::mobile::MobileAccess::default(),
         }
     }
 
@@ -295,13 +307,29 @@ impl App {
             self.notify(self.t("Primero agrega o elige una carpeta de proyecto.", "Add or choose a project folder first."));
             return;
         };
+        let Some(packet) = self.begin_turn(&project_id, &request, self.plan_mode) else { return };
+        ctx.copy_text(packet);
+        self.composer.clear();
+        self.plan_mode = false;
+        self.notify(self.t(
+            "Prompt copiado. Pégalo en tu agente y trae su respuesta.",
+            "Prompt copied. Paste it into your agent and bring back its reply.",
+        ));
+    }
+
+    /// Start a request in the selected chat of `project_id` (a new chat when none is
+    /// selected) and return the packet to copy. Shared by the composer and mobile access.
+    fn begin_turn(&mut self, project_id: &str, request: &str, plan: bool) -> Option<String> {
+        if request.is_empty() {
+            return None;
+        }
         if self.ws.selected_chat.is_none()
             || self.selected_chat().is_none()
         {
-            self.new_chat(&project_id);
+            self.new_chat(project_id);
         }
         let chat_id = self.ws.selected_chat.clone().unwrap_or_default();
-        let Some(root) = self.project_root(&project_id) else { return };
+        let root = self.project_root(project_id)?;
         let access = self.ws.settings.access;
         let language = self.prompt_language();
         let instructions = self.ws.settings.instructions.clone();
@@ -311,34 +339,34 @@ impl App {
             .iter()
             .map(|(name, _, content)| PromptSkill { name, content })
             .collect();
-        let chosen = crate::exchange::skills_for_request(&request, None, &skills);
-        let Some(chat) = self.chat_mut(&project_id, &chat_id) else { return };
-        let packet = flow::start_request(chat, &root, &request, access, language, &instructions, &chosen);
-        ctx.copy_text(packet.copy_text());
-        self.composer.clear();
+        let chosen = crate::exchange::skills_for_request(request, None, &skills);
+        let chat = self.chat_mut(project_id, &chat_id)?;
+        let packet = flow::start_request(chat, &root, request, access, plan, language, &instructions, &chosen);
         self.reply.clear();
         self.review = None;
         self.prompt_open = false;
-        self.notify(self.t(
-            "Prompt copiado. Pégalo en tu agente y trae su respuesta.",
-            "Prompt copied. Paste it into your agent and bring back its reply.",
-        ));
         self.save();
+        Some(packet.copy_text())
     }
 
     fn process_reply(&mut self) {
         let reply = self.reply.trim().to_owned();
+        self.apply_reply(&reply);
+    }
+
+    /// Read an agent reply into the selected chat. Shared by the reply box and mobile access.
+    fn apply_reply(&mut self, reply: &str) {
         if reply.is_empty() {
             return;
         }
         let (Some(project), Some(chat_id)) = (self.ws.selected_project.clone(), self.ws.selected_chat.clone()) else { return };
         let access = self.ws.settings.access;
         let Some(chat) = self.chat_mut(&project, &chat_id) else { return };
-        match flow::read_reply(chat, &reply, access) {
+        match flow::read_reply(chat, reply, access) {
             ReplyOutcome::Final => {
                 self.review = None;
             }
-            ReplyOutcome::Incomplete(_) => {
+            ReplyOutcome::Incomplete => {
                 self.review = None;
                 self.notify(self.t(
                     "La respuesta tenía un bloque de herramienta incompleto. Copia el aviso y envíalo al agente.",
@@ -461,6 +489,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.terminal.poll(ctx);
         self.refresh_skills(false);
+        self.serve_mobile(ctx);
         self.pump_review(ctx);
         self.top_bar(ctx);
         if self.sidebar_open {
@@ -478,11 +507,17 @@ impl eframe::App for App {
                 View::Chat => self.chat_view(ui),
                 View::Settings => self.settings_view(ui),
             });
+        self.mobile_dialog(ctx);
         self.toast_layer(ctx);
         self.splash.show(ctx, &self.palette);
         if self.dirty {
             self.save();
         }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Close the tunnel and the local server with the window.
+        self.mobile.stop();
     }
 }
 
@@ -560,7 +595,7 @@ impl App {
                 }
 
                 // Panel toggles and window controls on the right.
-                let right = egui::Rect::from_min_max(egui::pos2(full.right() - 240.0, full.top()), full.right_bottom());
+                let right = egui::Rect::from_min_max(egui::pos2(full.right() - 400.0, full.top()), full.right_bottom());
                 let mut tools = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)));
                 tools.spacing_mut().item_spacing.x = 0.0;
                 self.window_controls(&mut tools, ctx);
@@ -572,6 +607,8 @@ impl App {
                 if widgets::icon_button_colored(&mut tools, &p, ph::SQUARE_SPLIT_VERTICAL, 34.0, self.t("Mostrar u ocultar la terminal", "Toggle terminal"), p.soft, self.terminal_open).clicked() {
                     self.terminal_open = !self.terminal_open;
                 }
+                tools.add_space(10.0);
+                self.mobile_button(&mut tools);
             });
     }
 
@@ -959,6 +996,16 @@ impl App {
                 }
             }
         }
+        if flow::plan_ready(&chat)
+            && widgets::text_button(ui, &p, self.t("Aprobar y ejecutar plan", "Approve and execute plan"), true, Some(ph::CHECK)).clicked()
+            && let Some(project) = self.ws.selected_project.clone()
+        {
+            let request = flow::plan_approval(es);
+            if let Some(packet) = self.begin_turn(&project, request, false) {
+                ui.ctx().copy_text(packet);
+                self.notify(self.t("Plan aprobado. Prompt copiado para continuar.", "Plan approved. Prompt copied to continue."));
+            }
+        }
         // A reply under review: each tool step with Approve / Skip where needed.
         if self.review.as_ref().is_some_and(|r| Some(&r.chat) == self.ws.selected_chat.as_ref()) {
             self.review_card(ui);
@@ -1191,8 +1238,35 @@ impl App {
                         // Text area.
                         ui.horizontal(|ui| {
                             ui.add_space(18.0);
+                            let input_id = Id::new("composer-input");
+                            let matches = self.slash_matches();
+                            // Stay open while a row of the menu is being pressed, which moves focus away.
+                            let over_menu = ui.data(|d| d.get_temp::<egui::Rect>(Id::new("slash-menu-rect")))
+                                .zip(ui.input(|i| i.pointer.interact_pos()))
+                                .is_some_and(|(rect, pos)| rect.contains(pos));
+                            let menu_open = !matches.is_empty() && (ui.memory(|m| m.has_focus(input_id)) || over_menu);
+                            // While the "/" menu is open, the arrows, Tab and Escape drive the menu.
+                            let (mut up, mut down, mut tab, mut escape) = (false, false, false, false);
+                            if menu_open {
+                                ui.input_mut(|i| {
+                                    up = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+                                    down = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                                    tab = i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                                    escape = i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                                });
+                                if up {
+                                    self.slash_index = (self.slash_index + matches.len() - 1) % matches.len();
+                                }
+                                if down {
+                                    self.slash_index = (self.slash_index + 1) % matches.len();
+                                }
+                                if escape {
+                                    self.slash_dismissed = Some(self.composer.clone());
+                                }
+                            }
                             let hint = RichText::new(self.t("Pregunta lo que quieras...", "Ask anything...")).color(p.faint);
                             let edit = TextEdit::multiline(&mut self.composer)
+                                .id(input_id)
                                 .font(theme::ui(px(13.0)))
                                 .hint_text(hint)
                                 .frame(false)
@@ -1200,7 +1274,17 @@ impl App {
                                 .desired_width((column - 36.0).max(40.0))
                                 .return_key(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter));
                             let response = ui.add(edit);
-                            if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
+                            if response.changed() {
+                                self.slash_index = 0;
+                            }
+                            let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
+                            if menu_open && !escape {
+                                let index = self.slash_index.min(matches.len() - 1);
+                                let picked = self.slash_menu(ui, response.rect, &matches, index);
+                                if let Some(name) = picked.or_else(|| (enter || tab).then(|| matches[index].0.clone())) {
+                                    self.insert_skill(ui.ctx(), input_id, &name);
+                                }
+                            } else if enter {
                                 self.send(ui.ctx());
                             }
                         });
@@ -1226,6 +1310,12 @@ impl App {
                                     self.composer.push_str(&format!("/workspace/{path} "));
                                 }
                             });
+                            if widgets::footer_chip_with_active_fill(ui, &p, ph::LIST_CHECKS, self.t("Plan", "Plan"), self.plan_mode, Palette::mix(p.ink, p.hover, 0.12))
+                                .on_hover_text(self.t("Planificar antes de ejecutar", "Plan before executing"))
+                                .clicked()
+                            {
+                                self.plan_mode = !self.plan_mode;
+                            }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.add_space(12.0);
                                 let can_send = !self.composer.trim().is_empty();
@@ -1295,7 +1385,7 @@ impl App {
             Access::Approval => (ph::SHIELD_CHECK, self.t("Ejecutar con aprobación", "Run with approval")),
             Access::ReadOnly => (ph::EYE, self.t("Solo lectura", "Read only")),
         };
-        let button = widgets::pill(ui, &p, Some(icon), label, true, true);
+        let button = widgets::pill(ui, &p, Some(icon), label, true, true, access_tint(&p, self.ws.settings.access));
         let options = [
             (Access::Full, ph::SHIELD_WARNING, self.t("Acceso completo", "Full access"), self.t("Edita archivos y ejecuta comandos sin preguntar.", "Edits files and runs commands without asking.")),
             (Access::Approval, ph::SHIELD_CHECK, self.t("Ejecutar con aprobación", "Run with approval"), self.t("Cada edición y comando espera tu aprobación.", "Every edit and command waits for your approval.")),
@@ -1317,7 +1407,8 @@ impl App {
                     if on {
                         ui.painter().rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(1.0_f32, p.accent_edge), StrokeKind::Inside);
                     }
-                    ui.painter().text(egui::pos2(rect.left() + 17.0, rect.top() + 18.0), Align2::CENTER_CENTER, icon, theme::icon(17.0), p.ink);
+                    let tint = access_tint(&p, access).map_or(p.ink, |t| t.0);
+                    ui.painter().text(egui::pos2(rect.left() + 17.0, rect.top() + 18.0), Align2::CENTER_CENTER, icon, theme::icon(17.0), tint);
                     ui.painter().text(egui::pos2(rect.left() + 35.0, rect.top() + 18.0), Align2::LEFT_CENTER, title, theme::semibold(px(12.0)), p.ink);
                     ui.painter().text(egui::pos2(rect.left() + 35.0, rect.top() + 37.0), Align2::LEFT_CENTER, detail, theme::ui(px(10.5)), p.soft);
                     if on {
@@ -1335,9 +1426,113 @@ impl App {
     }
 }
 
+/// Full access in a soft orange and approval in yellow, for the dark and light
+/// themes: (text and icon, fill, border). Read only keeps the plain look.
+fn access_tint(p: &theme::Palette, access: Access) -> Option<(Color32, Color32, Color32)> {
+    let rgb = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    match (access, p.dark) {
+        (Access::Full, true) => Some((rgb(0xf5a86b), rgb(0x35241a), rgb(0x6a4529))),
+        (Access::Full, false) => Some((rgb(0xb45309), rgb(0xfff1e6), rgb(0xf1c9a5))),
+        (Access::Approval, true) => Some((rgb(0xeccb6a), rgb(0x332c15), rgb(0x66561f))),
+        (Access::Approval, false) => Some((rgb(0x8a6a00), rgb(0xfff8d6), rgb(0xe9d58a))),
+        (Access::ReadOnly, _) => None,
+    }
+}
+
 // ---------- skill menu ----------
 
 impl App {
+    /// Skills that match the `/` word being typed at the end of the composer, best first.
+    fn slash_matches(&self) -> Vec<(String, String)> {
+        if self.slash_dismissed.as_deref() == Some(self.composer.as_str()) {
+            return Vec::new();
+        }
+        let Some((_, query)) = crate::skills::slash_query(&self.composer) else { return Vec::new() };
+        let needle = query.to_lowercase();
+        let mut found: Vec<(String, String)> = self
+            .all_skills()
+            .into_iter()
+            .filter(|(name, description, _)| needle.is_empty() || name.to_lowercase().contains(&needle) || description.to_lowercase().contains(&needle))
+            .map(|(name, description, _)| (name, description))
+            .collect();
+        found.sort_by_key(|(name, _)| !name.to_lowercase().starts_with(&needle));
+        found.truncate(40);
+        found
+    }
+
+    /// The `/` menu that floats above the composer, like the Skills chip menu.
+    fn slash_menu(&mut self, ui: &mut Ui, anchor: egui::Rect, matches: &[(String, String)], selected: usize) -> Option<String> {
+        let p = self.palette;
+        let width = anchor.width().clamp(260.0, 420.0);
+        let mut picked = None;
+        let area = egui::Area::new(Id::new("slash-menu"))
+            .order(egui::Order::Foreground)
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(anchor.left_top() + egui::vec2(-6.0, -14.0))
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(p.popover)
+                    .stroke(Stroke::new(1.0_f32, p.edge))
+                    .corner_radius(CornerRadius::same(theme::R_LG))
+                    .inner_margin(egui::Margin::same(6))
+                    .shadow(egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(70) })
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        ui.horizontal(|ui| {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(self.t("Habilidades", "Skills")).font(theme::semibold(px(10.5))).color(p.faint));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(self.t("↑↓ elegir · Enter usar · Esc cerrar", "↑↓ choose · Enter use · Esc close")).font(theme::ui(px(9.5))).color(p.faint));
+                            });
+                        });
+                        ui.add_space(2.0);
+                        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                            for (index, (name, description)) in matches.iter().enumerate() {
+                                let height = if description.is_empty() { 30.0 } else { 44.0 };
+                                let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click());
+                                let on = index == selected;
+                                if on || response.hovered() {
+                                    ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), p.hover);
+                                }
+                                if on {
+                                    response.scroll_to_me(None);
+                                }
+                                let top = if description.is_empty() { rect.center().y } else { rect.top() + 14.0 };
+                                ui.painter().text(egui::pos2(rect.left() + 10.0, top), Align2::LEFT_CENTER, format!("/{name}"), theme::semibold(px(11.5)), p.ink);
+                                if !description.is_empty() {
+                                    let clip = rect.shrink2(egui::vec2(10.0, 0.0));
+                                    ui.painter().with_clip_rect(clip).text(egui::pos2(rect.left() + 10.0, rect.top() + 32.0), Align2::LEFT_CENTER, truncate(description, 80), theme::ui(px(10.0)), p.faint);
+                                }
+                                if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                    picked = Some(name.clone());
+                                }
+                            }
+                        });
+                    });
+            });
+        let rect = area.response.rect;
+        ui.data_mut(|d| d.insert_temp(Id::new("slash-menu-rect"), rect));
+        picked
+    }
+
+    /// Replace the `/` word being typed with the chosen skill and keep typing after it.
+    fn insert_skill(&mut self, ctx: &egui::Context, input: Id, name: &str) {
+        let start = crate::skills::slash_query(&self.composer).map_or(self.composer.len(), |(start, _)| start);
+        self.composer.truncate(start);
+        self.composer.push('/');
+        self.composer.push_str(name);
+        self.composer.push(' ');
+        self.slash_index = 0;
+        ctx.data_mut(|d| d.remove::<egui::Rect>(Id::new("slash-menu-rect")));
+        ctx.memory_mut(|m| m.request_focus(input));
+        if let Some(mut state) = TextEdit::load_state(ctx, input) {
+            let end = egui::text::CCursor::new(self.composer.chars().count());
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            state.store(ctx, input);
+        }
+    }
+
     fn skill_menu(&mut self, ui: &mut Ui) {
         let p = self.palette;
         ui.set_width(340.0);
@@ -1409,7 +1604,7 @@ impl App {
                     .max_height(ui.available_height() - preview_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        if let Some(file) = file_tree(ui, &p, &root, &root, 0) {
+                        if let Some(file) = file_tree(ui, &p, &root, 0) {
                             let text = std::fs::read(&file)
                                 .map(|bytes| {
                                     if bytes.contains(&0) {
@@ -1697,7 +1892,7 @@ fn patch_view(ui: &mut Ui, p: &Palette, text: &str) {
 }
 
 /// A lazily expanded folder tree. Returns a file the person clicked.
-fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) -> Option<PathBuf> {
+fn file_tree(ui: &mut Ui, p: &Palette, dir: &Path, depth: usize) -> Option<PathBuf> {
     const SKIP: &[&str] = &[".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "out"];
     let mut entries: Vec<_> = std::fs::read_dir(dir).ok()?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().to_lowercase()));
@@ -1715,7 +1910,7 @@ fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) ->
                 .default_open(false)
                 .show(ui, |ui| {
                     if depth < 12
-                        && let Some(file) = file_tree(ui, p, root, &path, depth + 1)
+                        && let Some(file) = file_tree(ui, p, &path, depth + 1)
                     {
                         clicked = Some(file);
                     }

@@ -38,9 +38,7 @@ def pad(image, ratio):
 mark, wordmark = clean(BRAND / "Logotipo.png"), clean(BRAND / "Logotipo2.png")
 ASSETS.mkdir(exist_ok=True)
 
-# README and docs: black artwork for light backgrounds, white for dark ones.
-recolor(mark, (0x17, 0x17, 0x17)).save(BRAND / "logo-mark.png", optimize=True)
-recolor(mark, (0xF4, 0xF4, 0xF5)).save(BRAND / "logo-mark-white.png", optimize=True)
+# README wordmark: black artwork for light backgrounds, white for dark ones.
 recolor(wordmark, (0x17, 0x17, 0x17)).save(BRAND / "wordmark.png", optimize=True)
 recolor(wordmark, (0xF4, 0xF4, 0xF5)).save(BRAND / "wordmark-white.png", optimize=True)
 

@@ -7,6 +7,7 @@ mod app;
 mod exchange;
 mod flow;
 mod history;
+mod mobile;
 mod skills;
 mod splash;
 mod terminal;
