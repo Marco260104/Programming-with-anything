@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-const GITHUB_URL: &str = "https://github.com/Marco260104/programming-with-anything";
+const GITHUB_URL: &str = "https://github.com/Marco260104/Programming-with-anything";
 const TELEGRAM_URL: &str = "https://t.me/neura_flok";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -492,7 +492,7 @@ impl App {
         let p = self.palette;
         egui::TopBottomPanel::top("topbar")
             .exact_height(theme::TOPBAR_HEIGHT)
-            .frame(egui::Frame::new().fill(p.page).inner_margin(egui::Margin { left: 10, right: 0, top: 0, bottom: 0 }))
+            .frame(egui::Frame::new().fill(p.page).inner_margin(egui::Margin { left: 12, right: 0, top: 0, bottom: 0 }))
             .show_separator_line(false)
             .show(ctx, |ui| {
                 let full = ui.max_rect();
@@ -507,10 +507,10 @@ impl App {
                 }
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    if widgets::icon_button(ui, &p, ph::SIDEBAR_SIMPLE, 30.0, self.t("Mostrar u ocultar la barra lateral", "Toggle sidebar")).clicked() {
+                    if widgets::icon_button(ui, &p, ph::SIDEBAR_SIMPLE, 36.0, self.t("Mostrar u ocultar la barra lateral", "Toggle sidebar")).clicked() {
                         self.sidebar_open = !self.sidebar_open;
                     }
-                    let view = widgets::icon_button(ui, &p, ph::LIST, 30.0, self.t("Ver", "View"));
+                    let view = widgets::icon_button(ui, &p, ph::LIST, 36.0, self.t("Ver", "View"));
                     egui::Popup::menu(&view).show(|ui| {
                         ui.set_min_width(200.0);
                         if ui.button(self.t("Espacio de trabajo", "Workspace")).clicked() {
@@ -530,45 +530,45 @@ impl App {
                     ui.add_space(9.0);
                     ui.label(
                         RichText::new("Programming with anything")
-                            .font(theme::bold(px(11.0)))
+                            .font(theme::bold(px(13.0)))
                             .color(p.ink)
                             .extra_letter_spacing(0.8),
                     );
                     ui.add_space(6.0);
-                    ui.label(RichText::new("/").font(theme::ui(px(12.5))).color(p.faint));
+                    ui.label(RichText::new("/").font(theme::ui(px(14.0))).color(p.faint));
                     ui.add_space(6.0);
                     let page = match self.view {
                         View::Chat => self.t("Espacio de trabajo", "Workspace"),
                         View::Settings => self.t("Ajustes", "Settings"),
                     };
-                    ui.label(RichText::new(page).font(theme::ui(px(12.5))).color(p.soft));
+                    ui.label(RichText::new(page).font(theme::ui(px(14.0))).color(p.soft));
                 });
 
                 // Social links sit at the exact center of the bar.
-                let center = egui::Rect::from_center_size(full.center(), egui::vec2(78.0, 36.0));
+                let center = egui::Rect::from_center_size(full.center(), egui::vec2(92.0, 44.0));
                 let mut social = ui.new_child(egui::UiBuilder::new().max_rect(center).layout(Layout::left_to_right(Align::Center)));
                 social.spacing_mut().item_spacing.x = 8.0;
-                if widgets::icon_button_colored(&mut social, &p, ph::GITHUB_LOGO, 34.0, "GitHub", p.ink, false).clicked() {
+                if widgets::icon_button_colored(&mut social, &p, ph::GITHUB_LOGO, 40.0, "GitHub", p.ink, false).clicked() {
                     open_url(GITHUB_URL);
                 }
-                let telegram = widgets::icon_button_colored(&mut social, &p, "", 34.0, "Telegram", p.telegram, false);
-                social.painter().circle_filled(telegram.rect.center(), 9.0, p.telegram);
-                social.painter().text(telegram.rect.center() + egui::vec2(-0.5, 0.5), Align2::CENTER_CENTER, egui_phosphor::fill::PAPER_PLANE_TILT, theme::icon_fill(11.0), Color32::WHITE);
+                let telegram = widgets::icon_button_colored(&mut social, &p, "", 40.0, "Telegram", p.telegram, false);
+                social.painter().circle_filled(telegram.rect.center(), 11.0, p.telegram);
+                social.painter().text(telegram.rect.center() + egui::vec2(-0.5, 0.5), Align2::CENTER_CENTER, egui_phosphor::fill::PAPER_PLANE_TILT, theme::icon_fill(13.0), Color32::WHITE);
                 if telegram.clicked() {
                     open_url(TELEGRAM_URL);
                 }
 
                 // Panel toggles and window controls on the right.
-                let right = egui::Rect::from_min_max(egui::pos2(full.right() - 190.0, full.top()), full.right_bottom());
+                let right = egui::Rect::from_min_max(egui::pos2(full.right() - 240.0, full.top()), full.right_bottom());
                 let mut tools = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)));
                 tools.spacing_mut().item_spacing.x = 0.0;
                 self.window_controls(&mut tools, ctx);
                 tools.add_space(8.0);
-                if widgets::icon_button_colored(&mut tools, &p, ph::SQUARE_SPLIT_HORIZONTAL, 28.0, self.t("Mostrar u ocultar panel derecho", "Toggle right panel"), p.soft, self.files_open).clicked() {
+                if widgets::icon_button_colored(&mut tools, &p, ph::SQUARE_SPLIT_HORIZONTAL, 34.0, self.t("Mostrar u ocultar panel derecho", "Toggle right panel"), p.soft, self.files_open).clicked() {
                     self.files_open = !self.files_open;
                 }
                 tools.add_space(2.0);
-                if widgets::icon_button_colored(&mut tools, &p, ph::SQUARE_SPLIT_VERTICAL, 28.0, self.t("Mostrar u ocultar la terminal", "Toggle terminal"), p.soft, self.terminal_open).clicked() {
+                if widgets::icon_button_colored(&mut tools, &p, ph::SQUARE_SPLIT_VERTICAL, 34.0, self.t("Mostrar u ocultar la terminal", "Toggle terminal"), p.soft, self.terminal_open).clicked() {
                     self.terminal_open = !self.terminal_open;
                 }
             });
@@ -582,13 +582,13 @@ impl App {
             (if maximized { ph::COPY_SIMPLE } else { ph::SQUARE }, self.t("Maximizar", "Maximize"), false),
             (ph::MINUS, self.t("Minimizar", "Minimize"), false),
         ] {
-            let (rect, response) = ui.allocate_exact_size(egui::vec2(46.0, theme::TOPBAR_HEIGHT), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(52.0, theme::TOPBAR_HEIGHT), Sense::click());
             if response.hovered() {
                 let fill = if close { Color32::from_rgb(0xc4, 0x2b, 0x1c) } else { p.hover };
                 ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
             }
             let ink = if close && response.hovered() { Color32::WHITE } else { p.soft };
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, theme::icon(14.0), ink);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, theme::icon(16.0), ink);
             let response = response.on_hover_text(tip);
             if response.clicked() {
                 match icon {

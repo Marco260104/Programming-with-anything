@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.92"
 description = "Programming with anything: native manual coding workspace"
 license = "Apache-2.0"
-repository = "https://github.com/Marco260104/programming-with-anything"
+repository = "https://github.com/Marco260104/Programming-with-anything"
 
 [[bin]]
 name = "programming-with-anything"

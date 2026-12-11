@@ -25,7 +25,9 @@ pub fn icon_button_colored(
         painter.rect_filled(rect, CornerRadius::same(theme::R_SM), p.hover);
     }
     let tint = if response.hovered() { p.ink } else { color };
-    painter.text(rect.center(), Align2::CENTER_CENTER, icon, theme::icon(theme::ICON), tint);
+    // Larger buttons (the top bar) get proportionally larger glyphs.
+    let glyph = theme::ICON.max((size * 0.56).round());
+    painter.text(rect.center(), Align2::CENTER_CENTER, icon, theme::icon(glyph), tint);
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

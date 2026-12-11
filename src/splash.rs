@@ -11,6 +11,7 @@ const VIEW_Y: f32 = 634.0;
 const VIEW_W: f32 = 1236.0;
 const VIEW_H: f32 = 270.0;
 /// Animation ends at 1.8 s (subtitle: 1150 ms + 650 ms); hold, then fade out.
+const PLAYED: f32 = 1.8;
 const HOLD_UNTIL: f32 = 2.35;
 const FADE: f32 = 0.38;
 
@@ -201,14 +202,15 @@ impl Splash {
         let reduced = std::env::var_os("PROGRAMMING_WITH_ANYTHING_REDUCED_MOTION").is_some();
         let mut t = self.started.elapsed().as_secs_f32();
         if reduced {
-            t = t.max(1.9);
+            t = t.max(PLAYED);
         }
         // Debug builds can freeze a frame to inspect the animation.
         #[cfg(debug_assertions)]
         if let Some(frozen) = std::env::var("PROGRAMMING_WITH_ANYTHING_INTRO_AT").ok().and_then(|v| v.parse::<f32>().ok()) {
             t = frozen;
         }
-        let skip = t > 0.3 && ctx.input(|i| i.pointer.any_click() || !i.keys_down.is_empty());
+        // The animation always plays in full; only the pause after it can be skipped.
+        let skip = t >= PLAYED && ctx.input(|i| i.pointer.any_click() || !i.keys_down.is_empty());
         if skip && t < HOLD_UNTIL {
             // Jump straight to the fade.
             self.started -= std::time::Duration::from_secs_f32(HOLD_UNTIL - t);
