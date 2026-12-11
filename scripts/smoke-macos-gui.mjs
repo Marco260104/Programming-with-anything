@@ -12,16 +12,16 @@ const unpackedDir = arch === 'arm64' ? 'mac-arm64' : 'mac';
 const executable = path.resolve(
   'release',
   unpackedDir,
-  'NEURAFLOK.app',
+  'Programming-with-anything.app',
   'Contents',
   'MacOS',
-  'NEURAFLOK'
+  'Programming with anything'
 );
 if (!existsSync(executable)) throw new Error(`Could not find unpacked macOS ${arch} app executable`);
 
 const child = spawn(executable, [], {
   stdio: ['ignore', 'pipe', 'pipe'],
-  env: { ...process.env, NEURAFLOK_DEBUG: '1' }
+  env: { ...process.env, PROGRAMMING_WITH_ANYTHING_DEBUG: '1' }
 });
 let output = '';
 child.stdout.on('data', (chunk) => { output += chunk; });

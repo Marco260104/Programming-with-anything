@@ -7,7 +7,7 @@ import { collectExtensionAssets, createExtensionFingerprint } from '../scripts/p
 const temporaryDirectories: string[] = [];
 
 function createTemporaryDirectory(): string {
-  const directory = mkdtempSync(path.join(os.tmpdir(), 'neuraflok-extension-fingerprint-'));
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'programming-with-anything-extension-fingerprint-'));
   temporaryDirectories.push(directory);
   return directory;
 }

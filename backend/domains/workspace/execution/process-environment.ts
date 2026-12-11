@@ -59,8 +59,8 @@ function validateOverrides(overrides: CommandEnvironment | undefined): void {
     if (name.length === 0 || name.length > MAX_ENV_KEY_CHARS || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       throw new ExecError(`Invalid environment variable name: ${name.slice(0, MAX_ENV_KEY_CHARS) || '(empty)'}`);
     }
-    if (name.toUpperCase().startsWith('NEURAFLOK_')) {
-      throw new ExecError('Environment variable names beginning with NEURAFLOK_ are reserved by the app');
+    if (name.toUpperCase().startsWith('PROGRAMMING_WITH_ANYTHING_')) {
+      throw new ExecError('Environment variable names beginning with PROGRAMMING_WITH_ANYTHING_ are reserved by the app');
     }
     if (typeof value !== 'string') throw new ExecError(`Environment variable ${name} must be a string`);
     if (value.includes('\0')) throw new ExecError(`Environment variable ${name} contains a null byte`);

@@ -62,7 +62,7 @@ class DesktopFixture {
     if (Environment.GetCommandLineArgs().Length > 1 && Environment.GetCommandLineArgs()[1] == "--software")
       System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
     var app = new Application();
-    var target = new Window { Title = "NEURAFLOK desktop test target", Left = 120, Top = 120, Width = 480, Height = 360, Background = Brushes.Red };
+    var target = new Window { Title = "Programming with anything desktop test target", Left = 120, Top = 120, Width = 480, Height = 360, Background = Brushes.Red };
     var panel = new Grid();
     panel.Children.Add(new Border { Background = Brushes.Lime, Width = 100, Height = 100, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(30, 40, 0, 0) });
     var editor = new TextBox { AcceptsReturn = true, Margin = new Thickness(20, 170, 20, 20), VerticalAlignment = VerticalAlignment.Top, Height = 100 };
@@ -80,7 +80,7 @@ class DesktopFixture {
       HorizontalOffset = 220, VerticalOffset = 60, StaysOpen = true, AllowsTransparency = true,
       Child = new Border { Width = 100, Height = 80, Background = Brushes.Magenta }
     };
-    var cover = new Window { Title = "NEURAFLOK desktop test occluder", Left = 100, Top = 100, Width = 530, Height = 410, Background = Brushes.Blue };
+    var cover = new Window { Title = "Programming with anything desktop test occluder", Left = 100, Top = 100, Width = 530, Height = 410, Background = Brushes.Blue };
     var serializer = new JavaScriptSerializer();
     Action<object> reply = value => { Console.WriteLine(serializer.Serialize(value)); Console.Out.Flush(); };
     // Loaded precedes the first WPF render. Covering there can leave a genuinely white compositor surface: a capture must not invent pixels never painted.

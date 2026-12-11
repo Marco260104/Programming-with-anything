@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { findPreferredBrowser, isPreferredBrowserRunning, openInPreferredBrowser, preferredBrowserCandidates } from '../backend/domains/browser/browser.js';
 import { runPowerShell } from '../backend/domains/workspace/exec.js';
 
-// These fixtures exercise Chrome startup; the fresh-install default now selects NEURAFLOK.
+// These fixtures exercise Chrome startup; the fresh-install default now selects Programming with anything.
 vi.mock('../backend/infrastructure/settings/config.js', async importOriginal => {
   const original = await importOriginal<typeof import('../backend/infrastructure/settings/config.js')>();
   return { ...original, getConfig: () => {

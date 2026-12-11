@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 NEURAFLOK contributors
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Programming with anything contributors
 import Foundation
 import AppKit
 import ApplicationServices
@@ -36,9 +36,9 @@ func writeResponse(_ response: JSONObject) {
     }
 }
 
-#if NEURAFLOK_DESKTOP_ADDON
-@_cdecl("neuraflok_desktop_handle_json")
-public func neuraflokDesktopHandleJSON(_ request: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
+#if PROGRAMMING_WITH_ANYTHING_DESKTOP_ADDON
+@_cdecl("programming_with_anything_desktop_handle_json")
+public func programmingWithAnythingDesktopHandleJSON(_ request: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
     guard let request else { return strdup("{\"ok\":false,\"error_code\":\"BAD_REQUEST\",\"message\":\"missing JSON request\"}") }
     return autoreleasepool {
         let object = response(for: String(cString: request))
@@ -50,8 +50,8 @@ public func neuraflokDesktopHandleJSON(_ request: UnsafePointer<CChar>?) -> Unsa
     }
 }
 
-@_cdecl("neuraflok_desktop_free_json")
-public func neuraflokDesktopFreeJSON(_ value: UnsafeMutablePointer<CChar>?) {
+@_cdecl("programming_with_anything_desktop_free_json")
+public func programmingWithAnythingDesktopFreeJSON(_ value: UnsafeMutablePointer<CChar>?) {
     free(value)
 }
 #else

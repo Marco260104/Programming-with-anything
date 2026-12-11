@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
     const params = new URLSearchParams(location.search);
     const seen = params.get('seen');
     // Every page states its language, so a failed earlier run cannot leave the next one in German.
-    if (params.get('lang')) localStorage.setItem('neuraflok.ui.language', params.get('lang')); else localStorage.removeItem('neuraflok.ui.language');
+    if (params.get('lang')) localStorage.setItem('programming-with-anything.ui.language', params.get('lang')); else localStorage.removeItem('programming-with-anything.ui.language');
     const config = fixtureConfig({
       roots:[{name:'fixture',path:'C:/fixture'}], readOnly:true, capabilities:{read:true,browse:true},
       ui:{theme:params.get('theme')||'dark',autoConnect:false, ...(seen ? {lastSeenVersion:seen} : {})},
@@ -82,7 +82,7 @@ app.whenReady().then(async () => {
       assert.equal(view.items,5,'Five highlights for 0.1.0');
       assert.equal(view.title,"What's new");
       assert.equal(view.version,'Version 0.1.0');
-      assert.match(view.lead,/^NEURAFLOK brings DeepSeek, Kimi, Qwen, and Z AI/);
+      assert.match(view.lead,/^Programming with anything brings DeepSeek, Kimi, Qwen, and Z AI/);
       assert.equal(view.focus,'whatsNewDone','"Got it" has the focus');
       assert.equal(view.ring,false,'It opens without a focus ring; the keyboard brings one');
       assert.ok(Math.abs(view.left-view.right)<=1 && Math.abs(view.top-view.bottom)<=1,'The dialog is centred: '+JSON.stringify(view));
@@ -156,7 +156,7 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.getElementById('whatsNewDialog').open`),false,'No highlights: no dialog');
     assert.equal(await js('window.seenCalls'),1,'No highlights: the version is still recorded');
 
-    console.log('PASS: NEURAFLOK What\'s New opens once after an update, fits both themes and a short window, hides unpublished release notes, and closes by button or Escape');
+    console.log('PASS: Programming with anything What\'s New opens once after an update, fits both themes and a short window, hides unpublished release notes, and closes by button or Escape');
   } finally {
     win?.destroy(); await server.close(); app.quit();
   }

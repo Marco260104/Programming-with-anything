@@ -214,7 +214,7 @@ export function createChatEventRenderer(runtime: ChatEventRendererRuntime) {
   function providerLabelForSession(sessionId = runtime.selectedId): string {
     const conversationId = runtime.sessions.find(row => row.id === sessionId)?.conversationId;
     const provider = conversationId ? providerForConversationId(conversationId) : null;
-    return provider ? WEB_PROVIDERS[provider].label : 'NEURAFLOK';
+    return provider ? WEB_PROVIDERS[provider].label : 'Programming with anything';
   }
   function eventBody(event: SessionEvent, context?: { id: string; current: () => boolean; history: readonly SessionEvent[] }): HTMLElement {
     switch (event.kind) {

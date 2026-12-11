@@ -1,6 +1,6 @@
 const BRIDGE_PORTS = new Set([8765, 8766, 8767, 8768, 8769]);
 const BROWSER_ID = /^[a-f\d]{32}$/i;
-const BROWSER_ID_KEY = 'neuraflokBrowserId';
+const BROWSER_ID_KEY = 'programmingWithAnythingBrowserId';
 const LEGACY_BROWSER_ID_KEYS = ['neuralJamBrowserId', 'browserId'];
 
 function createBrowserId() {

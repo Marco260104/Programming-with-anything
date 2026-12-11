@@ -1,8 +1,8 @@
 // Production renderer and real Chromium layout/input; synthetic conversations only (#1117, #1120). Searching chats in a dialog: one icon beside the app name opens it (as do ⌘K/Ctrl+K and the View menu), recent chats show before anything is typed, matches are marked inside two-line snippets, long titles stay on one line, the keyboard moves through results, Enter opens one, and Escape or a click outside closes the dialog while the sidebar lists never move.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const root = process.env.NEURAFLOK_UI_ROOT || path.resolve(__dirname, '..');
-const output = path.resolve(process.env.NEURAFLOK_UI_OUTPUT || path.join(root, '.tmp', 'chat-search'));
+const root = process.env.PROGRAMMING_WITH_ANYTHING_UI_ROOT || path.resolve(__dirname, '..');
+const output = path.resolve(process.env.PROGRAMMING_WITH_ANYTHING_UI_OUTPUT || path.join(root, '.tmp', 'chat-search'));
 const { fixtureConfigSource, BENIGN_RENDERER_ERRORS } = require(path.join(root, 'scripts/fixtures/app-defaults.cjs'));
 const { expandRendererMarkup } = require(path.join(root, 'scripts/read-renderer-markup.cjs'));
 app.setPath('userData', path.join(output, 'profile')); app.disableHardwareAcceleration();

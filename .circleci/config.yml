@@ -10,9 +10,9 @@ jobs:
       - image: cimg/node:22
     resource_class: medium
     environment:
-      NEURAFLOK_CANONICAL_REPOSITORY: Marco260104/neuraflok
-      NEURAFLOK_MAINTAINER_LOGIN: Marco260104
-      NEURAFLOK_TEST_RETRY: "1"
+      PROGRAMMING_WITH_ANYTHING_CANONICAL_REPOSITORY: Marco260104/programming-with-anything
+      PROGRAMMING_WITH_ANYTHING_MAINTAINER_LOGIN: Marco260104
+      PROGRAMMING_WITH_ANYTHING_TEST_RETRY: "1"
     steps:
       - checkout
       - run: npm ci
@@ -65,7 +65,7 @@ jobs:
             Remove-Item Env:CIRCLE_BUILD_NUM -ErrorAction SilentlyContinue
             npm run dist:x64
             New-Item -ItemType Directory -Force ci-artifacts\win32-x64 | Out-Null
-            Copy-Item release\NEURAFLOK-Setup-x64.exe ci-artifacts\win32-x64\
+            Copy-Item release\Programming-with-anything-Setup-x64.exe ci-artifacts\win32-x64\
           shell: powershell.exe -ExecutionPolicy Bypass
       - when:
           condition: << parameters.include_arm64 >>
@@ -76,7 +76,7 @@ jobs:
                   Remove-Item Env:CIRCLE_BUILD_NUM -ErrorAction SilentlyContinue
                   npm run dist:arm64
                   New-Item -ItemType Directory -Force ci-artifacts\win32-arm64 | Out-Null
-                  Copy-Item release\NEURAFLOK-Setup-arm64.exe ci-artifacts\win32-arm64\
+                  Copy-Item release\Programming-with-anything-Setup-arm64.exe ci-artifacts\win32-arm64\
                 shell: powershell.exe -ExecutionPolicy Bypass
       - persist_to_workspace:
           root: .
@@ -112,7 +112,7 @@ jobs:
             unset CIRCLE_BUILD_NUM
             npm run dist:mac:arm64
             mkdir -p ci-artifacts/darwin-arm64
-            cp release/NEURAFLOK-macOS-arm64.dmg release/NEURAFLOK-macOS-arm64.zip ci-artifacts/darwin-arm64/
+            cp release/Programming-with-anything-macOS-arm64.dmg release/Programming-with-anything-macOS-arm64.zip ci-artifacts/darwin-arm64/
             bash scripts/circleci/smoke-macos-release.sh arm64
       - when:
           condition: << parameters.include_x64 >>
@@ -123,7 +123,7 @@ jobs:
                   unset CIRCLE_BUILD_NUM
                   npm run dist:mac:x64
                   mkdir -p ci-artifacts/darwin-x64
-                  cp release/NEURAFLOK-macOS-x64.dmg release/NEURAFLOK-macOS-x64.zip ci-artifacts/darwin-x64/
+                  cp release/Programming-with-anything-macOS-x64.dmg release/Programming-with-anything-macOS-x64.zip ci-artifacts/darwin-x64/
                   bash scripts/circleci/smoke-macos-release.sh x64
       - persist_to_workspace:
           root: .
@@ -146,7 +146,7 @@ jobs:
             npm run dist:linux:x64
             bash scripts/circleci/smoke-linux-release.sh x64
             mkdir -p ci-artifacts/linux-x64
-            cp release/NEURAFLOK-Linux-x64.AppImage release/NEURAFLOK-Linux-x64.deb ci-artifacts/linux-x64/
+            cp release/Programming-with-anything-Linux-x64.AppImage release/Programming-with-anything-Linux-x64.deb ci-artifacts/linux-x64/
       - persist_to_workspace:
           root: .
           paths:
@@ -167,7 +167,7 @@ jobs:
             npm run dist:linux:arm64
             bash scripts/circleci/smoke-linux-release.sh arm64
             mkdir -p ci-artifacts/linux-arm64
-            cp release/NEURAFLOK-Linux-arm64.AppImage release/NEURAFLOK-Linux-arm64.deb ci-artifacts/linux-arm64/
+            cp release/Programming-with-anything-Linux-arm64.AppImage release/Programming-with-anything-Linux-arm64.deb ci-artifacts/linux-arm64/
       - persist_to_workspace:
           root: .
           paths:
@@ -248,7 +248,7 @@ workflows:
             - build-linux-arm64
           filters: *release_tag_filter
       - publish-release:
-          context: neuraflok-release
+          context: programming-with-anything-release
           requires:
             - assemble-release
           filters: *release_tag_filter

@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
     await win.loadFile(fixture);
     const js = code => win.webContents.executeJavaScript(code);
     await js(`document.fonts.ready;`);
-    assert.equal(await js(`document.fonts.check('16px "NEURAFLOK Phosphor"')`), true);
+    assert.equal(await js(`document.fonts.check('16px "Programming with anything Phosphor"')`), true);
     await win.webContents.debugger.attach('1.3');
     for (const reduced of [false, true]) {
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {

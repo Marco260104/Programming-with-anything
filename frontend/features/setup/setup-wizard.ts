@@ -27,7 +27,7 @@ interface SetupWizardUpdate {
 const READY_CHECKS: Record<string, { done: string; provider?: string; limited?: string }> = {
   browser: { done: 'Browser extension installed', provider: 'Provider session connected' },
   folder: { done: 'Folder shared' },
-  access: { done: 'NEURAFLOK can edit files and run commands', limited: 'NEURAFLOK can only read files' }
+  access: { done: 'Programming with anything can edit files and run commands', limited: 'Programming with anything can only read files' }
 };
 
 export function createSetupWizard(options: SetupWizardOptions) {
@@ -48,8 +48,8 @@ export function createSetupWizard(options: SetupWizardOptions) {
     ui($('readyLead'), 'textContent', () => !allSet
       ? t('Finish the steps still open below.')
       : limited
-        ? t('NEURAFLOK is ready to read the folders you shared. Choose a connected provider to begin.')
-        : t('NEURAFLOK is ready to work in the folders you shared. Choose a connected provider to begin.'));
+        ? t('Programming with anything is ready to read the folders you shared. Choose a connected provider to begin.')
+        : t('Programming with anything is ready to work in the folders you shared. Choose a connected provider to begin.'));
     $('readyLimited').hidden = !limited;
     $('readyStart').hidden = !allSet;
     step('ready').classList.toggle('is-all-set', allSet);
@@ -60,7 +60,7 @@ export function createSetupWizard(options: SetupWizardOptions) {
       const narrowed = name === 'access' && limited;
       const row = el('li', `ready-check${passed ? ' is-passed' : ''}${narrowed ? ' is-limited' : ''}`);
       const label = () => narrowed
-        ? t(check.limited ?? (access === 'read' ? 'NEURAFLOK can only read files' : 'NEURAFLOK cannot edit files or run commands'))
+        ? t(check.limited ?? (access === 'read' ? 'Programming with anything can only read files' : 'Programming with anything cannot edit files or run commands'))
         : t(name === 'browser'
           ? passed ? check.provider ?? check.done : 'Connect a provider'
           : check.done);

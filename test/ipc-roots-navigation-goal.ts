@@ -121,7 +121,7 @@ describe('every link the window offers', () => {
     expect(vi.mocked(shell.openExternal).mock.calls.length).toBe(before);
   });
 
-  it("opens supported provider pages in the NEURAFLOK browser and honors the external override", async () => {
+  it("opens supported provider pages in the Programming with anything browser and honors the external override", async () => {
     const original = getConfig();
     const url = 'https://chat.deepseek.com/';
     try {

@@ -26,7 +26,7 @@ export async function validateRelease({ root = process.cwd(), environment = proc
   if (!/^## .+$/m.test(notes)) throw new Error(`${notesFile} has no release title.`);
 
   await checkReleaseAbsent({
-    repository: environment.NEURAFLOK_REPOSITORY || 'Marco260104/neuraflok',
+    repository: environment.PROGRAMMING_WITH_ANYTHING_REPOSITORY || 'Marco260104/programming-with-anything',
     tag,
     token: environment.GH_TOKEN
   });

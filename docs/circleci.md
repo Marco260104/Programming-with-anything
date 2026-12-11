@@ -1,12 +1,12 @@
 # CircleCI builds and releases
 
-NEURAFLOK uses CircleCI for verification and installer builds. GitHub remains the source repository and the place where public release notes and installer downloads are hosted; CI/CD runs in CircleCI rather than GitHub Actions.
+Programming with anything uses CircleCI for verification and installer builds. GitHub remains the source repository and the place where public release notes and installer downloads are hosted; CI/CD runs in CircleCI rather than GitHub Actions.
 
 ## One-time setup
 
-1. Install CircleCI's GitHub App, connect `Marco260104/neuraflok`, and select the trigger **PR opened or pushed to, default branch and tag pushes**. CircleCI reads the configuration from `.circleci/config.yml`.
+1. Install CircleCI's GitHub App, connect `Marco260104/programming-with-anything`, and select the trigger **PR opened or pushed to, default branch and tag pushes**. CircleCI reads the configuration from `.circleci/config.yml`.
 2. Create a GitHub fine-grained personal access token scoped only to this repository, with **Contents: Read and write** permission. The token is only used to create a release and upload its assets.
-3. In CircleCI, create the `neuraflok-release` context and add the token as `GH_TOKEN`. Restrict that context to the maintainer account. The publish job is the only job that uses it.
+3. In CircleCI, create the `programming-with-anything-release` context and add the token as `GH_TOKEN`. Restrict that context to the maintainer account. The publish job is the only job that uses it.
 4. Run a normal branch pipeline and confirm its verification status appears on pull requests. The stable release workflow only accepts tags matching `vX.Y.Z`.
 
 The release token is not needed for local development or ordinary verification. Do not put it in repository files, project-wide environment variables, or a public build artifact.

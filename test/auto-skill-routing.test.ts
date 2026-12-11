@@ -31,7 +31,7 @@ async function enableAutoRouting(): Promise<void> {
 }
 
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-auto-skills-');
+  directory = await makeTempDir('programming-with-anything-auto-skills-');
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory); resetInputForTests();
   await initSkillsPath(directory); await saveConfig(defaultConfig());
 });
@@ -179,9 +179,9 @@ it('fails closed if an auto-selected Skill body changes after metadata routing b
 it('keeps personal and project Skills in a routed chat\'s Skill list', async () => {
   // A routed prompt still lists every external Skill available to that chat.
   vi.stubEnv('HOME', path.join(directory, 'home')); vi.stubEnv('USERPROFILE', path.join(directory, 'home'));
-  vi.stubEnv('NEURAFLOK_HOME', path.join(directory, 'neuraflok')); vi.stubEnv('ProgramData', path.join(directory, 'admin'));
-  await fs.mkdir(path.join(directory, 'neuraflok', 'skills', 'release-notes'), { recursive: true });
-  await fs.writeFile(path.join(directory, 'neuraflok', 'skills', 'release-notes', 'SKILL.md'),
+  vi.stubEnv('PROGRAMMING_WITH_ANYTHING_HOME', path.join(directory, 'programming-with-anything')); vi.stubEnv('ProgramData', path.join(directory, 'admin'));
+  await fs.mkdir(path.join(directory, 'programming-with-anything', 'skills', 'release-notes'), { recursive: true });
+  await fs.writeFile(path.join(directory, 'programming-with-anything', 'skills', 'release-notes', 'SKILL.md'),
     '---\nname: Release Notes\ndescription: Write plain release notes from merged changes.\n---\n\nPERSONAL_BODY\n');
   await install('code-review', 'Code Review', 'Review source code changes for correctness and maintainability.');
   await enableAutoRouting();

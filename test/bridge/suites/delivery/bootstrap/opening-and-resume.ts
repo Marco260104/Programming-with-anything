@@ -170,7 +170,7 @@ describe("delivering a bootstrap: opening and resume", () => {
         await dispatchContinuationDestinationSendNow(token);
         expect(await bindContinuationDestinationMessageNow(token, target!, messageId!)).toBe(true);
         expect(await commitContinuation(token, target!)).toBe(true);
-        const body = `[[NEURAFLOK-RESUME:${token}]]\n\nResume fixture`;
+        const body = `[[PROGRAMMING-WITH-ANYTHING-RESUME:${token}]]\n\nResume fixture`;
         await upsertMessageEvent(session.id, { source: 'extension', time: Date.now(), kind: 'user_message', messageId: messageId!,
           message: { text: body, chars: body.length, truncated: false } });
         expect((await request('GET', `/activity?conversationId=${target}&since=999999`)).body.bootstrapMessageId).toBe(messageId);
@@ -252,7 +252,7 @@ describe("delivering a bootstrap: opening and resume", () => {
       // The lease went with the page that lost the draft, and a fresh chat opens for the same brief at once instead of waiting out the quarter-hour lease.
       expect((await request('POST', '/commands/redeem', { body: { id: command.id, client: 'tab-1' } })).status).toBe(404);
       await vi.waitFor(() => expect(opened.length).toBeGreaterThan(before));
-      const reopened = new URL(opened[opened.length - 1]!).searchParams.get('neuraflok-command')!;
+      const reopened = new URL(opened[opened.length - 1]!).searchParams.get('programming-with-anything-command')!;
       expect(reopened).not.toBe(command.id);
       expect((await redeem(reopened, 'tab-3')).text).toContain('the lost brief');
       expect((await request('POST', '/compact', { body: { token: 'ffffffffffffffffffffffffffffffff', destinationLost: true } })).status).toBe(409);
@@ -361,7 +361,7 @@ describe("delivering a bootstrap: opening and resume", () => {
             {
               kind: 'user_message',
               time: Date.now(),
-              text: 'Continue the previous NEURAFLOK session. Read the handoff below.',
+              text: 'Continue the previous Programming with anything session. Read the handoff below.',
               messageId: 'boot-resume'
             }
           ]

@@ -73,7 +73,7 @@ export function registerWorkspaceIpc({ handle, getWindow, buildState, push }: Ip
   handle('roots:add', async () => {
     const owner = getWindow();
     if (!owner) throw new Error('No window');
-    const result = await dialog.showOpenDialog(owner, { title: 'Approve a folder for NEURAFLOK', properties: ['openDirectory'] });
+    const result = await dialog.showOpenDialog(owner, { title: 'Approve a folder for Programming with anything', properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return buildState();
     return approveRoot(result.filePaths[0]);
   });
@@ -87,7 +87,7 @@ export function registerWorkspaceIpc({ handle, getWindow, buildState, push }: Ip
   handle('projects:add', async () => {
     const owner = getWindow();
     if (!owner) throw new Error('No window');
-    const result = await dialog.showOpenDialog(owner, { title: 'Choose a project folder for NEURAFLOK', properties: ['openDirectory'] });
+    const result = await dialog.showOpenDialog(owner, { title: 'Choose a project folder for Programming with anything', properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return null;
     const folder = result.filePaths[0];
     try { await resolvePath(getConfig().roots, folder); }
@@ -122,7 +122,7 @@ export function registerWorkspaceIpc({ handle, getWindow, buildState, push }: Ip
   });
   handle('roots:rename', async payload => {
     const { name, newName } = renameRoot.parse(payload);
-    if (RESERVED_ROOT_NAMES.has(newName)) throw new SandboxError('/' + newName + ' is reserved by NEURAFLOK and cannot be used as a folder name');
+    if (RESERVED_ROOT_NAMES.has(newName)) throw new SandboxError('/' + newName + ' is reserved by Programming with anything and cannot be used as a folder name');
     await updateConfig(config => {
       if (!config.roots.some(root => root.name === name)) throw new Error('/' + name + ' is not an approved folder');
       if (config.roots.some(root => root.name !== name && root.name === newName)) throw new Error('/' + newName + ' is already used');

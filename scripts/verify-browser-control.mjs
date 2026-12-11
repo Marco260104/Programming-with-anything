@@ -47,7 +47,7 @@ const controlSource=path.resolve('browser-extension/src/background/browser/contr
 for(const file of ['controller.js','page-agent.js','page-runtime.js','diagnostics.js']) await fs.copyFile(path.join(controlSource,file),path.join(extension,file));
 const input=path.join(extension,'input');await fs.mkdir(input);
 for(const file of ['actions.js','coordinates.js','keyboard.js']) await fs.copyFile(path.join(controlSource,'input',file),path.join(input,file));
-await fs.writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'NEURAFLOK isolated browser fixture',version:'1.0.0',permissions:['debugger','tabs','storage','scripting'],host_permissions:[`${base}/*`,`http://localhost:${port}/*`],background:{service_worker:'fixture.js',type:'module'}}));
+await fs.writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Programming with anything isolated browser fixture',version:'1.0.0',permissions:['debugger','tabs','storage','scripting'],host_permissions:[`${base}/*`,`http://localhost:${port}/*`],background:{service_worker:'fixture.js',type:'module'}}));
 await fs.writeFile(path.join(extension,'fixture.js'),`import {createBrowserControl} from './controller.js';
 const transport=async(_path,init)=>{try{const r=await fetch(${JSON.stringify(base+'/rpc')},{...init,headers:{'x-fixture-key':${JSON.stringify(apiKey)},'content-type':'application/json'}});return {ok:r.ok,status:r.status,data:await r.json()};}catch{return {ok:false,status:0};}};
 globalThis.protectedTabs=new Set();
@@ -56,7 +56,7 @@ globalThis.control=createControl();
 globalThis.restartControl=async()=>{globalThis.control=createControl();await control.ready();await control.pump();};
 chrome.debugger.onEvent.addListener((...args)=>void control.event(...args).catch(console.error));chrome.debugger.onDetach.addListener((...args)=>void control.detached(...args).catch(console.error));
 const ws=new WebSocket(${JSON.stringify(`ws://127.0.0.1:${port}`)});ws.onopen=()=>void control.pump();ws.onmessage=()=>void control.pump().catch(console.error);`);
-const executable = process.env.NEURAFLOK_TEST_CHROMIUM || path.join(process.env.LOCALAPPDATA || '', 'ms-playwright','chromium-1243','chrome-win64','chrome.exe');
+const executable = process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM || path.join(process.env.LOCALAPPDATA || '', 'ms-playwright','chromium-1243','chrome-win64','chrome.exe');
 await fs.access(executable);
 const profile=path.join(run,'profile');
 const chrome=spawn(executable,[`--user-data-dir=${profile}`,'--remote-debugging-port=0','--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--site-per-process',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe'],detached:process.platform!=='win32'});
@@ -64,8 +64,8 @@ let stderr='';chrome.stderr.on('data',b=>{stderr=(stderr+b.toString()).slice(-20
 async function stopChromium(){
   if(!chrome.pid)return;
   if(process.platform==='win32') await new Promise(resolve=>{
-    const script="$profile = $env:NEURAFLOK_TEST_BROWSER_PROFILE; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*' + $profile + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
-    const stop=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,stdio:'ignore',env:{...process.env,NEURAFLOK_TEST_BROWSER_PROFILE:profile}});
+    const script="$profile = $env:PROGRAMMING_WITH_ANYTHING_TEST_BROWSER_PROFILE; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*' + $profile + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+    const stop=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,stdio:'ignore',env:{...process.env,PROGRAMMING_WITH_ANYTHING_TEST_BROWSER_PROFILE:profile}});
     stop.once('close',resolve);stop.once('error',()=>{chrome.kill();resolve();});
   });
   else {try{process.kill(-chrome.pid,'SIGTERM');}catch{chrome.kill();}}

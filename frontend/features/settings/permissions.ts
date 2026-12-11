@@ -211,7 +211,7 @@ export function initPermissionSettings(dependencies: PermissionSettingsDependenc
     box.hidden = missing.length === 0;
     if (box.hidden) return;
     ui($('desktopAccessTitle'), 'textContent', () => t('Desktop access needs attention'));
-    ui($('desktopAccessDetail'), 'textContent', () => t('{0}. These are live checks from the NEURAFLOK desktop service. ', [missing.join(' · ')]) +
+    ui($('desktopAccessDetail'), 'textContent', () => t('{0}. These are live checks from the Programming with anything desktop service. ', [missing.join(' · ')]) +
       t('Grant the missing macOS permission, then fully quit and reopen the app.'));
     $<HTMLButtonElement>('openDesktopScreen').hidden = !needsScreen || access.screen === 'granted';
     $<HTMLButtonElement>('openDesktopAccessibility').hidden = !needsAccessibility || access.accessibility === 'granted';

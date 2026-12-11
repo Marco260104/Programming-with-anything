@@ -46,7 +46,7 @@ function harness(status = 200, unavailableSocket = false) {
       remove: async (keys: string | string[]) => { for (const key of Array.isArray(keys) ? keys : [keys]) delete saved[key]; }
     } },
     runtime: {
-      getURL: (path: string) => `chrome-extension://neuraflok/${path}`,
+      getURL: (path: string) => `chrome-extension://programming-with-anything/${path}`,
       getManifest: () => ({ version: '0.1.0' })
     }
   };
@@ -54,7 +54,7 @@ function harness(status = 200, unavailableSocket = false) {
     const url = new URL(String(input));
     if (url.protocol === 'chrome-extension:') return { text: async () => 'abcdef012345' } as JsonResponse;
     if (url.pathname === '/hello') return jsonResponse(200, {
-      app: 'neuraflok', version: '0.1.0', bridge: 16, compatible: true, disconnected: false
+      app: 'programming-with-anything', version: '0.1.0', bridge: 16, compatible: true, disconnected: false
     });
     if (url.pathname === '/events') return jsonResponse(status, { ok: true });
     throw new Error(`Unexpected route ${url.pathname}`);

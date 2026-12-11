@@ -1,6 +1,6 @@
 import { t, ui } from '../../shared/i18n.js';
 
-const STORAGE_KEY = 'neuraflok.work-panel-width';
+const STORAGE_KEY = 'programming-with-anything.work-panel-width';
 const MIN_WIDTH = 280;
 const MIN_MAIN_WIDTH = 360;
 

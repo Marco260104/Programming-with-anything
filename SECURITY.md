@@ -29,4 +29,4 @@ Community conduct is described in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 
-NEURAFLOK application source is licensed under the [MIT License](LICENSE).
+Programming with anything application source is licensed under the [Apache License 2.0](LICENSE).

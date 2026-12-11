@@ -172,7 +172,7 @@ export function createBridgeServerLifecycle(runtime: Runtime) {
   function publishBridgePortChange(next: Config, previous: Config, persist: () => Promise<Config>): Promise<Config> {
     if ((next.ui.browserBridgePort ?? 'auto') === (previous.ui.browserBridgePort ?? 'auto')) return persist();
     const selection = runtime.selectPorts(next.ui.browserBridgePort);
-    if (selection.overridden) return Promise.reject(new Error('Browser bridge port is controlled by NEURAFLOK_BRIDGE_PORTS.'));
+    if (selection.overridden) return Promise.reject(new Error('Browser bridge port is controlled by PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS.'));
     return runtime.enqueue(async () => {
       if (runtime.shutdownRequested) throw new Error('Browser bridge is shutting down.');
       const epoch = runtime.epoch;

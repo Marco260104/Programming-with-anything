@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const script = path.join(process.cwd(), 'scripts', 'verify-public-history.mjs');
 const repositories: string[] = [];
-const safeEmail = '12345+neuraflok-maintainer@users.noreply.github.com';
+const safeEmail = '12345+programming-with-anything-maintainer@users.noreply.github.com';
 
 function makeRepository(): string {
   const repository = mkdtempSync(path.join(tmpdir(), 'public-history-privacy-'));
@@ -23,9 +23,9 @@ function commit(repository: string, message: string, email: string): void {
     cwd: repository,
     env: {
       ...process.env,
-      GIT_AUTHOR_NAME: 'neuraflok-maintainer',
+      GIT_AUTHOR_NAME: 'programming-with-anything-maintainer',
       GIT_AUTHOR_EMAIL: email,
-      GIT_COMMITTER_NAME: 'neuraflok-maintainer',
+      GIT_COMMITTER_NAME: 'programming-with-anything-maintainer',
       GIT_COMMITTER_EMAIL: email,
     },
   });
@@ -36,9 +36,9 @@ function tag(repository: string, name: string, message: string, email: string): 
     cwd: repository,
     env: {
       ...process.env,
-      GIT_COMMITTER_NAME: 'neuraflok-maintainer',
+      GIT_COMMITTER_NAME: 'programming-with-anything-maintainer',
       GIT_COMMITTER_EMAIL: email,
-      GIT_AUTHOR_NAME: 'neuraflok-maintainer',
+      GIT_AUTHOR_NAME: 'programming-with-anything-maintainer',
       GIT_AUTHOR_EMAIL: email,
     },
   });
@@ -49,7 +49,7 @@ function verify(repository: string, args: string[] = []) {
     cwd: repository,
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, GITHUB_REPOSITORY: 'example/neuraflok', NEURAFLOK_CANONICAL_REPOSITORY: 'example/neuraflok', NEURAFLOK_MAINTAINER_LOGIN: 'neuraflok-maintainer', GIT_AUTHOR_NAME: 'neuraflok-maintainer', GIT_AUTHOR_EMAIL: safeEmail },
+    env: { ...process.env, GITHUB_REPOSITORY: 'example/programming-with-anything', PROGRAMMING_WITH_ANYTHING_CANONICAL_REPOSITORY: 'example/programming-with-anything', PROGRAMMING_WITH_ANYTHING_MAINTAINER_LOGIN: 'programming-with-anything-maintainer', GIT_AUTHOR_NAME: 'programming-with-anything-maintainer', GIT_AUTHOR_EMAIL: safeEmail },
   });
 }
 
@@ -133,7 +133,7 @@ describe('public-history privacy gate', () => {
 
   it('rejects a non-noreply maintainer identity without printing the address', () => {
     const repository = makeRepository();
-    const privateEmail = ['neuraflok-maintainer', 'gmail.com'].join('@');
+    const privateEmail = ['programming-with-anything-maintainer', 'gmail.com'].join('@');
     commit(repository, 'Unsafe identity', privateEmail);
 
     const result = verify(repository);
@@ -156,7 +156,7 @@ describe('public-history privacy gate', () => {
   /** A full clone carries refs this branch will never contain: other contributors' fetched branches, abandoned local experiments. Those cannot enter the releasable line, so they are not this gate's business — and failing on them made a clean branch look unsafe. */
   it('passes a clean checked-out line even when an unrelated ref carries unsafe identity', () => {
     const repository = makeRepository();
-    const privateEmail = ['neuraflok-maintainer', 'gmail.com'].join('@');
+    const privateEmail = ['programming-with-anything-maintainer', 'gmail.com'].join('@');
     execFileSync('git', ['checkout', '-q', '-b', 'unrelated'], { cwd: repository });
     commit(repository, 'Unsafe identity on a ref this branch never contains', privateEmail);
     execFileSync('git', ['checkout', '-q', 'main'], { cwd: repository });
@@ -168,7 +168,7 @@ describe('public-history privacy gate', () => {
 
   it('still rejects unsafe identity that is an ancestor of HEAD', () => {
     const repository = makeRepository();
-    const privateEmail = ['neuraflok-maintainer', 'gmail.com'].join('@');
+    const privateEmail = ['programming-with-anything-maintainer', 'gmail.com'].join('@');
     commit(repository, 'Unsafe identity in ancestry', privateEmail);
     commit(repository, 'Clean commit on top', safeEmail);
 
@@ -181,7 +181,7 @@ describe('public-history privacy gate', () => {
   /** The merge commit GitHub writes for a merged pull request carries whatever address that account publishes, and no local hook ever saw it. Once it is on `origin/main` the value is public, so failing every later push cannot unpublish it — it only strands the clone. Taking it out is a deliberate rewrite of a public branch, not a hook's decision. */
   it('exempts unsafe identity that is already published on origin/main', () => {
     const repository = makeRepository();
-    const privateEmail = ['neuraflok-maintainer', 'gmail.com'].join('@');
+    const privateEmail = ['programming-with-anything-maintainer', 'gmail.com'].join('@');
     commit(repository, 'Unsafe identity merged through the forge', privateEmail);
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: repository });
     commit(repository, 'Clean local commit on top', safeEmail);
@@ -192,46 +192,46 @@ describe('public-history privacy gate', () => {
   });
 
   it.each([
-    'https://github.com/example/neuraflok.git',
-    'git@github.com:example/neuraflok.git',
-    'ssh://git@github.com/example/neuraflok'
+    'https://github.com/example/programming-with-anything.git',
+    'git@github.com:example/programming-with-anything.git',
+    'ssh://git@github.com/example/programming-with-anything'
   ])('recognizes canonical main under an arbitrary remote name (%s)', (url) => {
     const repository = makeRepository();
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/example/fork.git'], { cwd: repository });
     execFileSync('git', ['remote', 'add', 'published', url], { cwd: repository });
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: repository });
-    commit(repository, 'Already public canonical commit', ['neuraflok-maintainer', 'gmail.com'].join('@'));
+    commit(repository, 'Already public canonical commit', ['programming-with-anything-maintainer', 'gmail.com'].join('@'));
     execFileSync('git', ['update-ref', 'refs/remotes/published/main', 'HEAD'], { cwd: repository });
     commit(repository, 'Local clean change', safeEmail);
     expect(verify(repository).status).toBe(0);
-    commit(repository, 'New unpublished unsafe identity', ['neuraflok-maintainer', 'gmail.com'].join('@'));
+    commit(repository, 'New unpublished unsafe identity', ['programming-with-anything-maintainer', 'gmail.com'].join('@'));
     expect(verify(repository).status).toBe(1);
   });
 
   it.each([
     'https://github.com/example/unrelated.git',
-    'https://github.com/example/neuraflok-extra.git',
-    'https://github.com.example/example/neuraflok.git'
+    'https://github.com/example/programming-with-anything-extra.git',
+    'https://github.com.example/example/programming-with-anything.git'
   ])('does not trust an unrelated upstream URL (%s)', (url) => {
     const repository = makeRepository();
     execFileSync('git', ['remote', 'add', 'upstream', url], { cwd: repository });
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: repository });
-    commit(repository, 'Unpublished identity', ['neuraflok-maintainer', 'gmail.com'].join('@'));
+    commit(repository, 'Unpublished identity', ['programming-with-anything-maintainer', 'gmail.com'].join('@'));
     execFileSync('git', ['update-ref', 'refs/remotes/upstream/main', 'HEAD'], { cwd: repository });
     expect(verify(repository).status).toBe(1);
   });
 
   it('does not fall back to fork history when canonical main has not been fetched', () => {
     const repository = makeRepository();
-    execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/example/neuraflok.git'], { cwd: repository });
-    commit(repository, 'Only published on a fork', ['neuraflok-maintainer', 'gmail.com'].join('@'));
+    execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/example/programming-with-anything.git'], { cwd: repository });
+    commit(repository, 'Only published on a fork', ['programming-with-anything-maintainer', 'gmail.com'].join('@'));
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: repository });
     expect(verify(repository).status).toBe(1);
   });
 
   it('still rejects unsafe identity a push would add ahead of origin/main', () => {
     const repository = makeRepository();
-    const privateEmail = ['neuraflok-maintainer', 'gmail.com'].join('@');
+    const privateEmail = ['programming-with-anything-maintainer', 'gmail.com'].join('@');
     execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: repository });
     commit(repository, 'Unsafe identity not published yet', privateEmail);
 

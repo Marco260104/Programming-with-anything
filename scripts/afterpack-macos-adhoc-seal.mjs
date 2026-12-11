@@ -33,7 +33,7 @@ export default async function sealMacOsBundle(context) {
     if (Object.hasOwn(originalPlist, key)) run('plutil', ['-remove', key, plist]);
   }
 
-  // Electron's generic app template declares camera/microphone/audio capture even when an app never uses those APIs. NEURAFLOK denies renderer permission requests and has no media-capture feature, so shipping those declarations is misleading and can make macOS surface unrelated privacy prompts. Keep only privacy declarations for capabilities NEURAFLOK actually exposes.
+  // Electron's generic app template declares camera/microphone/audio capture even when an app never uses those APIs. Programming with anything denies renderer permission requests and has no media-capture feature, so shipping those declarations is misleading and can make macOS surface unrelated privacy prompts. Keep only privacy declarations for capabilities Programming with anything actually exposes.
   const cleanedPlist = JSON.parse(run('plutil', ['-convert', 'json', '-o', '-', plist]).stdout);
   for (const key of UNUSED_MEDIA_PRIVACY_KEYS) {
     if (Object.hasOwn(cleanedPlist, key)) throw new Error(`afterPack failed to remove unused Info.plist key ${key}`);

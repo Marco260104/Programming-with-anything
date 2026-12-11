@@ -1,7 +1,7 @@
 import { el } from '../../../shared/dom.js';
 import { t, ui } from '../../../shared/i18n.js';
 
-const HEIGHT_KEY = 'neuraflok.bottom-panel-height';
+const HEIGHT_KEY = 'programming-with-anything.bottom-panel-height';
 
 export function createBottomDockResizer(app: HTMLElement, bottom: HTMLElement): HTMLElement {
   const resize = el('div', 'terminal-resize');

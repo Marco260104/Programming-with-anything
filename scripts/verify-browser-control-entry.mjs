@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {WebSocket,WebSocketServer} from 'ws';
 import {build} from 'esbuild';
 
-const extensionSource=path.resolve(process.env.NEURAFLOK_TEST_COMPANION||'browser-extension');
+const extensionSource=path.resolve(process.env.PROGRAMMING_WITH_ANYTHING_TEST_COMPANION||'browser-extension');
 const output=path.resolve('outputs/browser-control-entry'),run=path.join(output,randomUUID());
 await fs.mkdir(run,{recursive:true});
 await build({entryPoints:['backend/domains/browser/browser-control.ts'],bundle:true,platform:'node',format:'esm',packages:'external',outfile:path.join(run,'broker.mjs')});
@@ -33,7 +33,7 @@ const server=http.createServer(async(req,res)=>{
   const chunks=[];for await(const chunk of req)chunks.push(chunk);
   const body=chunks.length?JSON.parse(Buffer.concat(chunks).toString()):{};
   const reply=(status,value)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(value));};
-  if(route==='/hello')return reply(200,{app:'neuraflok',bridge:protocol,version:manifest.version,compatible:true});
+  if(route==='/hello')return reply(200,{app:'programming-with-anything',bridge:protocol,version:manifest.version,compatible:true});
   if(route==='/pair')return reply(200,{token});
   if(route.startsWith('/fixture')){res.writeHead(200,{'content-type':'text/html'});res.end('<title>Production entry fixture</title><h1>Existing tab from actual background worker</h1><button>Fixture action</button>');return;}
   if(req.headers.authorization!==`Bearer ${token}`)return reply(401,{error:'fixture_auth_required'});
@@ -58,7 +58,7 @@ const testManifest={...manifest,host_permissions:manifest.host_permissions.map(v
 await fs.writeFile(path.join(extension,'manifest.json'),JSON.stringify(testManifest,null,2));
 const browserRoot=path.join(process.env.LOCALAPPDATA||'','ms-playwright');
 const executableCandidates=[
-  process.env.NEURAFLOK_TEST_CHROMIUM,
+  process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM,
   path.join(browserRoot,'chromium-1243','chrome-win64','chrome.exe'),
   path.join(browserRoot,'chromium-1208','chrome-win64','chrome.exe'),
   path.join(browserRoot,'chromium-1194','chrome-win','chrome.exe'),
@@ -67,7 +67,7 @@ const executableCandidates=[
 ].filter(Boolean);
 let executable=null;
 for(const candidate of executableCandidates)try{await fs.access(candidate);executable=candidate;break;}catch{}
-if(!executable)throw new Error('Set NEURAFLOK_TEST_CHROMIUM to a Chromium executable that supports unpacked extensions.');
+if(!executable)throw new Error('Set PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM to a Chromium executable that supports unpacked extensions.');
 const profile=path.join(run,'profile');
 const chrome=spawn(executable,[`--user-data-dir=${profile}`,'--remote-debugging-port=0','--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--enable-logging=stderr','--v=1',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
 let stderr='',connection,seq=0;const pending=new Map();chrome.stderr.on('data',b=>{stderr=(stderr+b).slice(-12000);});

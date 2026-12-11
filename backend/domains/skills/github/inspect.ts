@@ -40,7 +40,7 @@ export async function inspectGitHubSkill(requested: GitHubSkillLocation, signal:
     }
   }
   if (!files.some(file => file.relative === 'SKILL.md')) throw new Error('GitHub skill folder needs SKILL.md');
-  if (files.some(file => file.relative === SKILL_ORIGIN_FILENAME)) throw new Error('GitHub skill uses a reserved NEURAFLOK metadata filename');
+  if (files.some(file => file.relative === SKILL_ORIGIN_FILENAME)) throw new Error('GitHub skill uses a reserved Programming with anything metadata filename');
   const revision = skillPackageRevision(files);
   return { location, commit, revision, files };
 }
@@ -69,6 +69,6 @@ export function revisionFromTree(entries: GitHubTreeEntry[], directory: string):
     files.push({ relative, sha: entry.sha, size: entry.size as number });
   }
   if (!files.some(file => file.relative === 'SKILL.md')) throw new Error('GitHub skill folder needs SKILL.md');
-  if (files.some(file => file.relative === SKILL_ORIGIN_FILENAME)) throw new Error('GitHub skill uses a reserved NEURAFLOK metadata filename');
+  if (files.some(file => file.relative === SKILL_ORIGIN_FILENAME)) throw new Error('GitHub skill uses a reserved Programming with anything metadata filename');
   return skillPackageRevision(files);
 }

@@ -7,7 +7,7 @@ import { BROWSER_TOOLS, BROWSER_READ_TOOLS, BROWSER_WRITE_TOOLS } from '../../..
 
 export const SURFACE_IDS = ['core', 'desktop'] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
-const CONNECTOR_BRAND = 'NEURAFLOK';
+const CONNECTOR_BRAND = 'Programming with anything';
 
 /** Brand used by the local tool server names, settings and setup guidance. */
 export { CONNECTOR_BRAND };
@@ -31,7 +31,7 @@ export interface SurfaceDefinition {
 /** Core — the coding loop. Workers are part of the coding loop: - `agents` is one flat tool and is registered only while multi-agent mode is on. Fresh installs enable it; an existing config that keeps it off still pays nothing for it here. A dedicated connector for one conditional schema is pure setup overhead with no discovery benefit. Each surface also exposes JavaScript exec, restricted to that surface's own tools. `find` and the exec pair are mutually exclusive — `find` exists only when command execution is off — so not all declarations are exposed together. */
 const CORE: SurfaceDefinition = {
   id: 'core',
-  serverName: 'neuraflok-core',
+  serverName: 'programming-with-anything-core',
   connectorName: `${CONNECTOR_BRAND} Core`,
   description:
     'Read and edit code and text files on this computer, and run commands in a real terminal. ' +
@@ -48,7 +48,7 @@ const CORE: SurfaceDefinition = {
 /** Desktop — seeing and driving the native desktop. This one earns its boundary twice over. It is gated on permissions the user grants separately and can switch off independently; Windows has the Window2 app/window API, while macOS retains observe/computer. The majority of coding sessions never touch the desktop at all. Folding it into Core would put its weight into every no-query discovery of the coding surface, for a capability most conversations do not want. */
 const DESKTOP: SurfaceDefinition = {
   id: 'desktop',
-  serverName: 'neuraflok-desktop',
+  serverName: 'programming-with-anything-desktop',
   connectorName: `${CONNECTOR_BRAND} Desktop`,
   description:
     'Control browser tabs in the background and this computer desktop, including its clipboard. ' +

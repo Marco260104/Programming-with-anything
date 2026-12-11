@@ -37,7 +37,7 @@ describe('apply_patch move rollback', () => {
   });
 
   it('restores an occupied destination when source deletion fails after the destination write', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-patch-move-rollback-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-patch-move-rollback-'));
     roots.push(root);
     const source = path.join(root, 'source.txt');
     const destination = path.join(root, 'destination.txt');
@@ -64,7 +64,7 @@ describe('apply_patch move rollback', () => {
   });
 
   it('does not overwrite a newer destination edit while rolling back a failed move', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-patch-move-race-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-patch-move-race-'));
     roots.push(root);
     const source = path.join(root, 'source.txt');
     const destination = path.join(root, 'destination.txt');

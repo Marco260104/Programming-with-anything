@@ -1,7 +1,7 @@
 import { migrateLegacyPreferenceNamespace } from '../storage-namespace.js';
 import { parseLanguage, systemLanguage, type Language } from './catalog.js';
 
-const LANGUAGE_STORAGE_KEY = 'neuraflok.ui.language';
+const LANGUAGE_STORAGE_KEY = 'programming-with-anything.ui.language';
 
 function systemPreferences(): readonly string[] {
   try {

@@ -78,7 +78,7 @@ it('enabling strict chat allowlisting keeps existing chats untrusted', async () 
   }
 });
 
-it('trusts a strict NEURAFLOK opening through the configured session-policy fence only after exact bind', async () => {
+it('trusts a strict Programming with anything opening through the configured session-policy fence only after exact bind', async () => {
   const outbox = await import('../backend/domains/sessions/input/input.js');
   const { isChatTrusted, resetTrustedChatsForTests } = await import('../backend/domains/sessions/continuity/trusted-chats.js');
   resetTrustedChatsForTests();
@@ -135,9 +135,9 @@ it('rejects occupied port edits through Settings IPC and preserves the old bridg
 
 it('enforces the environment override for explicit edits while accepting unrelated saves', async () => {
   const base = getConfig();
-  // vitest.config.ts supplies the real NEURAFLOK_BRIDGE_PORTS=0 override.
+  // vitest.config.ts supplies the real PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS=0 override.
   const result = await save({ ...base, ui: { ...base.ui, browserBridgePort: 8767 } }, base);
-  expect(result).toMatchObject({ ok: false, error: expect.stringContaining('NEURAFLOK_BRIDGE_PORTS') });
+  expect(result).toMatchObject({ ok: false, error: expect.stringContaining('PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS') });
   expect(getConfig().ui.browserBridgePort).toBe('auto');
   const unrelated = await save({ ...base, ui: { ...base.ui, theme: 'light' } }, base);
   expect(unrelated).toMatchObject({ ok: true, data: { bridge: { portOverridden: true } } });

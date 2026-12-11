@@ -1,6 +1,6 @@
-# Contributing to NEURAFLOK
+# Contributing to Programming with anything
 
-NEURAFLOK is a desktop workspace for verified DeepSeek, Kimi, Qwen, and Z AI browser sessions and approved local tools. Focus changes on a clear user need and preserve the existing security and delivery boundaries.
+Programming with anything is a desktop workspace for verified DeepSeek, Kimi, Qwen, and Z AI browser sessions and approved local tools. Focus changes on a clear user need and preserve the existing security and delivery boundaries.
 
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -55,4 +55,4 @@ Report vulnerabilities privately using the contact method in [SECURITY.md](SECUR
 
 ## License
 
-Contributions to NEURAFLOK are distributed under the MIT License (`SPDX-License-Identifier: MIT`) in [LICENSE](LICENSE).
+Contributions to Programming with anything are distributed under the Apache License 2.0 (`SPDX-License-Identifier: Apache-2.0`) in [LICENSE](LICENSE).

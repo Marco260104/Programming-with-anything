@@ -122,7 +122,7 @@ describe.each(['stdio', 'addon'] as const)('Desktop reply provenance (%s)', (tra
     fake.overrides.geometry = false;
     fake.overrides.semanticOnly = false;
     Object.defineProperty(process, 'platform', { ...platform, value: transport === 'addon' ? 'darwin' : 'linux' });
-    vi.stubEnv('NEURAFLOK_MACOS_DESKTOP_HELPER', '');
+    vi.stubEnv('PROGRAMMING_WITH_ANYTHING_MACOS_DESKTOP_HELPER', '');
     computer = await import('../backend/infrastructure/device-control/native/index.js');
   });
   afterEach(async () => {

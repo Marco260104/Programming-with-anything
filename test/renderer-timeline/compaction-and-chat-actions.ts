@@ -52,7 +52,7 @@ it('folds a Compact & Resume whose marker ChatGPT escaped as Markdown', async ()
   expect(cards[0]!.querySelector('summary')!.textContent).toMatch(/^Compact & Resume:New chat opened at .* \(44 characters\)$/);
   // Stripped in the form it was recorded in, so no half-removed marker survives either.
   expect(timeline.textContent).not.toContain('[[CLF-');
-  expect(timeline.textContent).not.toMatch(/(?:CLF|NEURAFLOK)-RESUME/);
+  expect(timeline.textContent).not.toMatch(/(?:CLF|PROGRAMMING-WITH-ANYTHING)-RESUME/);
   expect([...timeline.children].map((row) => row.className)).toEqual(['ev ev-tool_call', 'ev ev-compaction', 'ev ev-tool_call']);
 
   cards[0]!.toggleAttribute('open', true);

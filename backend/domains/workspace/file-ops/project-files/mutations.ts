@@ -91,7 +91,7 @@ export async function saveProjectTextFile(
   const key = nativePathIdentity(target.real);
   if (activeSaves.has(key) || activeSaves.size >= 32) throw new Error('A file save is already in progress. Try again when it finishes.');
   activeSaves.add(key);
-  const temporary = path.join(path.dirname(target.real), `.neuraflok-save-${randomUUID()}.tmp`);
+  const temporary = path.join(path.dirname(target.real), `.programming-with-anything-save-${randomUUID()}.tmp`);
   let staged: Stats | null = null;
   try {
     const original = await textSnapshot(target);

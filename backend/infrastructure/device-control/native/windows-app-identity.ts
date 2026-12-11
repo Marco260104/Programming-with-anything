@@ -1,6 +1,6 @@
 // Native window identity shared by window discovery and app grouping.
 export const WINDOWS_APP_IDENTITY_SOURCE = String.raw`
-public static class NeuraflokWindowsAppIdentity {
+public static class ProgrammingWithAnythingWindowsAppIdentity {
   [StructLayout(LayoutKind.Sequential)]
   struct PROPERTYKEY { public Guid Format; public uint Id; }
   [StructLayout(LayoutKind.Explicit, Size = 24)]

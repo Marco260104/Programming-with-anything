@@ -1,6 +1,6 @@
 export const MAX_HANDOFF_PROMPT_CHARS = 20_000;
 
-export const DEFAULT_HANDOFF_PROMPT = `Create a NEURAFLOK continuation brief that lets a later session resume this work with the least repeated discovery.
+export const DEFAULT_HANDOFF_PROMPT = `Create a Programming with anything continuation brief that lets a later session resume this work with the least repeated discovery.
 
 Rules:
 - Follow the user's explicit instructions and final decisions. Preserve the original objective, material requirements, later corrections, constraints, and preferences. If a decision changed, record the final choice and the correction.

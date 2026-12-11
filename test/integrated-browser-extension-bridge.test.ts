@@ -27,10 +27,10 @@ it('waits for the integrated extension to confirm the exact conversation reveal'
   const conversationId = 'ds-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const revealed = bridge.revealProviderConversation(conversationId);
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toEqual(['neuraflok.reveal-provider-conversation', [expect.any(String), conversationId]]);
+  expect(sent[0]).toEqual(['programming-with-anything.reveal-provider-conversation', [expect.any(String), conversationId]]);
 
   const requestId = sent[0]![1][0] as string;
-  await expect(handlers.get(API_CHANNEL)!({}, 'neuraflok.reveal-result', [requestId, true]))
+  await expect(handlers.get(API_CHANNEL)!({}, 'programming-with-anything.reveal-result', [requestId, true]))
     .resolves.toEqual({ ok: true, value: undefined });
   await expect(revealed).resolves.toBe(true);
   bridge.close();

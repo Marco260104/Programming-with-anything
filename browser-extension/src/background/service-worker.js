@@ -6,7 +6,7 @@ import { createAppLanguageSync } from './connectivity/language-sync.js';
 import { createProviderRuntime } from './providers/session-runtime.js';
 import { registerProviderTabLifecycle } from './providers/tab-events.js';
 
-const RETRY_ALARM = 'neuraflok-maintenance';
+const RETRY_ALARM = 'programming-with-anything-maintenance';
 const LEGACY_RETRY_ALARM = 'neural-jam-maintenance';
 const MAINTENANCE_DELAY_MINUTES = 0.5;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -155,10 +155,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // In the integrated browser this event is routed only to its own extension
 // worker. Reply through the embedded API bridge so another browser companion
 // cannot claim that it opened this conversation.
-chrome.runtime.onNeuraflokReveal?.addListener((requestId, conversationId) => {
+chrome.runtime.onProgrammingWithAnythingReveal?.addListener((requestId, conversationId) => {
   void Promise.resolve(providerRuntime.revealConversation(conversationId))
     .catch(() => false)
-    .then(shown => chrome.runtime.neuraflokRevealResult(requestId, shown))
+    .then(shown => chrome.runtime.programmingWithAnythingRevealResult(requestId, shown))
     .catch(() => undefined);
 });
 

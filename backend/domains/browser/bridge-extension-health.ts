@@ -37,7 +37,7 @@ export function createBridgeExtensionHealth(runtime: BridgeExtensionHealthRuntim
     warnedProtocol = true;
     runtime.logWarn(
       `bridge: the browser extension speaks protocol ${protocol} but this app speaks ${runtime.bridgeProtocol}. ` +
-        `Restart NEURAFLOK to refresh its bundled companion for app ${runtime.appVersion}.`
+        `Restart Programming with anything to refresh its bundled companion for app ${runtime.appVersion}.`
     );
   }
 
@@ -64,7 +64,7 @@ export function createBridgeExtensionHealth(runtime: BridgeExtensionHealthRuntim
       runtime.logInfo(`bridge: browser extension ${version} connected${stamp ? ` (build ${stamp})` : ''}`);
       const shipped = runtime.shippedExtensionBuild();
       if (shipped && stamp && stamp !== shipped) {
-        runtime.logInfo(`bridge: companion build ${stamp} differs from shipped build ${shipped}; restart NEURAFLOK if automatic refresh does not finish`);
+        runtime.logInfo(`bridge: companion build ${stamp} differs from shipped build ${shipped}; restart Programming with anything if automatic refresh does not finish`);
       }
       runtime.changed();
     } else if (externalChanged) {

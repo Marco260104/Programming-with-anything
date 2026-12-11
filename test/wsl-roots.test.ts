@@ -24,7 +24,7 @@ describe.runIf(process.platform === 'win32')('Windows WSL approved folders', () 
   let canonical: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
-    data = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-wsl-roots-'));
+    data = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-wsl-roots-'));
     entries = new Map();
     for (const directory of [path.parse(folder).root, folder, sibling, `${folder}\\sub`]) {
       entries.set(key(path.resolve(directory)), { real: path.resolve(directory), directory: true });

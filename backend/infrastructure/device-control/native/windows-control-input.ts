@@ -1,5 +1,5 @@
 export const WINDOWS_CONTROL_INPUT_SOURCE = String.raw`
-public static partial class NeuraflokWindowsControl {
+public static partial class ProgrammingWithAnythingWindowsControl {
   static void Send(INPUT[] inputs) {
     uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
     if (sent != inputs.Length) throw new Exception("SendInput was blocked (sent " + sent + " of " + inputs.Length + "). A window running as administrator can refuse synthetic input.");

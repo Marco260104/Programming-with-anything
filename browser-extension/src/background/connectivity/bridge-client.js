@@ -131,7 +131,7 @@ export function createBridgeClient(chrome, onDisconnect = () => undefined) {
       }, CONNECT_TIMEOUT_MS);
       if (!response.ok) return null;
       const data = await response.json();
-      if (data?.app !== 'neuraflok') return null;
+      if (data?.app !== 'programming-with-anything') return null;
       if (data.disconnected === true && !state.disconnected) await latchDisconnect();
       state.compatible = data.compatible !== false && data.bridge === BRIDGE_PROTOCOL;
       state.appVersion = typeof data.version === 'string' ? data.version : null;

@@ -311,7 +311,7 @@ describe('Goal decision backends', () => {
   });
   it('uses the Loop driver even when offline Goal marked the last answer complete', async () => {
     await saveConfig({ ...defaultConfig(), goal: { ...defaultConfig().goal, backend: 'templates', loopBackend: 'web' } });
-    const sessionId = await recording('finish-offline', 'Done\n[[NEURAFLOK_GOAL:COMPLETE]]');
+    const sessionId = await recording('finish-offline', 'Done\n[[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]');
     browser.request.mockResolvedValue('{"action":"continue","reply":"Continue the next useful step"}');
     expect(await goal.draftFastFollowup(sessionId)).toBe('Continue the next useful step');
     expect(browser.request).toHaveBeenCalledTimes(1); expect(fetch).not.toHaveBeenCalled();
@@ -382,7 +382,7 @@ describe('Goal decision backends', () => {
 
   it('keeps periodic Goal checks on their own backend and completion contract', async () => {
     await saveConfig({ ...defaultConfig(), goal: { ...defaultConfig().goal, backend: 'templates', loopBackend: 'web' } });
-    const sessionId = await recording('periodic-offline', 'Done\n[[NEURAFLOK_GOAL:COMPLETE]]');
+    const sessionId = await recording('periodic-offline', 'Done\n[[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]');
     expect(await goal.draftFastFollowup(sessionId, undefined, undefined, undefined, 'goal')).toBeNull();
     expect(browser.request).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
     await saveConfig({ ...defaultConfig(), goal: { ...defaultConfig().goal, backend: 'web', loopBackend: 'api', prompt: 'Periodic completion gate.' } });
@@ -406,7 +406,7 @@ describe('Goal decision backends', () => {
   it('preserves the marker protocol exactly in a template continuation', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const id = 'goal-template-continue';
-    const sessionId = await recording(id, 'More remains\n[[NEURAFLOK_GOAL:CONTINUE]]');
+    const sessionId = await recording(id, 'More remains\n[[PROGRAMMING_WITH_ANYTHING_GOAL:CONTINUE]]');
     goal.startGoalDraft({ conversationId: id, sessionId, turnId: 'turn-1' });
     const draft = await settled(id);
     random.mockRestore();
@@ -417,7 +417,7 @@ describe('Goal decision backends', () => {
   });
   it('stops on exact completion and pauses for missing markers without guessing', async () => {
     for (const [id, text, stage] of [
-      ['goal-template-stop', 'Finished\n[[NEURAFLOK_GOAL:COMPLETE]]', 'no-reply'],
+      ['goal-template-stop', 'Finished\n[[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]', 'no-reply'],
       ['goal-template-missing', 'I probably finished', 'failed']
     ]) {
       const sessionId = await recording(id!, text!);
@@ -430,9 +430,9 @@ describe('Goal decision backends', () => {
     expect(OFFLINE_GOAL_CONTINUATIONS).toHaveLength(200);
     expect(new Set(OFFLINE_GOAL_CONTINUATIONS).size).toBe(200);
     for (let index = 0; index < OFFLINE_GOAL_CONTINUATIONS.length; index++) {
-      expect(resolveOfflineGoalDecision('[[NEURAFLOK_GOAL:CONTINUE]]', index)).toEqual({ action: 'continue', reply: OFFLINE_GOAL_CONTINUATIONS[index] + ' ' + OFFLINE_GOAL_CONTINUATIONS[(index + 1) % 200] + OFFLINE_GOAL_MARKER_INSTRUCTION });
+      expect(resolveOfflineGoalDecision('[[PROGRAMMING_WITH_ANYTHING_GOAL:CONTINUE]]', index)).toEqual({ action: 'continue', reply: OFFLINE_GOAL_CONTINUATIONS[index] + ' ' + OFFLINE_GOAL_CONTINUATIONS[(index + 1) % 200] + OFFLINE_GOAL_MARKER_INSTRUCTION });
     }
-    for (const text of ['prefix [[NEURAFLOK_GOAL:COMPLETE]]', '[[NEURAFLOK_GOAL:COMPLETE]]\nMore work', '[[NEURAFLOK_GOAL:complete]]']) {
+    for (const text of ['prefix [[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]', '[[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]\nMore work', '[[PROGRAMMING_WITH_ANYTHING_GOAL:complete]]']) {
       expect(resolveOfflineGoalDecision(text, 0).action).toBe('invalid');
     }
     expect(resolveOfflineGoalDecision('[[NEURAL_JAM_GOAL:COMPLETE]]', 0)).toEqual({ action: 'stop' });

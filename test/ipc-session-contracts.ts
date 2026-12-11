@@ -583,7 +583,7 @@ describe('session IPC contracts', () => {
     const api = await createSession({ title: 'API chat', conversationId: 'ap-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
     const apiRefused = await handlers.get('sessions:openChat')!(null, { id: api.id }) as any;
     expect(apiRefused.ok).toBe(false);
-    expect(apiRefused.error).toMatch(/available in the NEURAFLOK workspace/i);
+    expect(apiRefused.error).toMatch(/available in the Programming with anything workspace/i);
   });
 });
 

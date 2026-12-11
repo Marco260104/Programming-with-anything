@@ -3,7 +3,7 @@ import { workerBootstrapText, workerBrief, workerOwnTask } from '../contracts/wo
 
 it('gives each new worker a branded task and clear reporting instructions', () => {
   const bootstrap = workerBootstrapText('worker-1', 'Review provider settings');
-  expect(bootstrap).toContain('(NEURAFLOK: you are worker-1, a worker.');
+  expect(bootstrap).toContain('(Programming with anything: you are worker-1, a worker.');
   expect(bootstrap).toContain('Report to prime through the agents tool');
   expect(bootstrap).toContain('action=message to="prime" as you go');
   expect(bootstrap).toContain('action=finish once at the end.');

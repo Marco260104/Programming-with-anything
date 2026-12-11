@@ -11,7 +11,7 @@ import { locateRipgrep } from '../backend/infrastructure/binaries/ripgrep.js';
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), 'neuraflok-shell-regression-'));
+  const dir = mkdtempSync(join(tmpdir(), 'programming-with-anything-shell-regression-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'sample.txt'), 'history="older"\nLoad older\nnot a match\n');
   writeFileSync(join(dir, 'second.txt'), 'not a match\n');

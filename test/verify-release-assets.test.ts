@@ -29,7 +29,7 @@ function release(change: { manifest?: object; stamp?: string | null; omit?: stri
   for (const name of EXTENSION_FILES) extensionEntries[name] = strToU8(name);
   const sums: string[] = [];
   for (const name of RELEASE_FILES) {
-    const bytes = name === 'NEURAFLOK-Provider-Extension.zip' ? zipSync(extensionEntries) : Buffer.from(`contents of ${name}`);
+    const bytes = name === 'Programming-with-anything-Provider-Extension.zip' ? zipSync(extensionEntries) : Buffer.from(`contents of ${name}`);
     sums.push(`${createHash('sha256').update(bytes).digest('hex')}  ${name}`);
     if (name !== change.omit) writeFileSync(path.join(dir, name), bytes);
   }
@@ -43,19 +43,19 @@ it('accepts a complete release whose files match their checksums and whose exten
 });
 
 it('reports a file whose bytes differ from the published checksum', async () => {
-  const folder = release({ afterSums: () => writeFileSync(path.join(dir, 'NEURAFLOK-Setup-x64.exe'), 'truncated') });
+  const folder = release({ afterSums: () => writeFileSync(path.join(dir, 'Programming-with-anything-Setup-x64.exe'), 'truncated') });
   expect(await verifyReleaseAssets({ dir: folder, tag: 'v0.1.0' })).toEqual([
-    'NEURAFLOK-Setup-x64.exe does not match its SHA256SUMS.txt checksum.'
+    'Programming-with-anything-Setup-x64.exe does not match its SHA256SUMS.txt checksum.'
   ]);
 });
 
 it('reports missing files and a Chromium extension whose version or build stamp is wrong', async () => {
-  expect(await verifyReleaseAssets({ dir: release({ omit: 'NEURAFLOK-Linux-arm64.deb' }), tag: 'v0.1.0' }))
-    .toEqual(['NEURAFLOK-Linux-arm64.deb is missing from the release.']);
+  expect(await verifyReleaseAssets({ dir: release({ omit: 'Programming-with-anything-Linux-arm64.deb' }), tag: 'v0.1.0' }))
+    .toEqual(['Programming-with-anything-Linux-arm64.deb is missing from the release.']);
   rmSync(dir, { recursive: true, force: true });
   expect(await verifyReleaseAssets({ dir: release({ manifest: { version: '0.0.9' }, stamp: null }), tag: 'v0.1.0' })).toEqual([
-    'NEURAFLOK-Provider-Extension.zip is missing build-stamp.txt.',
-    'The browser extension in NEURAFLOK-Provider-Extension.zip is version 0.0.9, not 0.1.0.'
+    'Programming-with-anything-Provider-Extension.zip is missing build-stamp.txt.',
+    'The browser extension in Programming-with-anything-Provider-Extension.zip is version 0.0.9, not 0.1.0.'
   ]);
 });
 

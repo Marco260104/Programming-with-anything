@@ -15,10 +15,10 @@ async function write(file: string, text: string | Buffer): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, text);
 }
 beforeEach(async () => {
-  root = await makeTempDir('neuraflok-skill-library-'); project = path.join(root, 'project');
+  root = await makeTempDir('programming-with-anything-skill-library-'); project = path.join(root, 'project');
   await fs.mkdir(project); await fs.mkdir(path.join(project, '.git'));
   vi.stubEnv('USERPROFILE', path.join(root, 'home')); vi.stubEnv('HOME', path.join(root, 'home'));
-  vi.stubEnv('NEURAFLOK_HOME', path.join(root, 'neuraflok')); vi.stubEnv('ProgramData', path.join(root, 'admin'));
+  vi.stubEnv('PROGRAMMING_WITH_ANYTHING_HOME', path.join(root, 'programming-with-anything')); vi.stubEnv('ProgramData', path.join(root, 'admin'));
   initConfigPath(root); await saveConfig({ ...defaultConfig(), roots: [{ name: 'workspace', path: root }] });
   await initSkillsPath(root);
 });
@@ -56,17 +56,17 @@ it('keeps commands stable when another package with the same name appears or dis
   expect((await listSkillLibrary()).skills).toEqual([]);
 });
 
-it('discovers new NEURAFLOK paths and retains existing project Skill folders', async () => {
-  const appHome = path.join(root, 'neuraflok-home');
-  vi.stubEnv('NEURAFLOK_HOME', appHome);
+it('discovers new Programming with anything paths and retains existing project Skill folders', async () => {
+  const appHome = path.join(root, 'programming-with-anything-home');
+  vi.stubEnv('PROGRAMMING_WITH_ANYTHING_HOME', appHome);
   await write(path.join(appHome, 'skills/private/SKILL.md'), contents('Private'));
-  await write(path.join(project, '.neuraflok/skills/current/SKILL.md'), contents('Current project'));
+  await write(path.join(project, '.programming-with-anything/skills/current/SKILL.md'), contents('Current project'));
   await write(path.join(project, '.neural-jam/skills/previous/SKILL.md'), contents('Previous project'));
   const library = await listSkillLibrary({ projectPath: project });
   expect(library.skills.map(skill => [skill.name, skill.source]).sort()).toEqual([
-    ['Current project', 'project-neuraflok'],
-    ['Previous project', 'project-neuraflok'],
-    ['Private', 'neuraflok-home']
+    ['Current project', 'project-programming-with-anything'],
+    ['Previous project', 'project-programming-with-anything'],
+    ['Private', 'programming-with-anything-home']
   ]);
 });
 
@@ -82,8 +82,8 @@ it('deduplicates a managed package link against the same discovered SKILL.md', a
 it('honors layered config and both YAML policy styles while keeping package resources out of discovery', async () => {
   await write(path.join(project, '.agents/skills/review/SKILL.md'), contents('Review'));
   await write(path.join(project, '.agents/skills/review/references/example/SKILL.md'), contents('Example only'));
-  await write(path.join(root, 'neuraflok/skills/.system/default/SKILL.md'), contents('System skill'));
-  await write(path.join(root, 'neuraflok/config.toml'), '[skills]\ninclude_instructions = false\nbundled = { enabled = false }\n[[skills.config]]\nname = "Review"\nenabled = false');
+  await write(path.join(root, 'programming-with-anything/skills/.system/default/SKILL.md'), contents('System skill'));
+  await write(path.join(root, 'programming-with-anything/config.toml'), '[skills]\ninclude_instructions = false\nbundled = { enabled = false }\n[[skills.config]]\nname = "Review"\nenabled = false');
   expect((await listSkillLibrary({ projectPath: project })).skills).toEqual([]);
   await write(path.join(project, '.neural-jam/config.toml'), '[skills]\ninclude_instructions = true\nmax_context_tokens = 3_000\n[[skills.config]]\nname = "Review"\nenabled = true');
   const library = await listSkillLibrary({ projectPath: project });
@@ -207,7 +207,7 @@ it('shares the bounded Skills index across sources and writes each folder once',
   const skills = [
     skill('managed', '/skills', 'clear-writing'),
     ...Array.from({ length: 21 }, (_, index) => skill('user-agents', '/user-skills/agents/skills', `agents-${index}`)),
-    ...Array.from({ length: 5 }, (_, index) => skill('neuraflok-home', '/user-skills/neuraflok/skills', `neuraflok-${index}`)),
+    ...Array.from({ length: 5 }, (_, index) => skill('programming-with-anything-home', '/user-skills/programming-with-anything/skills', `programming-with-anything-${index}`)),
     ...Array.from({ length: 40 }, (_, index) => skill('claude-plugin', plugin, `plugin-${index}`)),
     ...Array.from({ length: 26 }, (_, index) => skill('claude-home', synced, `synced-${index}`)),
     skill('claude-plugin', plugin, 'hidden-helper', false)
@@ -216,7 +216,7 @@ it('shares the bounded Skills index across sources and writes each folder once',
   const listed = skills.filter(entry => text.includes(`/${entry.id}`));
   expect(text.length).toBeLessThanOrEqual(2000 * 4 + 400);
   expect(listed.length).toBeGreaterThanOrEqual(45);
-  for (const source of ['managed', 'user-agents', 'neuraflok-home', 'claude-plugin', 'claude-home'] as const)
+  for (const source of ['managed', 'user-agents', 'programming-with-anything-home', 'claude-plugin', 'claude-home'] as const)
     expect(listed.some(entry => entry.source === source), source).toBe(true);
   expect(text).not.toContain('hidden-helper');
   // Long shared folders appear once, as a heading the rows complete.

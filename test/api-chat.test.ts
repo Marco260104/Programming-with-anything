@@ -57,7 +57,7 @@ it('keeps the active API request and complete recent tool rounds when long runs 
 });
 
 beforeAll(async () => {
-  directory = await makeTempDir('neuraflok-api-chat-');
+  directory = await makeTempDir('programming-with-anything-api-chat-');
   workspace = path.join(directory, 'workspace');
   const appData = path.join(directory, 'data');
   await fs.mkdir(workspace, { recursive: true });

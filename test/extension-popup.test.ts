@@ -54,7 +54,7 @@ function createPopup(options: {
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-it('packages the NEURAFLOK popup and declares bounded provider and bridge hosts', async () => {
+it('packages the Programming with anything popup and declares bounded provider and bridge hosts', async () => {
   expect(manifest.name).toBe('__MSG_extension_name__');
   expect(manifest.action.default_popup).toBe('src/popup/index.html');
   expect(manifest.host_permissions.filter((entry: string) => entry.startsWith('https://'))).toEqual([
@@ -67,7 +67,7 @@ it('packages the NEURAFLOK popup and declares bounded provider and bridge hosts'
     await expect(access(new URL(String(file), root))).resolves.toBeUndefined();
   }
   await expect(access(new URL('src/popup/localization.js', root))).resolves.toBeUndefined();
-  expect(html).toContain('<title>NEURAFLOK</title>');
+  expect(html).toContain('<title>Programming with anything</title>');
   expect(html).toContain('id="activeMark" class="provider-code">NF</span>');
   expect(i18nScript).toContain('Sistema activo');
   expect(html).toContain('id="thinkingIndicator"');
@@ -148,7 +148,7 @@ it('explains how to recover when the integrated browser does not answer', async 
   document.querySelector<HTMLButtonElement>('[data-open-provider="deepseek"]')!.click();
   await flush();
   expect(document.getElementById('footerState')!.textContent).toBe(
-    'No se pudo abrir DeepSeek: El navegador integrado no respondió. Reinicia NEURAFLOK y vuelve a intentarlo. Receiving end does not exist.'
+    'No se pudo abrir DeepSeek: El navegador integrado no respondió. Reinicia Programming with anything y vuelve a intentarlo. Receiving end does not exist.'
   );
 });
 
@@ -162,7 +162,7 @@ it('explains automatic companion recovery after a protocol mismatch', async () =
   await flush();
   expect(document.getElementById('state')!.textContent).toContain('no coincide');
   expect(document.getElementById('alert')!.textContent).toContain('15 / 14');
-  expect(document.getElementById('appHint')!.textContent).toContain('Reinicia NEURAFLOK');
+  expect(document.getElementById('appHint')!.textContent).toContain('Reinicia Programming with anything');
   expect(document.getElementById('appHint')!.textContent).toContain('navegador integrado');
   expect((document.getElementById('retryBtn') as HTMLButtonElement).hidden).toBe(true);
 });

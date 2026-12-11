@@ -34,7 +34,7 @@ function waitForProviderPresence(ms: number): Promise<void> {
 async function assertWebProviderReady(provider: WebProviderId): Promise<void> {
   const label = WEB_PROVIDERS[provider].label;
   if (!browserWakeConnected()) {
-    throw new Error(`NeuraFlok's browser connection to ${label} is not active. The provider sign-in state was not changed and no message was sent. Reconnect the browser companion and retry.`);
+    throw new Error(`Programming with anything's browser connection to ${label} is not active. The provider sign-in state was not changed and no message was sent. Reconnect the browser companion and retry.`);
   }
 
   const before = webProvidersStatus()[provider]?.lastSeenAt ?? 0;
@@ -46,11 +46,11 @@ async function assertWebProviderReady(provider: WebProviderId): Promise<void> {
     const presence = webProvidersStatus()[provider];
     if ((presence?.lastSeenAt ?? 0) > before) {
       if (presence?.signedIn === true) return;
-      throw new Error(`NeuraFlok could not verify the ${label} session through its browser companion. No sign-in state was changed and no message was sent. Refresh the provider page and retry; if ${label} itself shows a sign-in page, sign in there.`);
+      throw new Error(`Programming with anything could not verify the ${label} session through its browser companion. No sign-in state was changed and no message was sent. Refresh the provider page and retry; if ${label} itself shows a sign-in page, sign in there.`);
     }
     await waitForProviderPresence(PROVIDER_AUTH_POLL_MS);
   }
-  throw new Error(`NeuraFlok could not confirm the ${label} session through its browser companion. No sign-in state was changed and no message was sent. Reopen or refresh the provider page and retry.`);
+  throw new Error(`Programming with anything could not confirm the ${label} session through its browser companion. No sign-in state was changed and no message was sent. Reopen or refresh the provider page and retry.`);
 }
 
 export function onLocalExecutorTurnSettled(
@@ -183,7 +183,7 @@ export async function sendDesktopInput(input: InputArgs): Promise<InputEntry> {
   const boundProvider = boundConversation ? providerForConversationId(boundConversation) : null;
   const boundApi = boundConversation ? isApiConversationId(boundConversation) : false;
   if (boundConversation && !boundProvider && !boundApi) {
-    throw new Error('This chat is linked to an unsupported provider session. Start a new chat to continue in NEURAFLOK.');
+    throw new Error('This chat is linked to an unsupported provider session. Start a new chat to continue in Programming with anything.');
   }
   const chosenProvider = (input.webProvider && isWebProviderId(input.webProvider))
     ? input.webProvider

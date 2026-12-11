@@ -109,7 +109,7 @@ export class IntegratedBrowser {
     return this.configured !== null && contents.session === this.configured;
   }
 
-  /** Whether any NEURAFLOK browser window is on screen. */
+  /** Whether any Programming with anything browser window is on screen. */
   visible(): boolean {
     return [...this.frames.values()].some(frame => frame.shown);
   }
@@ -137,7 +137,7 @@ export class IntegratedBrowser {
 
   private async boot(): Promise<void> {
     const dir = extensionDir();
-    if (!dir) throw new Error('The NEURAFLOK browser needs the bundled extension folder, which is missing from this installation.');
+    if (!dir) throw new Error('The Programming with anything browser needs the bundled extension folder, which is missing from this installation.');
     this.stopping = false;
     const ses = session.fromPartition(PARTITION);
     this.configure(ses);
@@ -196,7 +196,7 @@ export class IntegratedBrowser {
     this.control.createWindow({ url, focused: false, state: 'minimized', type: 'normal' });
   }
 
-  /** Opens a provider in NEURAFLOK's persistent Chromium profile. The hidden chat path reuses an existing provider tab and never surfaces a window; an explicit connect action may surface it until the page confirms sign-in, then return that same window to the tray. */
+  /** Opens a provider in Programming with anything's persistent Chromium profile. The hidden chat path reuses an existing provider tab and never surfaces a window; an explicit connect action may surface it until the page confirms sign-in, then return that same window to the tray. */
   async openProvider(provider: WebProviderId, options: { reveal: boolean; hideAfterSignIn?: boolean }): Promise<void> {
     await this.providerPages.openProvider(provider, options);
   }

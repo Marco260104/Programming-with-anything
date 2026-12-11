@@ -43,24 +43,24 @@ const WORKER_SOURCE = String.raw`
 `;
 
 export function usesMacOSAddon(): boolean {
-  return process.platform === 'darwin' && !process.env['NEURAFLOK_MACOS_DESKTOP_HELPER'];
+  return process.platform === 'darwin' && !process.env['PROGRAMMING_WITH_ANYTHING_MACOS_DESKTOP_HELPER'];
 }
 
 function locateMacOSAddon(): { addon: string; library: string } {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  const explicitAddon = process.env['NEURAFLOK_DESKTOP_ADDON'];
-  const explicitLibrary = process.env['NEURAFLOK_MACOS_DESKTOP_LIBRARY'];
+  const explicitAddon = process.env['PROGRAMMING_WITH_ANYTHING_DESKTOP_ADDON'];
+  const explicitLibrary = process.env['PROGRAMMING_WITH_ANYTHING_MACOS_DESKTOP_LIBRARY'];
   const candidates = [
     explicitAddon && explicitLibrary ? { addon: explicitAddon, library: explicitLibrary } : null,
     resourcesPath
       ? {
           addon: path.join(resourcesPath, 'desktop', 'macos-desktop-addon.node'),
-          library: path.join(resourcesPath, 'desktop', 'libneuraflok-desktop.dylib')
+          library: path.join(resourcesPath, 'desktop', 'libprogramming-with-anything-desktop.dylib')
         }
       : null,
     {
       addon: path.resolve(process.cwd(), 'resources', 'packaging', 'desktop', 'darwin', process.arch, 'macos-desktop-addon.node'),
-      library: path.resolve(process.cwd(), 'resources', 'packaging', 'desktop', 'darwin', process.arch, 'libneuraflok-desktop.dylib')
+      library: path.resolve(process.cwd(), 'resources', 'packaging', 'desktop', 'darwin', process.arch, 'libprogramming-with-anything-desktop.dylib')
     }
   ].filter((candidate): candidate is { addon: string; library: string } => candidate !== null);
   const found = candidates.find(candidate => existsSync(candidate.addon) && existsSync(candidate.library));

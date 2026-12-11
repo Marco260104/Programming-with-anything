@@ -283,7 +283,7 @@ describe('handoff storage', () => {
   it('keeps continuation framing code-owned around an editable handoff prompt', () => {
     const custom = 'CUSTOM HANDOFF POLICY: carry only the state needed for the next action.';
     const prompt = nativeHandoffPrompt('abcdefghijklmnop', false, custom);
-    expect(prompt).toContain('[[NEURAFLOK-HANDOFF:abcdefghijklmnop]]');
+    expect(prompt).toContain('[[PROGRAMMING-WITH-ANYTHING-HANDOFF:abcdefghijklmnop]]');
     expect(prompt).toContain(custom);
     expect(prompt).not.toContain(DEFAULT_HANDOFF_PROMPT);
     expect(prompt).toContain('omit raw tool-call arguments and result bodies');

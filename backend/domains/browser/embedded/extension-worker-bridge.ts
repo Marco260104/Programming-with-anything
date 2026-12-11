@@ -49,7 +49,7 @@ export class IntegratedBrowserExtensionBridge {
       const timer = setTimeout(() => this.settleReveal(requestId, false), 15_000);
       timer.unref?.();
       this.pendingReveals.set(requestId, { resolve, timer });
-      this.send('neuraflok.reveal-provider-conversation', [requestId, conversationId]);
+      this.send('programming-with-anything.reveal-provider-conversation', [requestId, conversationId]);
     });
   }
 
@@ -60,7 +60,7 @@ export class IntegratedBrowserExtensionBridge {
   }
 
   private async answer(name: string, args: unknown): Promise<unknown> {
-    if (name === 'neuraflok.reveal-result') {
+    if (name === 'programming-with-anything.reveal-result') {
       if (Array.isArray(args) && typeof args[0] === 'string' && typeof args[1] === 'boolean') {
         this.settleReveal(args[0], args[1]);
       }

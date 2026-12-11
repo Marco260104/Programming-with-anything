@@ -258,7 +258,7 @@ export function createChatProviderPicker(runtime: Runtime) {
         disconnect.type = 'button';
         disconnect.dataset.modelDisconnect = id;
         disconnect.textContent = t('Disconnect');
-        disconnect.title = t('Remove the saved {0} session from NEURAFLOK?', [
+        disconnect.title = t('Remove the saved {0} session from Programming with anything?', [
           WEB_PROVIDERS[id].label,
         ]);
         item.append(disconnect);

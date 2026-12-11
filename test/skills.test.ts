@@ -12,7 +12,7 @@ let userData = '';
 let sources = '';
 
 beforeEach(async () => {
-  userData = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-skills-')));
+  userData = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-skills-')));
   sources = path.join(userData, 'sources');
   await fs.mkdir(sources);
   initConfigPath(userData);
@@ -297,8 +297,8 @@ describe('managed Skills store', () => {
   });
 
   it('rejects an app-managed root redirected through a symlink', async () => {
-    const otherUserData = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-skills-link-'));
-    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-skills-outside-'));
+    const otherUserData = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-skills-link-'));
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-skills-outside-'));
     try {
       await fs.symlink(outside, path.join(otherUserData, 'skills'), process.platform === 'win32' ? 'junction' : 'dir');
       await expect(initSkillsPath(otherUserData)).rejects.toThrow(/managed skills folder/i);

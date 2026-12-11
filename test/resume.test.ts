@@ -330,10 +330,10 @@ describe('one press, one transaction', () => {
     expect(again.status).toBe(202);
     expect(again.body.token).toBe(first.token);
     expect(again.body.started).toBe(false);
-    expect(again.body.prompt).toContain(`[[NEURAFLOK-HANDOFF:${first.token}]]`);
+    expect(again.body.prompt).toContain(`[[PROGRAMMING-WITH-ANYTHING-HANDOFF:${first.token}]]`);
     expect(first.prompt).toBe(nativeHandoffPrompt(first.token, false));
     expect(again.body.prompt).toBe(first.prompt);
-    expect(first.prompt).not.toContain('[[NEURAFLOK_MESSAGE_V1:');
+    expect(first.prompt).not.toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
 
     const claimed = await request('POST', '/compact', {
       body: { conversationId: CHAT_A, token: first.token, sourceAttempt: true }
@@ -345,7 +345,7 @@ describe('one press, one transaction', () => {
     const replacement = await request('POST', '/compact', { body: { conversationId: CHAT_A } });
     expect(replacement.status).toBe(202);
     expect(replacement.body.token).toBe(first.token);
-    expect(replacement.body.prompt).toContain(`[[NEURAFLOK-HANDOFF:${first.token}]]`);
+    expect(replacement.body.prompt).toContain(`[[PROGRAMMING-WITH-ANYTHING-HANDOFF:${first.token}]]`);
     const reclaimed = await request('POST', '/compact', {
       body: { conversationId: CHAT_A, token: first.token, sourceAttempt: true }
     });
@@ -366,7 +366,7 @@ describe('one press, one transaction', () => {
       const first = await press(conversationId);
       expect(first.prompt).toContain(custom);
       expect(first.prompt).not.toContain(DEFAULT_HANDOFF_PROMPT);
-      expect(first.prompt).toContain(`[[NEURAFLOK-HANDOFF:${first.token}]]`);
+      expect(first.prompt).toContain(`[[PROGRAMMING-WITH-ANYTHING-HANDOFF:${first.token}]]`);
       expect(first.prompt).toContain('Your reply to this message must be the brief itself and nothing else');
       expect((await request('POST', '/compact', { body: { conversationId, cancel: true } })).status).toBe(200);
     } finally {
@@ -495,7 +495,7 @@ describe('a brief longer than the app can type', () => {
     const text = (await redeem(commandId, 'page-long')).body.command.text as string;
 
     expect(text).toContain(brief);
-    expect(text).not.toContain('[[NEURAFLOK_MESSAGE_V1:');
+    expect(text).not.toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
     expect(text).not.toMatch(/middle of this brief.*left out/);
     expect(text.length).toBeLessThanOrEqual(MAX_PROVIDER_MESSAGE_CHARS);
     expect(text.length).toBeGreaterThan(MAX_PROVIDER_MESSAGE_CHARS - 100);
@@ -514,7 +514,7 @@ describe('a brief longer than the app can type', () => {
     const stored = await capture(continuation, brief);
     expect(stored.status).toBe(200);
     const text = (await redeem(stored.body.commandId, 'page-plan')).body.command.text as string;
-    expect(text).toContain(`[[NEURAFLOK-RESUME:${continuation}]]`);
+    expect(text).toContain(`[[PROGRAMMING-WITH-ANYTHING-RESUME:${continuation}]]`);
     expect(text).toContain('TASK: finish the original work.');
     expect(text).toContain('NEXT: inspect the retained build result.');
     expect(text).toContain(plan.explanation);

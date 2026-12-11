@@ -1,5 +1,5 @@
 export const WINDOWS_KEY_CATALOG_SOURCE = String.raw`
-public static partial class NeuraflokWindowsKeys {
+public static partial class ProgrammingWithAnythingWindowsKeys {
   const int Extended = 0x10000;
   static readonly System.Collections.Generic.Dictionary<string, int> VirtualKeys = CreateVirtualKeys();
   static readonly System.Collections.Generic.Dictionary<string, char> CharacterKeys = CreateCharacterKeys();

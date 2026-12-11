@@ -43,7 +43,7 @@ export function createDesktopBuildPlan({
       {
         ...nodeStep('assemble-desktop-package', builderArgs, {
           ...environment,
-          NEURAFLOK_PACKAGE_ARCH: architecture
+          PROGRAMMING_WITH_ANYTHING_PACKAGE_ARCH: architecture
         })
       },
       nodeStep('smoke-test-package', ['scripts/smoke-packaged-runtime.mjs', ...targetArgs])

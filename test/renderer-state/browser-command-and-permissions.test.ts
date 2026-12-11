@@ -14,7 +14,7 @@ it('offers all six bridge ports, saves numbers, and distinguishes saved choice f
   }
   mounted.push({ ...mounted.state, bridge: { ...mounted.state.bridge, port: 12345, portOverridden: true } });
   expect(select.disabled).toBe(true); expect(select.value).toBe('auto');
-  expect(w.document.getElementById('browserBridgePortHint')!.textContent).toContain('NEURAFLOK_BRIDGE_PORTS');
+  expect(w.document.getElementById('browserBridgePortHint')!.textContent).toContain('PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS');
 });
 
 it('shows startup bind errors in the existing Setup status and clears them after recovery', async () => {

@@ -6,20 +6,20 @@ import { strFromU8, unzipSync } from 'fflate';
 
 /** The stable installer files published by CircleCI, in SHA256SUMS.txt order. */
 export const RELEASE_FILES = [
-  'NEURAFLOK-Setup-x64.exe',
-  'NEURAFLOK-Setup-arm64.exe',
-  'NEURAFLOK-macOS-x64.dmg',
-  'NEURAFLOK-macOS-x64.zip',
-  'NEURAFLOK-macOS-arm64.dmg',
-  'NEURAFLOK-macOS-arm64.zip',
-  'NEURAFLOK-Linux-x64.AppImage',
-  'NEURAFLOK-Linux-x64.deb',
-  'NEURAFLOK-Linux-arm64.AppImage',
-  'NEURAFLOK-Linux-arm64.deb',
-  'NEURAFLOK-Provider-Extension.zip',
-  'NEURAFLOK-Native-Sources.tar.gz'
+  'Programming-with-anything-Setup-x64.exe',
+  'Programming-with-anything-Setup-arm64.exe',
+  'Programming-with-anything-macOS-x64.dmg',
+  'Programming-with-anything-macOS-x64.zip',
+  'Programming-with-anything-macOS-arm64.dmg',
+  'Programming-with-anything-macOS-arm64.zip',
+  'Programming-with-anything-Linux-x64.AppImage',
+  'Programming-with-anything-Linux-x64.deb',
+  'Programming-with-anything-Linux-arm64.AppImage',
+  'Programming-with-anything-Linux-arm64.deb',
+  'Programming-with-anything-Provider-Extension.zip',
+  'Programming-with-anything-Native-Sources.tar.gz'
 ];
-const PROVIDER_EXTENSION = 'NEURAFLOK-Provider-Extension.zip';
+const PROVIDER_EXTENSION = 'Programming-with-anything-Provider-Extension.zip';
 
 function sha256(file) {
   return new Promise((resolve, reject) => {

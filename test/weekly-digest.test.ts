@@ -61,23 +61,23 @@ it('collects repository state, closes the previous report, and publishes through
     async post(route: string, payload: { title: string; body: string }) { publications.push({ route, payload }); return { number: 91 }; }
   };
 
-  const result = await publishWeeklyDigest({ repository: 'team/neuraflok', client, now: new Date('2026-10-18T12:00:00Z') });
+  const result = await publishWeeklyDigest({ repository: 'team/programming-with-anything', client, now: new Date('2026-10-18T12:00:00Z') });
 
   expect(result.prs).toEqual([{ number: 7, title: 'Contributor change', by: 'contributor', state: 'review' }]);
   expect(result.issues.map((issue: { number: number; state: string }) => [issue.number, issue.state])).toEqual([
     [11, 'needs-info'], [13, 'unanswered']
   ]);
   expect(updates).toEqual([{
-    route: '/repos/team/neuraflok/issues/90',
+    route: '/repos/team/programming-with-anything/issues/90',
     payload: { state: 'closed', state_reason: 'completed' }
   }]);
   expect(publications).toHaveLength(1);
   const [publication] = publications;
   if (!publication) throw new Error('The weekly report was not published');
-  expect(publication.route).toBe('/repos/team/neuraflok/issues');
+  expect(publication.route).toBe('/repos/team/programming-with-anything/issues');
   expect(publication.payload.title).toBe('Maintainer digest: week of 2026-10-18');
   expect(publication.payload.body).toContain('- #13 Fresh unanswered issue (@reporter)');
-  expect(requests).toContain('/repos/team/neuraflok/issues/12/comments?per_page=100');
+  expect(requests).toContain('/repos/team/programming-with-anything/issues/12/comments?per_page=100');
 });
 
 it('attaches the repository token and API version to GitHub requests', async () => {
@@ -90,10 +90,10 @@ it('attaches the repository token and API version to GitHub requests', async () 
     return { ok: true, json: async () => ({ number: 1 }) };
   });
 
-  await client.post('/repos/team/neuraflok/issues', { title: 'Digest', body: 'Summary' });
+  await client.post('/repos/team/programming-with-anything/issues', { title: 'Digest', body: 'Summary' });
 
   expect(observed).toEqual({
-    url: 'https://api.github.com/repos/team/neuraflok/issues',
+    url: 'https://api.github.com/repos/team/programming-with-anything/issues',
     options: {
       method: 'POST',
       body: JSON.stringify({ title: 'Digest', body: 'Summary' }),
@@ -101,7 +101,7 @@ it('attaches the repository token and API version to GitHub requests', async () 
         Accept: 'application/vnd.github+json',
         Authorization: 'Bearer test-token',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'neuraflok-weekly-digest'
+        'User-Agent': 'programming-with-anything-weekly-digest'
       }
     }
   });

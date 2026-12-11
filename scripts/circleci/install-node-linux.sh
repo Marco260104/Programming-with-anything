@@ -8,7 +8,7 @@ case "$(uname -m)" in
   *) echo "Unsupported CircleCI machine architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 node_version="$(curl -fsSL https://nodejs.org/dist/index.json | python3 -c 'import json,sys; major=sys.argv[1]; rows=json.load(sys.stdin); print(next(row["version"] for row in rows if row["version"].startswith("v"+major+".")))' "$major")"
-install_root="$HOME/.local/neuraflok-node"
+install_root="$HOME/.local/programming-with-anything-node"
 archive="node-${node_version}-linux-${node_arch}.tar.xz"
 mkdir -p "$install_root"
 curl -fsSL "https://nodejs.org/dist/${node_version}/${archive}" | tar -xJ --strip-components=1 -C "$install_root"

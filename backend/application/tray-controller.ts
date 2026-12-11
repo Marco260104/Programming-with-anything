@@ -74,7 +74,7 @@ export function createTrayController(options: TrayControllerOptions) {
     const label = mainText(connected ? 'Connected' : 'Not connected');
     tray.setImage(trayIcon(connected));
     // Keep translated nouns in their original casing.
-    tray.setToolTip(`NEURAFLOK — ${label}`);
+    tray.setToolTip(`Programming with anything — ${label}`);
     const integratedBrowser = loadedIntegratedBrowser();
     tray.setContextMenu(
       Menu.buildFromTemplate([

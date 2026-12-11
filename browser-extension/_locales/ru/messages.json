@@ -1,11 +1,11 @@
 {
   "extension_name": {
-    "message": "Браузерный компаньон NEURAFLOK"
+    "message": "Браузерный компаньон Programming with anything"
   },
   "extension_description": {
-    "message": "Подключает NEURAFLOK к авторизованным сессиям DeepSeek, Kimi, Qwen и Z AI в браузере."
+    "message": "Подключает Programming with anything к авторизованным сессиям DeepSeek, Kimi, Qwen и Z AI в браузере."
   },
   "extension_action_title": {
-    "message": "NEURAFLOK"
+    "message": "Programming with anything"
   }
 }

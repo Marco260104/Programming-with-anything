@@ -28,7 +28,7 @@ let candidates: readonly number[];
 const occupied: http.Server[] = [];
 
 beforeEach(async () => {
-  dir = await makeTempDir('neuraflok-port-lifecycle-');
+  dir = await makeTempDir('programming-with-anything-port-lifecycle-');
   initConfigPath(dir); initSecretsPath(dir); resetSecretsCacheForTests();
   initSessionStore(dir); initDurableStore(dir); resetBridgeForTests();
   await saveConfig(defaultConfig());

@@ -22,7 +22,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); dom.window.close(
 
 // Covers the Traditional Chinese selector regression.
 it.each(languages)('restores %s and synchronizes the language select, settings and reloads', async locale => {
-  window.localStorage.setItem('neuraflok.ui.language', locale);
+  window.localStorage.setItem('programming-with-anything.ui.language', locale);
   const { initLanguage, currentLanguage, t } = await import('../frontend/shared/i18n.js');
   initLanguage();
   const select = document.getElementById('uiLanguage') as HTMLSelectElement;
@@ -40,18 +40,18 @@ it.each(languages)('restores %s and synchronizes the language select, settings a
   select.value = locale;
   select.dispatchEvent(new dom.window.Event('change'));
   expect(select.value).toBe(locale);
-  expect(window.localStorage.getItem('neuraflok.ui.language')).toBe(locale);
+  expect(window.localStorage.getItem('programming-with-anything.ui.language')).toBe(locale);
   vi.resetModules();
   expect((await import('../frontend/shared/i18n.js')).currentLanguage()).toBe(locale);
 });
 
-it('migrates saved preferences to the NEURAFLOK storage namespace', async () => {
+it('migrates saved preferences to the Programming with anything storage namespace', async () => {
   window.localStorage.setItem('neuraljam.ui.language', 'es');
   window.localStorage.setItem('neuraljam.sidebar-order', 'saved-order');
   const { currentLanguage } = await import('../frontend/shared/i18n.js');
   expect(currentLanguage()).toBe('es');
-  expect(window.localStorage.getItem('neuraflok.ui.language')).toBe('es');
-  expect(window.localStorage.getItem('neuraflok.sidebar-order')).toBe('saved-order');
+  expect(window.localStorage.getItem('programming-with-anything.ui.language')).toBe('es');
+  expect(window.localStorage.getItem('programming-with-anything.sidebar-order')).toBe('saved-order');
   expect(window.localStorage.getItem('neuraljam.ui.language')).toBeNull();
   expect(window.localStorage.getItem('neuraljam.sidebar-order')).toBeNull();
 });
@@ -73,7 +73,7 @@ it('starts in the system language until a language is chosen, and a saved choice
   expect(document.documentElement.lang).toBe('de');
   expect(document.querySelector('.setup-heading h1')!.textContent).toBe(catalogs.de!.Setup);
   // Following the system writes nothing: a later system change still applies until someone chooses.
-  expect(window.localStorage.getItem('neuraflok.ui.language')).toBeNull();
+  expect(window.localStorage.getItem('programming-with-anything.ui.language')).toBeNull();
   window.localStorage.setItem('neuraljam.ui.language', 'en');
   vi.resetModules();
   expect((await import('../frontend/shared/i18n.js')).currentLanguage()).toBe('en');
@@ -81,8 +81,8 @@ it('starts in the system language until a language is chosen, and a saved choice
 
 it('defaults to English, rejects unsupported variants and switches even when storage fails', async () => {
   expect((await import('../frontend/shared/i18n.js')).currentLanguage()).toBe('en');
-  expect(window.localStorage.getItem('neuraflok.ui.language')).toBeNull();
-  window.localStorage.setItem('neuraflok.ui.language', 'pt-AO');
+  expect(window.localStorage.getItem('programming-with-anything.ui.language')).toBeNull();
+  window.localStorage.setItem('programming-with-anything.ui.language', 'pt-AO');
   vi.resetModules();
   expect((await import('../frontend/shared/i18n.js')).currentLanguage()).toBe('en');
   vi.resetModules();
@@ -133,7 +133,7 @@ it.each(languages)('explains exact-name Skill routing rather than topic matching
 });
 
 it('translates known IPC failures and keeps provider errors and successful replies literal', async () => {
-  window.localStorage.setItem('neuraflok.ui.language', 'ja');
+  window.localStorage.setItem('programming-with-anything.ui.language', 'ja');
   const { run } = await import('../frontend/shared/dom.js');
   expect(await run(Promise.resolve({ ok: false, error: 'Secure credential storage is unavailable.' }))).toBeNull();
   expect(document.querySelector('.toast')!.textContent).toBe(catalogs.ja!['Secure credential storage is unavailable.']);
@@ -200,7 +200,7 @@ describe('app interface localization', () => {
       if (snapshots.has(locale)) expect(shell).toBe(snapshots.get(locale));
       else snapshots.set(locale, shell);
     }
-    expect(window.localStorage.getItem('neuraflok.ui.language')).toBe('zh-CN');
+    expect(window.localStorage.getItem('programming-with-anything.ui.language')).toBe('zh-CN');
     expect(t('  Settings\n')).toBe('设置');
     expect(t('Remove {0}')).toBe('移除 {0}');
     const argument = '$& /資料/Save <img src=x>';
@@ -308,7 +308,7 @@ describe('app interface localization', () => {
 });
 
 it('matches both Turkish I pairs when searching settings', async () => {
-  window.localStorage.setItem('neuraflok.ui.language', 'tr');
+  window.localStorage.setItem('programming-with-anything.ui.language', 'tr');
   const { searchSettings } = await import('../frontend/features/settings/search/ranking.js');
   const entries = [{ tab: 'home', page: 'Çalışma alanı', section: 'İzinler', title: 'IŞIK', detail: '', target: document.createElement('div') }];
   for (const query of ['izinler', 'İZİNLER', 'ışık', 'IŞIK']) expect(searchSettings(entries, query)).toHaveLength(1);

@@ -5,7 +5,7 @@ import { rawPromises as fs } from '../workspace/rawfs.js';
 import { isContained, SandboxError, type Resolved } from '../../infrastructure/settings/sandbox.js';
 
 export const USER_SKILLS_ROOT = 'user-skills';
-export type UserSkillAreaName = 'claude' | 'neuraflok' | 'neural-jam' | 'agents' | 'admin' | 'legacy-admin';
+export type UserSkillAreaName = 'claude' | 'programming-with-anything' | 'neural-jam' | 'agents' | 'admin' | 'legacy-admin';
 export interface UserSkillArea { name: UserSkillAreaName; base: string }
 
 function home(): string {
@@ -13,13 +13,13 @@ function home(): string {
 }
 
 export function userSkillAreas(): UserSkillArea[] {
-  const homePath = path.resolve(process.env.NEURAFLOK_HOME?.trim() || path.join(home(), '.neuraflok'));
+  const homePath = path.resolve(process.env.PROGRAMMING_WITH_ANYTHING_HOME?.trim() || path.join(home(), '.programming-with-anything'));
   const legacyHomePath = path.resolve(path.join(home(), '.neural-jam'));
-  const adminPath = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'Neuraflok') : '/etc/neuraflok';
+  const adminPath = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'Programming-with-anything') : '/etc/programming-with-anything';
   const legacyAdminPath = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'NeuralJam') : '/etc/neural-jam';
   return [
     { name: 'claude', base: path.resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || path.join(home(), '.claude')) },
-    { name: 'neuraflok', base: homePath },
+    { name: 'programming-with-anything', base: homePath },
     { name: 'neural-jam', base: legacyHomePath },
     { name: 'agents', base: path.join(home(), '.agents') },
     { name: 'admin', base: adminPath },
@@ -46,7 +46,7 @@ function discoverable(area: UserSkillAreaName, segments: readonly string[]): boo
   // A cached plugin package folder (`plugins/cache/<m>/<p>/<v>`), checked before its skills/ is read.
   const pluginPackage = segments[0] === 'plugins' && segments[1] === 'cache' && segments.length === 5;
   if (area === 'claude') return pluginPackage || joined === 'settings.json' || joined === 'plugins/installed_plugins.json' || joined === 'plugins/cache';
-  if (area === 'neuraflok' || area === 'neural-jam') return segments.length === 0 || joined === 'config.toml';
+  if (area === 'programming-with-anything' || area === 'neural-jam') return segments.length === 0 || joined === 'config.toml';
   if (area === 'admin' || area === 'legacy-admin') return joined === 'config.toml';
   return false;
 }

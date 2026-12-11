@@ -8,10 +8,10 @@ interface Release { lead: () => string; highlights: Highlight[] }
 
 const RELEASES: Readonly<Record<string, Release>> = {
   '0.1.0': {
-    lead: () => t('NEURAFLOK brings DeepSeek, Kimi, Qwen, and Z AI browser sessions into one local workspace.'),
+    lead: () => t('Programming with anything brings DeepSeek, Kimi, Qwen, and Z AI browser sessions into one local workspace.'),
     highlights: [
       { icon: 'i-sparkle', title: () => t('Four browser providers'), text: () => t('Use signed-in DeepSeek, Kimi, Qwen, and Z AI sessions from one desktop workspace.') },
-      { icon: 'i-globe', title: () => t('An integrated browser'), text: () => t('Sign in to a provider in NEURAFLOK. The app connects its companion automatically.') },
+      { icon: 'i-globe', title: () => t('An integrated browser'), text: () => t('Sign in to a provider in Programming with anything. The app connects its companion automatically.') },
       { icon: 'i-folder', title: () => t('Local project tools'), text: () => t('Work with approved project files, search, and a workspace terminal.') },
       { icon: 'i-plug', title: () => t('Optional API conversations'), text: () => t('Configure an API endpoint and model when you want an API-based conversation.') },
       { icon: 'i-lock', title: () => t('Your permissions stay explicit'), text: () => t('Choose approved folders and capabilities before local tools can use them.') }

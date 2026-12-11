@@ -11,7 +11,7 @@ app.setPath('userData', path.join(output, 'runtime'));
 app.whenReady().then(async () => {
   const { createServer } = await import('vite');
   const fixture = `
-    localStorage.removeItem('neuraflok.ui.language');
+    localStorage.removeItem('programming-with-anything.ui.language');
     ${fixtureConfigSource()}
     const config = fixtureConfig({
       roots:[{name:'fixture',path:'C:/fixture'}],readOnly:true,

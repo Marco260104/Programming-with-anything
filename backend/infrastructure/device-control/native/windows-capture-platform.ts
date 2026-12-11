@@ -11,7 +11,7 @@ using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
 using Windows.Graphics.Imaging;
 
-public static partial class NeuraflokWindowsCapture {
+public static partial class ProgrammingWithAnythingWindowsCapture {
   [StructLayout(LayoutKind.Sequential)]
   struct RECT { public int Left, Top, Right, Bottom; }
   [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

@@ -43,7 +43,7 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
           const tabId = sent?.id === offer.id && sent.conversationId === offer.conversationId
             ? sent.tab : binding?.tab;
           if (Number.isInteger(tabId)) {
-            await tabReply(tabId, { type: 'neuraflok-deepseek-complete', id: offer.id, conversationId: offer.conversationId, stop: true, text: '' }, undefined, 5_000);
+            await tabReply(tabId, { type: 'programming-with-anything-deepseek-complete', id: offer.id, conversationId: offer.conversationId, stop: true, text: '' }, undefined, 5_000);
           }
           await postDeepseekPage(offer, { stopped: true });
         })().catch(() => undefined);
@@ -104,16 +104,16 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
           }
         }
         if (!Number.isInteger(tab?.id)) {
-          throw new Error('NeuraFlok could not find the DeepSeek chat tab for this request. Open DeepSeek in the integrated browser and retry. No message was sent.');
+          throw new Error('Programming with anything could not find the DeepSeek chat tab for this request. Open DeepSeek in the integrated browser and retry. No message was sent.');
         }
         if (offer.fresh !== true && await restoreDeepseekTab(tab.id) === false) {
           throw new Error('Could not refresh the DeepSeek chat controls. Reload the provider page and retry.');
         }
         await activeTabs?.set(`provider:${offer.id}`, [tab], candidate =>
           candidate.id === tab.id && isDeepseekUrl(candidate.url));
-        const status = await tabReply(tab.id, { type: 'neuraflok-deepseek-status' });
+        const status = await tabReply(tab.id, { type: 'programming-with-anything-deepseek-status' });
         if (!status || typeof status.signedIn !== 'boolean') await restoreDeepseekTab(tab.id);
-        let snapshot = await tabReply(tab.id, { type: 'neuraflok-deepseek-snapshot' }, undefined, DEEPSEEK_READ_MS);
+        let snapshot = await tabReply(tab.id, { type: 'programming-with-anything-deepseek-snapshot' }, undefined, DEEPSEEK_READ_MS);
         // `tabs.onUpdated(status: complete)` can fire before DeepSeek finishes
         // restoring its signed-in workspace. Do not turn that short hydration
         // window into a false sign-in error; wait for the page adapter to see
@@ -122,20 +122,20 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
           const readyUntil = Date.now() + DEEPSEEK_READY_MS;
           while (Date.now() < readyUntil) {
             await new Promise(resolve => setTimeout(resolve, DEEPSEEK_READY_POLL_MS));
-            snapshot = await tabReply(tab.id, { type: 'neuraflok-deepseek-snapshot' }, undefined,
+            snapshot = await tabReply(tab.id, { type: 'programming-with-anything-deepseek-snapshot' }, undefined,
               Math.min(DEEPSEEK_READ_MS, 2_000)).catch(() => null);
             if (snapshot?.signedIn === true) break;
           }
         }
         if (!snapshot || snapshot.signedIn !== true) {
           if (status?.signedIn === true) {
-            throw new Error('DeepSeek is still signed in, but NeuraFlok could not detect its chat controls. Refresh the DeepSeek page and retry. No message was sent.');
+            throw new Error('DeepSeek is still signed in, but Programming with anything could not detect its chat controls. Refresh the DeepSeek page and retry. No message was sent.');
           }
           const diagnostics = snapshot?.diagnostics;
           const safeSummary = diagnostics && typeof diagnostics === 'object'
             ? JSON.stringify(diagnostics).slice(0, 350)
             : `status=${String(status?.signedIn ?? 'missing')}; snapshot=${String(snapshot?.signedIn ?? 'missing')}`;
-          throw new Error(`NeuraFlok could not verify the active DeepSeek session through its browser connection. It did not change the provider sign-in state and no message was sent. Refresh the DeepSeek page and retry; if DeepSeek itself shows a sign-in form, sign in there. [diagnostic ${safeSummary}]`);
+          throw new Error(`Programming with anything could not verify the active DeepSeek session through its browser connection. It did not change the provider sign-in state and no message was sent. Refresh the DeepSeek page and retry; if DeepSeek itself shows a sign-in form, sign in there. [diagnostic ${safeSummary}]`);
         }
         let freshPagePrepared = false;
         if (offer.fresh === true) {
@@ -185,7 +185,7 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
         if (attachments.some(file => String(file?.mimeType || '').startsWith('image/'))) {
           const metadata = attachments.map(({ chunks: _chunks, ...file }) => file);
           const attachmentState = await tabReply(tab.id, {
-            type: 'neuraflok-deepseek-attachment-state',
+            type: 'programming-with-anything-deepseek-attachment-state',
             conversationId: offer.conversationId,
             attachments: metadata
           }, undefined, DEEPSEEK_READ_MS).catch(() => null);
@@ -198,7 +198,7 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
           // image in MAIN and let the completion handler verify the actual UI.
           if (presentIds === null) {
             const retry = await tabReply(tab.id, {
-              type: 'neuraflok-deepseek-attachment-state',
+              type: 'programming-with-anything-deepseek-attachment-state',
               conversationId: offer.conversationId,
               attachments: metadata
             }, undefined, Math.min(DEEPSEEK_READ_MS, 2_000)).catch(() => null);
@@ -215,7 +215,7 @@ export function createDeepseekPageExecutor({ chrome, activeTabs, call, tabReply,
           }
         }
         const reply = await tabReply(tab.id, {
-          type: 'neuraflok-deepseek-complete',
+          type: 'programming-with-anything-deepseek-complete',
           id: offer.id,
           conversationId: offer.conversationId,
           text: typeof offer.text === 'string' ? offer.text : '',

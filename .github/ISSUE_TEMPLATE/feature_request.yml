@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a focused change to NEURAFLOK
+description: Propose a focused change to Programming with anything
 body:
   - type: textarea
     id: problem

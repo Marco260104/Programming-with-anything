@@ -8,7 +8,7 @@ export function createGitHubClient(token, fetchRequest = globalThis.fetch) {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${token}`,
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'neuraflok-weekly-digest',
+        'User-Agent': 'programming-with-anything-weekly-digest',
         ...(options.headers ?? {})
       }
     });

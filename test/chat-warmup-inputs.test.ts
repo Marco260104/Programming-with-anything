@@ -26,7 +26,7 @@ it('hides internal warmup failures and turn markers while retaining authored cha
   const events: SessionEvent[] = [
     { seq: 1, time: 100, source: 'app', kind: 'turn_start', turnId: 'warmup-turn' },
     { seq: 2, time: 101, source: 'extension', kind: 'assistant_message', inputId: setup.id,
-      turnId: 'warmup-turn', message: { text: 'NEURAFLOK_READY', chars: 14, truncated: false }, final: true },
+      turnId: 'warmup-turn', message: { text: 'PROGRAMMING_WITH_ANYTHING_READY', chars: 14, truncated: false }, final: true },
     { seq: 3, time: 102, source: 'app', kind: 'chat_error', inputId: setup.id, turnId: 'warmup-turn',
       message: { text: 'Synthetic context check failed', chars: 30, truncated: false } },
     { seq: 4, time: 103, source: 'app', kind: 'turn_end', turnId: 'warmup-turn', outcome: 'failed' },
@@ -68,7 +68,7 @@ it('hides unmarked activity and terminal events belonging to a marked warmup tur
 
 it('keeps the authored question and its work when provider preparation shares the same turn', () => {
   const warmup: SessionEvent = { seq: 1, time: 10, source: 'app', kind: 'user_message', inputId: 'warmup-input',
-    turnId: 'shared-turn', message: { text: 'NEURAFLOK_WARMUP', chars: 16, truncated: false } };
+    turnId: 'shared-turn', message: { text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', chars: 16, truncated: false } };
   const setupStart: SessionEvent = { seq: 2, time: 11, source: 'extension', kind: 'turn_start', turnId: 'shared-turn' };
   const setupProgress: SessionEvent = { seq: 3, time: 12, source: 'extension', kind: 'progress', turnId: 'shared-turn',
     message: { text: 'Preparing context', chars: 17, truncated: false } };

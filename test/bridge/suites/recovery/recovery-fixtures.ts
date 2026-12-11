@@ -95,7 +95,7 @@ export const reopened = (conversationId: string): string[] => {
     const target = new URL(WEB_PROVIDERS[provider].chatUrl);
     return opened.filter((url) => {
       const parsed = new URL(url);
-      return parsed.origin === target.origin && parsed.pathname === target.pathname && !parsed.searchParams.has('neuraflok-command');
+      return parsed.origin === target.origin && parsed.pathname === target.pathname && !parsed.searchParams.has('programming-with-anything-command');
     });
   };
 

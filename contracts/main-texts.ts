@@ -1,4 +1,4 @@
-/** English source for tray menus, Session finish controls, and the notice shown when NEURAFLOK hides to the tray. The renderer translates this allowlist because the main process has no interface catalogs. */
+/** English source for tray menus, Session finish controls, and the notice shown when Programming with anything hides to the tray. The renderer translates this allowlist because the main process has no interface catalogs. */
 export const MAIN_TEXTS = [
   'Open',
   'Show browser',
@@ -13,7 +13,7 @@ export const MAIN_TEXTS = [
   'Send an automatic Goal or write your next instruction.',
   'Send Automatic Goal',
   'Write Directly',
-  'The NEURAFLOK browser is still running',
+  'The Programming with anything browser is still running',
   'Your chats keep going. Choose Show browser in the tray icon’s menu to bring it back.',
   'Your chats keep going. Choose Show browser in the menu bar icon’s menu to bring it back.'
 ] as const;

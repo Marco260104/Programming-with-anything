@@ -1,4 +1,4 @@
-// Generate desktop and extension icons from the supplied NEURAFLOK mark.
+// Generate desktop and extension icons from the supplied Programming with anything mark.
 
 import { deflateSync, inflateSync } from 'node:zlib';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -8,7 +8,7 @@ import { WINDOWS_KEYS_SOURCE } from '../backend/infrastructure/device-control/na
 
 describe.runIf(process.platform === 'win32')('Windows native key resolution', () => {
   it('resolves target-layout punctuation and extended keypad keys before input', async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-key-resolution-'));
+    const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-key-resolution-'));
     try {
       const file = path.join(directory, 'keys.ps1');
       await writeFile(file, `$ErrorActionPreference='Stop'
@@ -22,16 +22,16 @@ $layout=[Func[char,IntPtr,int16]] { param($character,$keyboard)
   if ($character -eq '.') { return 0xBE }
   return -1
 }
-$us=[NeuraflokWindowsKeys]::ResolveForLayout(@('Control_L','greater'),[IntPtr]1,$layout)
-$german=[NeuraflokWindowsKeys]::ResolveForLayout(@('Control_L','greater'),[IntPtr]2,$layout)
-$altgr=[NeuraflokWindowsKeys]::ResolveForLayout(@('Control_R','at'),[IntPtr]2,$layout)
-$numpad=[NeuraflokWindowsKeys]::ResolveForLayout(@('Numpad_Enter'),[IntPtr]1,$layout)
-$enter=[NeuraflokWindowsKeys]::ResolveForLayout(@('Return'),[IntPtr]1,$layout)
-$physical=[NeuraflokWindowsKeys]::ResolveForLayout(@('Shift_R','z'),[IntPtr]2,$layout)
-$keys=[NeuraflokWindowsKeys]::ResolveForLayout(@('KP_0','F24'),[IntPtr]2,$layout)
+$us=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Control_L','greater'),[IntPtr]1,$layout)
+$german=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Control_L','greater'),[IntPtr]2,$layout)
+$altgr=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Control_R','at'),[IntPtr]2,$layout)
+$numpad=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Numpad_Enter'),[IntPtr]1,$layout)
+$enter=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Return'),[IntPtr]1,$layout)
+$physical=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('Shift_R','z'),[IntPtr]2,$layout)
+$keys=[ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@('KP_0','F24'),[IntPtr]2,$layout)
 $failures=0
 foreach ($name in @('imaginary','☃')) {
-  try { [NeuraflokWindowsKeys]::ResolveForLayout(@($name),[IntPtr]1,$layout); throw 'Accepted unsupported key' }
+  try { [ProgrammingWithAnythingWindowsKeys]::ResolveForLayout(@($name),[IntPtr]1,$layout); throw 'Accepted unsupported key' }
   catch { if ($_.Exception.GetBaseException().Message -notmatch '^BAD_KEY:') { throw }; $failures++ }
 }
 @{us=@($us);german=@($german);altgr=@($altgr);numpad=@($numpad);enter=@($enter);physical=@($physical);keys=@($keys);failures=$failures} | ConvertTo-Json -Compress

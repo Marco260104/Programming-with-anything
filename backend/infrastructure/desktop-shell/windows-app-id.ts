@@ -6,8 +6,8 @@ import { unpackagedIconRoot } from './window-icon.js';
 
 // Windows retained the old Electron taskbar glyph for the previous id. This stable
 // branded id gives the installed app a fresh shell association and icon cache entry.
-export const WINDOWS_APP_USER_MODEL_ID = 'com.neuraflok.desktop.app';
-export const WINDOWS_DEV_APP_USER_MODEL_ID = 'com.neuraflok.desktop.dev';
+export const WINDOWS_APP_USER_MODEL_ID = 'com.programmingwithanything.desktop.app';
+export const WINDOWS_DEV_APP_USER_MODEL_ID = 'com.programmingwithanything.desktop.dev';
 
 /** Unpackaged `npm run dev` must not reuse the packaged id: Windows caches that id's taskbar glyph (Electron's atom). */
 export function windowsAppUserModelId(execPath = process.execPath, packaged = app.isPackaged): string {
@@ -48,7 +48,7 @@ function writeStartMenuShortcut(fileName: string, appId: string, iconPath: strin
       appUserModelId: appId,
       icon: iconPath,
       iconIndex: 0,
-      description: 'NEURAFLOK'
+      description: 'Programming with anything'
     };
     if (!shell.writeShortcutLink(shortcut, 'replace', details)) {
       shell.writeShortcutLink(shortcut, 'create', details);
@@ -60,12 +60,12 @@ function writeStartMenuShortcut(fileName: string, appId: string, iconPath: strin
 
 function writeDevShortcut(iconPath: string): void {
   if (packagedRuntime(app.isPackaged, process.execPath)) return;
-  writeStartMenuShortcut('NEURAFLOK Dev.lnk', WINDOWS_DEV_APP_USER_MODEL_ID, iconPath);
+  writeStartMenuShortcut('Programming with anything Dev.lnk', WINDOWS_DEV_APP_USER_MODEL_ID, iconPath);
 }
 
 function writeInstalledShortcut(iconPath: string): void {
   if (!packagedRuntime(app.isPackaged, process.execPath)) return;
-  writeStartMenuShortcut('NEURAFLOK.lnk', WINDOWS_APP_USER_MODEL_ID, iconPath);
+  writeStartMenuShortcut('Programming with anything.lnk', WINDOWS_APP_USER_MODEL_ID, iconPath);
 }
 
 if (process.platform === 'win32') {

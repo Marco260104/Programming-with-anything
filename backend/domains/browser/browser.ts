@@ -43,7 +43,7 @@ export interface PreferredBrowserOpenOptions {
   browser?: ChatBrowser;
   /** Start the owned helper without activating its Windows startup window. */
   backgroundStartup?: boolean;
-  /** An explicit user action such as "open this chat". Only the NEURAFLOK browser distinguishes it: it brings its window forward, while every other URL opens in a window that stays hidden. */
+  /** An explicit user action such as "open this chat". Only the Programming with anything browser distinguishes it: it brings its window forward, while every other URL opens in a window that stays hidden. */
   reveal?: boolean;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;

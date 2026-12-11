@@ -9,7 +9,7 @@ import { afterKeychainRead, beforeKeychainRead } from '../desktop-shell/keychain
 
 const FILE_NAME = 'secrets.bin';
 const LINUX_BASIC_TEXT_PREFIX = Buffer.from('v10', 'ascii');
-const LINUX_STORAGE_PROBE = 'neuraflok-safe-storage-probe';
+const LINUX_STORAGE_PROBE = 'programming-with-anything-safe-storage-probe';
 const MACOS_KEYCHAIN_OPERATION_TIMEOUT_MS = 8_000;
 const MACOS_KEYCHAIN_RETRY_COOLDOWN_MS = 30_000;
 const MACOS_KEYCHAIN_TIMEOUT_MESSAGE = 'macOS Keychain did not respond in time';
@@ -107,7 +107,7 @@ export async function secureStorageStatus(platform: NodeJS.Platform = process.pl
         return {
           available: false,
           detail:
-            'Linux secure storage fell back to Electron’s insecure hard-coded-key provider. Start or unlock a desktop keyring/Secret Service (for example GNOME Keyring or KWallet), then restart NEURAFLOK.'
+            'Linux secure storage fell back to Electron’s insecure hard-coded-key provider. Start or unlock a desktop keyring/Secret Service (for example GNOME Keyring or KWallet), then restart Programming with anything.'
         };
       }
     }

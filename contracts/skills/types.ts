@@ -35,7 +35,7 @@ export interface GitHubSkillLocation {
 }
 
 export type SkillScope = 'managed' | 'repo' | 'user' | 'system' | 'admin';
-export type SkillSource = 'managed' | 'repo-agents' | 'project-neuraflok' | 'project-claude' | 'user-agents' | 'neuraflok-home' | 'claude-home' | 'claude-plugin' | 'bundled' | 'admin';
+export type SkillSource = 'managed' | 'repo-agents' | 'project-programming-with-anything' | 'project-claude' | 'user-agents' | 'programming-with-anything-home' | 'claude-home' | 'claude-plugin' | 'bundled' | 'admin';
 
 export interface ClaudePluginSkillProvenance {
   pluginId: string;
@@ -74,7 +74,7 @@ export interface SkillsDraftScope {
 }
 
 export const MAX_SKILLS = 64;
-export const SKILL_ORIGIN_FILENAME = '.neuraflok-github.json';
+export const SKILL_ORIGIN_FILENAME = '.programming-with-anything-github.json';
 export const MAX_SKILL_BYTES = 128_000;
 export const MAX_SKILL_CHARS = 96_000;
 export const MAX_SKILL_NAME_CHARS = 80;

@@ -174,7 +174,7 @@ it('restores an interrupted in-place update even when the mixed published tree s
   await fs.mkdir(stage, { recursive: true });
   await fs.writeFile(path.join(stage, 'manifest.json'), JSON.stringify({ version: '2.0.3' }));
   await fs.writeFile(path.join(stage, 'background.js'), 'next package');
-  await fs.writeFile(path.join(stage, '.neuraflok-source'), 'complete-stage');
+  await fs.writeFile(path.join(stage, '.programming-with-anything-source'), 'complete-stage');
 
   Object.defineProperty(process, 'resourcesPath', {
     configurable: true,
@@ -234,7 +234,7 @@ it('loads the project companion when stamped .dev-electron reports packaged', as
   });
   Object.defineProperty(process, 'execPath', {
     configurable: true,
-    value: path.join(base, '.dev-electron', 'NEURAFLOK.exe')
+    value: path.join(base, '.dev-electron', 'Programming-with-anything.exe')
   });
   vi.doMock('electron', () => ({
     app: {

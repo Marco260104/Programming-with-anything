@@ -179,7 +179,7 @@ export function createProviderRuntime({ chrome, activeTabs, call, tabReply, main
         }
       }
       if (!tab || !providerTabs.usable(tab) || deepseekConversationPageUrl(tab.url || tab.pendingUrl) !== savedUrl) return false;
-      const snapshot = await tabReply(tab.id, { type: 'neuraflok-deepseek-snapshot' }).catch(() => null);
+      const snapshot = await tabReply(tab.id, { type: 'programming-with-anything-deepseek-snapshot' }).catch(() => null);
       if (!snapshot || snapshot.signedIn !== true || snapshot.hasConversation !== true ||
           (snapshot.conversationId && snapshot.conversationId !== conversationId)) return false;
       const current = await chrome.tabs.get(tab.id).catch(() => null);
@@ -224,20 +224,20 @@ export function createProviderRuntime({ chrome, activeTabs, call, tabReply, main
       return providerTabs.open(message?.provider);
     },
     tabStatus,
-    async 'neuraflok-deepseek-worker-hello'() {
+    async 'programming-with-anything-deepseek-worker-hello'() {
       return { ok: true, version: 1 };
     },
-    async 'neuraflok-deepseek-present'(_message, sender) {
+    async 'programming-with-anything-deepseek-present'(_message, sender) {
       const tab = sender?.tab;
       if (!Number.isInteger(tab?.id) || !isDeepseekUrl(tab.url || tab.pendingUrl)) return { ok: false };
       deepseekPages.set(tab.id, { at: Date.now() });
       void maintain(true).catch(() => undefined);
       return { ok: true };
     },
-    async 'neuraflok-deepseek-attachment-uploaded'(message, sender) {
+    async 'programming-with-anything-deepseek-attachment-uploaded'(message, sender) {
       return executor.reportAttachmentUploaded(message, sender);
     },
-    async 'neuraflok-provider-present'(message, sender) {
+    async 'programming-with-anything-provider-present'(message, sender) {
       const tab = sender?.tab;
       const provider = message?.provider;
       if (!Number.isInteger(tab?.id) || !['kimi', 'qwen', 'glm'].includes(provider) ||

@@ -23,7 +23,7 @@ function runtimeIsPackaged(): boolean {
   return packagedRuntime(app.isPackaged === true, process.execPath);
 }
 
-const MATERIALIZED_FINGERPRINT = '.neuraflok-source';
+const MATERIALIZED_FINGERPRINT = '.programming-with-anything-source';
 const PUBLISH_LAST = new Set(['manifest.json', MATERIALIZED_FINGERPRINT]);
 
 function extensionFingerprint(root: string): string {
@@ -89,7 +89,7 @@ function ensureDirectory(target: string): void {
 // Publish complete files atomically and keep the manifest last so the browser sees matching resources.
 function replaceFile(source: string, target: string): void {
   ensureDirectory(path.dirname(target));
-  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.neuraflok-next-${process.pid}`);
+  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.programming-with-anything-next-${process.pid}`);
   rmSync(temporary, { recursive: true, force: true });
   copyFileSync(source, temporary);
   chmodSync(temporary, statSync(source).mode);

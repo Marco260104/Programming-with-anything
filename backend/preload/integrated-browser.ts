@@ -1,4 +1,4 @@
-/** Toolbar of a NEURAFLOK browser window: its state in, tab actions out. Main checks every action. */
+/** Toolbar of a Programming with anything browser window: its state in, tab actions out. Main checks every action. */
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IntegratedBrowserToolbarAction, IntegratedBrowserToolbarState } from '../../contracts/browser/integrated-browser-toolbar.js';
 

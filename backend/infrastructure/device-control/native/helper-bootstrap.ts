@@ -35,7 +35,7 @@ ${WINDOWS_APP_IDENTITY_SOURCE}
 ${WINDOWS_CAPTURE_BOOTSTRAP}
 
 # The app passes its process id so its own windows are never listed or targeted. A helper started without it, as in tests, sees every window.
-if ($env:NEURAFLOK_APP_PID -match '^[0-9]+$') { [NeuraflokWindowsControl]::OwnPid = [uint32]$env:NEURAFLOK_APP_PID }
+if ($env:PROGRAMMING_WITH_ANYTHING_APP_PID -match '^[0-9]+$') { [ProgrammingWithAnythingWindowsControl]::OwnPid = [uint32]$env:PROGRAMMING_WITH_ANYTHING_APP_PID }
 
 # Requests arrive as one JSON object per stdin line. The process stays alive, so the expensive Add-Type/C# compilation above happens once instead of on every MCP call. Model-supplied text is data parsed by ConvertFrom-Json and is never evaluated as PowerShell source.
 

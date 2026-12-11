@@ -33,7 +33,7 @@ void app.whenReady().then(async () => {
   let chrome: ReturnType<typeof spawn> | undefined;
   let cdpSocket: WebSocket | undefined;
   try {
-    delete process.env.NEURAFLOK_BRIDGE_PORTS;
+    delete process.env.PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS;
     const data = app.getPath('userData');
     initConfigPath(data); initSecretsPath(data); initSessionStore(data); initDurableStore(data);
     await loadConfig();
@@ -86,12 +86,12 @@ void app.whenReady().then(async () => {
     await choose(second); assert.equal(bridgePort(), second); assert.equal((await bridgeStatus()).error, null);
     await new Promise<void>(resolve => blocker!.close(() => resolve())); blocker = undefined;
     report.checks.push('Restart lifecycle with an occupied saved port stays stopped, preserves choice, shows EADDRINUSE in Setup, and recovers through Settings.');
-    await stopBridge(); process.env.NEURAFLOK_BRIDGE_PORTS = '0'; await startBridge();
+    await stopBridge(); process.env.PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS = '0'; await startBridge();
     await until(() => js('document.getElementById("browserBridgePort").disabled'), 'Override selector');
     const rejected = await js(`(async () => { const {data} = await window.api.getState(); return window.api.saveSettings({...data.config, ui:{...data.config.ui,browserBridgePort:${first}}}, data.config); })()`);
-    assert.equal(rejected.ok, false); assert.match(rejected.error, /NEURAFLOK_BRIDGE_PORTS/);
+    assert.equal(rejected.ok, false); assert.match(rejected.error, /PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS/);
     report.checks.push('Real environment override controls listener, disables selector, and rejects explicit Settings IPC edits.');
-    await stopBridge(); delete process.env.NEURAFLOK_BRIDGE_PORTS; await startBridge();
+    await stopBridge(); delete process.env.PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS; await startBridge();
 
     // Use only ports owned by this fixture.
     const extension = path.join(run, 'extension'); await fs.cp('./browser-extension', extension, { recursive: true });
@@ -100,9 +100,9 @@ void app.whenReady().then(async () => {
     await fs.writeFile(path.join(extension, 'src', 'background', 'connectivity', 'bridge-client.js'), source.replace(/const PORTS = \[[^\]]+\];/, `const PORTS = [${second}, ${first}];`));
     const workerSource = await fs.readFile(path.join(extension, 'src', 'background', 'service-worker.js'), 'utf8');
     await fs.writeFile(path.join(extension, 'src', 'background', 'service-worker.js'), workerSource +
-      '\nglobalThis.__neuraflokPortSmokeStatus = () => handlers.status();\n');
+      '\nglobalThis.__programmingWithAnythingPortSmokeStatus = () => handlers.status();\n');
     const profile = path.join(run, 'chrome-profile');
-    chrome = spawn(process.env.NEURAFLOK_TEST_CHROMIUM!, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--headless=new',
+    chrome = spawn(process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM!, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--headless=new',
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
       `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, 'about:blank'],
     { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -142,7 +142,7 @@ void app.whenReady().then(async () => {
       return null;
     }, 'Production extension worker');
     const extensionStatus = async () => {
-      const result = await cdp('Runtime.evaluate', { expression: 'globalThis.__neuraflokPortSmokeStatus?.()', awaitPromise: true, returnByValue: true }, sessionId);
+      const result = await cdp('Runtime.evaluate', { expression: 'globalThis.__programmingWithAnythingPortSmokeStatus?.()', awaitPromise: true, returnByValue: true }, sessionId);
       if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
       report.extensionStatus = result.result?.value;
       return result.result?.value;
@@ -164,7 +164,7 @@ void app.whenReady().then(async () => {
     await fs.writeFile(path.join(run, 'failure.json'), JSON.stringify(report, null, 2));
     console.error(report.error); process.exitCode = 1;
   } finally {
-    delete process.env.NEURAFLOK_BRIDGE_PORTS;
+    delete process.env.PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS;
     cdpSocket?.close(); chrome?.kill();
     if (blocker?.listening) await new Promise<void>(resolve => blocker!.close(() => resolve()));
     await shutdownBridge(); await flushDurable(); win?.destroy(); app.exit(process.exitCode ?? 0);

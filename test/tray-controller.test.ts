@@ -96,7 +96,7 @@ describe('native tray controller', () => {
       destroy: ReturnType<typeof vi.fn>;
     };
     expect(tray.on).toHaveBeenCalledWith('click', openWindow);
-    expect(tray.setToolTip).toHaveBeenCalledWith('NEURAFLOK — translated:Connected');
+    expect(tray.setToolTip).toHaveBeenCalledWith('Programming with anything — translated:Connected');
     expect(mocks.menuTemplate).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: 'translated:Open', click: openWindow }),
       expect.objectContaining({ label: 'translated:Show browser' }),

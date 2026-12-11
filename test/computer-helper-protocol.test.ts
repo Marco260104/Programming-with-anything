@@ -73,7 +73,7 @@ vi.mock('../backend/domains/workspace/exec.js', () => ({
 vi.mock('../backend/infrastructure/settings/logger.js', () => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 
 // The child process is mocked, but Darwin still resolves the native host before spawn. Point that resolver at a real executable so this test remains about protocol handling.
-vi.stubEnv('NEURAFLOK_MACOS_DESKTOP_HELPER', process.execPath);
+vi.stubEnv('PROGRAMMING_WITH_ANYTHING_MACOS_DESKTOP_HELPER', process.execPath);
 
 import { helperTimeoutMs, listWindows } from '../backend/infrastructure/device-control/native/index.js';
 

@@ -66,7 +66,7 @@ export function registerFileReadTool(reg: SurfaceRegistrar): void {
       guard('read', async () => {
         if (!caps.read && !caps.browse && !caps.metadata) {
           return fail(
-            'TOOL_DISABLED: read is disabled by the current NEURAFLOK permissions. Ask the user to enable reading in the app.'
+            'TOOL_DISABLED: read is disabled by the current Programming with anything permissions. Ask the user to enable reading in the app.'
           );
         }
         const targets: ReadTarget[] = [];

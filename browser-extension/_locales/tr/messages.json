@@ -1,11 +1,11 @@
 {
   "extension_name": {
-    "message": "NEURAFLOK tarayıcı yardımcısı"
+    "message": "Programming with anything tarayıcı yardımcısı"
   },
   "extension_description": {
-    "message": "NEURAFLOK’i DeepSeek, Kimi, Qwen ve Z AI için açık tarayıcı oturumlarına bağlar."
+    "message": "Programming with anything’i DeepSeek, Kimi, Qwen ve Z AI için açık tarayıcı oturumlarına bağlar."
   },
   "extension_action_title": {
-    "message": "NEURAFLOK"
+    "message": "Programming with anything"
   }
 }

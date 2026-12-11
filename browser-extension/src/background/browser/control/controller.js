@@ -6,7 +6,7 @@ import { createBrowserControlEvents } from './lifecycle-events.js';
 
 // One browser-lifetime tab custodian prevents selected-tab fallbacks and action replay.
 export function createBrowserControl(chrome, transport, protectedTab = () => false) {
-  const KEY = 'neuraflokBrowserControl';
+  const KEY = 'programmingWithAnythingBrowserControl';
   const LEGACY_KEY = 'neuralJamBrowserControl';
   const tabs = new Map();
   let browserId, epoch = null, receipt = null, loading, pumping, again = false, saving = Promise.resolve();
@@ -112,7 +112,7 @@ export function createBrowserControl(chrome, transport, protectedTab = () => fal
     pageURL(tab.url);
     if (tab.pendingUrl && tab.pendingUrl !== tab.url) error('BROWSER_NAVIGATING: wait for the destination and snapshot again.');
     const observes = ['browser_snapshot','browser_screenshot','browser_console','browser_network'].includes(command?.tool);
-    if (!observes && protectedTab(state.tabId, tab.url, command?.conversationId)) error('BROWSER_TASK_TAB: an active NEURAFLOK operation owns this tab. browser_snapshot can inspect its DOM without taking control.');
+    if (!observes && protectedTab(state.tabId, tab.url, command?.conversationId)) error('BROWSER_TASK_TAB: an active Programming with anything operation owns this tab. browser_snapshot can inspect its DOM without taking control.');
     return tab;
   }
   async function getTab(tabId) {

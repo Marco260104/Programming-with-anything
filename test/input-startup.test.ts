@@ -180,7 +180,7 @@ it('starts project preparation immediately when the existing local chat is idle'
   const row = await sendDesktopInput({
     ...request,
     sessionId: 'session-existing',
-    text: 'NEURAFLOK_WARMUP',
+    text: 'PROGRAMMING_WITH_ANYTHING_WARMUP',
     warmup: true,
     authoredSource: 'none'
   });
@@ -195,7 +195,7 @@ it('defers project preparation only when the backend sees a live local turn', as
   const row = await sendDesktopInput({
     ...request,
     sessionId: 'session-existing',
-    text: 'NEURAFLOK_WARMUP',
+    text: 'PROGRAMMING_WITH_ANYTHING_WARMUP',
     warmup: true,
     authoredSource: 'none'
   });
@@ -260,7 +260,7 @@ it('delivers a project message exactly once after its active preparation turn co
     id: '40000000-0000-4000-8000-000000000004',
     sessionId,
     projectId: 'project-1',
-    text: 'NEURAFLOK_WARMUP',
+    text: 'PROGRAMMING_WITH_ANYTHING_WARMUP',
     warmup: true,
     authoredSource: 'none'
   });

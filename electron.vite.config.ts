@@ -33,7 +33,7 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, 'frontend'),
     plugins: [{
-      name: 'neuraflok-renderer-markup',
+      name: 'programming-with-anything-renderer-markup',
       transformIndexHtml: (html: string) => expandRendererMarkup(html, frontendRoot)
     }],
     // Allow the exact nixpkgs npmDeps derivation because Vite resolves its node_modules symlink before the filesystem check.

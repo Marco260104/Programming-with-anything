@@ -1,7 +1,7 @@
 import type { InputEntry } from '../../../backend/domains/sessions/input/input.js';
 import type { SessionEvent } from '../../../contracts/session.js';
 
-const HANDSHAKE_ACK = /^(NEURAFLOK_READY|NEURAL_JAM_READY)$/;
+const HANDSHAKE_ACK = /^(PROGRAMMING_WITH_ANYTHING_READY|NEURAL_JAM_READY)$/;
 
 export type ComposerWarmupState =
   | { phase: 'opening'; generation?: number; priorTurnWorking?: boolean }

@@ -32,7 +32,7 @@ function updateLength(hash, value) {
 
 export function createExtensionFingerprint(root) {
   const hash = createHash('sha256');
-  hash.update('NEURAFLOK-BROWSER-EXTENSION\0v1\0', 'utf8');
+  hash.update('PROGRAMMING-WITH-ANYTHING-BROWSER-EXTENSION\0v1\0', 'utf8');
   for (const relativePath of collectExtensionAssets(root)) {
     const pathBytes = Buffer.from(relativePath, 'utf8');
     const content = readFileSync(path.join(root, ...relativePath.split('/')));

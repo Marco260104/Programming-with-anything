@@ -1,5 +1,5 @@
 export const WINDOWS_HELPER_OBSERVER = String.raw`function Find-UiElements($request) {
-  $id = if ($request.id) { [int64]$request.id } else { [NeuraflokWindowsControl]::ForegroundId() }
+  $id = if ($request.id) { [int64]$request.id } else { [ProgrammingWithAnythingWindowsControl]::ForegroundId() }
   try {
     $root = Get-UiRoot $id
   } catch {

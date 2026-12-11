@@ -18,7 +18,7 @@ module.exports = async function createRendererFixture({ root, BrowserWindow, sho
   const html = readRendererMarkup(root)
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<link\b[^>]*>/g, '')
     .replace('</head>', `<style>${css}</style></head>`);
-  const win = new BrowserWindow({ show, title: 'NEURAFLOK history scroll verification', width: 1400, height: 1000,
+  const win = new BrowserWindow({ show, title: 'Programming with anything history scroll verification', width: 1400, height: 1000,
     webPreferences: { sandbox: true, backgroundThrottling: false, offscreen: !show } });
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   await win.webContents.executeJavaScript(`(() => {

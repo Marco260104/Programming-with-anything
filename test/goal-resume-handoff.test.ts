@@ -338,22 +338,22 @@ it('accepts the resume bootstrap after ChatGPT escaped it as Markdown', () => {
   const handoff = 'Keep the exact task wording and continue the same work.';
   const bootstrap = resumeBootstrapText(handoff, 'ZIwLOydXHqbxClOPFpnRVQ');
   expect(resumeBootstrapMatches(bootstrap, handoff)).toBe(true);
-  expect(resumeBootstrapMatches(bootstrap.replace('NEURAFLOK-RESUME:', 'NEURAFLOK-RESUME\\:'), handoff)).toBe(true);
+  expect(resumeBootstrapMatches(bootstrap.replace('PROGRAMMING-WITH-ANYTHING-RESUME:', 'PROGRAMMING-WITH-ANYTHING-RESUME\\:'), handoff)).toBe(true);
 
   const underscored = resumeBootstrapText(handoff, '_dv0eLoS94KLvIYtSXFyQA');
   expect(resumeBootstrapMatches(underscored.replace(':_dv0eLoS', ':\\_dv0eLoS'), handoff)).toBe(true);
 
   const both = resumeBootstrapText(handoff, 'iNHBs_C0p8fcQ9y7sG-I-A');
   expect(resumeBootstrapMatches(
-    both.replace('NEURAFLOK-RESUME:', 'NEURAFLOK-RESUME\\:').replace('iNHBs_C0', 'iNHBs\\_C0'), handoff)).toBe(true);
+    both.replace('PROGRAMMING-WITH-ANYTHING-RESUME:', 'PROGRAMMING-WITH-ANYTHING-RESUME\\:').replace('iNHBs_C0', 'iNHBs\\_C0'), handoff)).toBe(true);
 
   // Escaping is admitted as presentation, never as a licence to differ: a brief whose words changed is still refused, escaped or not.
   expect(resumeBootstrapMatches(
-    bootstrap.replace('NEURAFLOK-RESUME:', 'NEURAFLOK-RESUME\\:').replace('same work', 'different work'), handoff)).toBe(false);
+    bootstrap.replace('PROGRAMMING-WITH-ANYTHING-RESUME:', 'PROGRAMMING-WITH-ANYTHING-RESUME\\:').replace('same work', 'different work'), handoff)).toBe(false);
 
   const literal = 'Keep C:\\_work and the literal \\* glob unchanged.';
   const literalBootstrap = resumeBootstrapText(literal, 'iNHBs_C0p8fcQ9y7sG-I-A');
-  expect(resumeBootstrapMatches(literalBootstrap.replace('NEURAFLOK-RESUME:', 'NEURAFLOK-RESUME\\:'), literal)).toBe(true);
+  expect(resumeBootstrapMatches(literalBootstrap.replace('PROGRAMMING-WITH-ANYTHING-RESUME:', 'PROGRAMMING-WITH-ANYTHING-RESUME\\:'), literal)).toBe(true);
   expect(resumeBootstrapMatches(literalBootstrap.replace(/([!-/:-@[-`{-~])/g, '\\$1'), literal)).toBe(true);
 });
 

@@ -1,5 +1,5 @@
 export const WINDOWS_CAPTURE_PIXELS_SOURCE = String.raw`
-public static partial class NeuraflokWindowsCapture {
+public static partial class ProgrammingWithAnythingWindowsCapture {
   static void ValidateContentSize(int poolWidth, int poolHeight, int width, int height, int contentWidth, int contentHeight) {
     if (poolWidth <= 0 || poolHeight <= 0 || (long)poolWidth * poolHeight > MaxPixels)
       throw new InvalidOperationException("CAPTURE_FAILED: capture dimensions exceed the pixel limit");

@@ -92,7 +92,7 @@ export const submitEntryDialog = async (value: string): Promise<void> => {
 
 beforeEach(() => {
   codeMount.wait = null; codeMount.calls = 0;
-  dom = new JSDOM('<body><section id="host"></section><button id="toggle"></button></body>', { url: 'https://neuraflok.local/' });
+  dom = new JSDOM('<body><section id="host"></section><button id="toggle"></button></body>', { url: 'https://programming-with-anything.local/' });
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.window.document);
   vi.stubGlobal('HTMLElement', dom.window.HTMLElement);

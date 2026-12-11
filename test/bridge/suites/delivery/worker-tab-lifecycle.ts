@@ -117,7 +117,7 @@ describe('a worker chat that never opens', () => {
       expect(swarmState().agents.find((agent) => agent.id === 'worker-1')?.state).toBe('active');
 
       await waitForOpened(2);
-      const next = await redeem(new URL(opened[1]!).searchParams.get('neuraflok-command')!);
+      const next = await redeem(new URL(opened[1]!).searchParams.get('programming-with-anything-command')!);
       expect(next.agent).toBe('worker-2');
       await vi.advanceTimersByTimeAsync(COMMAND_DEADLINE_MS + 1_000);
       expect(opened).toHaveLength(2);
@@ -134,7 +134,7 @@ describe('a worker chat that never opens', () => {
       await pair();
       spawn({ workers: [{ task: 'slow page' }], caller: { conversationId: PRIME_CHAT } });
       await vi.waitFor(() => expect(opened).toHaveLength(1));
-      const id = new URL(opened[0]!).searchParams.get('neuraflok-command')!;
+      const id = new URL(opened[0]!).searchParams.get('programming-with-anything-command')!;
       await vi.advanceTimersByTimeAsync(30_000);
       expect(swarmState().agents.find(agent => agent.id === 'worker-1')?.state).not.toBe('failed');
       expect((await redeem(id)).agent).toBe('worker-1');
@@ -148,8 +148,8 @@ describe('a worker chat that never opens', () => {
       await pair();
       spawn({ workers: [{ task: 'first' }, { task: 'second' }], caller: { conversationId: PRIME_CHAT } });
       await vi.waitFor(() => expect(opened).toHaveLength(2));
-      const first = new URL(opened[0]!).searchParams.get('neuraflok-command')!;
-      const second = new URL(opened[1]!).searchParams.get('neuraflok-command')!;
+      const first = new URL(opened[0]!).searchParams.get('programming-with-anything-command')!;
+      const second = new URL(opened[1]!).searchParams.get('programming-with-anything-command')!;
       expect((await redeem(second)).agent).toBe('worker-2');
       await vi.advanceTimersByTimeAsync(WORKER_REDEEM_MS + 1_000);
       await vi.waitFor(() => expect(opened).toHaveLength(2));
@@ -182,7 +182,7 @@ describe('a worker chat that never opens', () => {
       await vi.waitFor(() => expect(opened).toHaveLength(3));
       await request('GET', '/status');
       await advance(WORKER_REDEEM_MS + 1_000);
-      expect(new Set(opened.map(url => new URL(url).searchParams.get('neuraflok-command'))).size).toBe(3);
+      expect(new Set(opened.map(url => new URL(url).searchParams.get('programming-with-anything-command'))).size).toBe(3);
 
       await advance(WORKER_BOOTSTRAP_LIMIT_MS + 1_000 - elapsed);
       // No zombie slot left behind: nothing is still owed a tab, and nothing is still invited.

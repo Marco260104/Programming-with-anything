@@ -43,7 +43,7 @@ function labelFor(countdown: RecoveryCountdown): string {
 
 function titleFor(countdown: RecoveryCountdown): string {
   if (countdown.kind === 'pickup-stopped') {
-    return t('The browser did not collect the pending step after {0} automatic reload attempts. Its original queued input or Goal obligation remains saved. NEURAFLOK will not reload this chat for this step again; open the chat to continue manually.', [String(countdown.attempts ?? 3)]);
+    return t('The browser did not collect the pending step after {0} automatic reload attempts. Its original queued input or Goal obligation remains saved. Programming with anything will not reload this chat for this step again; open the chat to continue manually.', [String(countdown.attempts ?? 3)]);
   }
   if (countdown.kind === 'native-busy' || countdown.generating) {
     return t('Delivery was deferred because the turn is still marked generating. This is the remaining extra wait, not a new reload timer. Fresh work or a final answer cancels recovery.');

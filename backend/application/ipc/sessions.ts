@@ -48,7 +48,7 @@ export async function openSessionChat(id: string): Promise<void> {
   if (!conversationId || !/^[0-9a-z-]{8,64}$/i.test(conversationId)) throw new Error('This session has no valid provider conversation');
   const provider = providerForConversationId(conversationId);
   if (!provider) {
-    if (isApiConversationId(conversationId)) throw new Error('API conversations are available in the NEURAFLOK workspace, not in a provider browser.');
+    if (isApiConversationId(conversationId)) throw new Error('API conversations are available in the Programming with anything workspace, not in a provider browser.');
     throw new Error('This session is not linked to a supported browser provider.');
   }
   const integrated = getConfig().ui.chatBrowser === 'integrated';

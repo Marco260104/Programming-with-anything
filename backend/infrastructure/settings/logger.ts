@@ -8,7 +8,7 @@ const MAX_ENTRIES = 500;
 const entries: LogEntry[] = [];
 const listeners = new Set<(entry: LogEntry) => void>();
 const fileMirror = new LogFileMirror(() => entries);
-const ECHO_TO_CONSOLE = process.env['NEURAFLOK_DEBUG'] === '1';
+const ECHO_TO_CONSOLE = process.env['PROGRAMMING_WITH_ANYTHING_DEBUG'] === '1';
 
 export function initLogFile(file: string): void {
   fileMirror.initialize(file);

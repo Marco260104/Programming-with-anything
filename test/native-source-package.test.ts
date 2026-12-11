@@ -11,7 +11,7 @@ import { createNativeSourceArchive } from '../scripts/native-sources/source-rele
 let temporaryDirectory: string | undefined;
 
 async function makeTemporaryDirectory(): Promise<string> {
-  temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-native-sources-'));
+  temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-native-sources-'));
   return temporaryDirectory;
 }
 

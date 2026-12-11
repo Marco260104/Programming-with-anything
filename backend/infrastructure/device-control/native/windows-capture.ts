@@ -11,7 +11,7 @@ export const WINDOWS_CAPTURE_SOURCE = [
 /** Compiles the capture implementation once against the Windows runtime metadata. */
 export const WINDOWS_CAPTURE_BOOTSTRAP = String.raw`
 function Initialize-WindowsCapture {
-if ('NeuraflokWindowsCapture' -as [type]) { return }
+if ('ProgrammingWithAnythingWindowsCapture' -as [type]) { return }
 $captureRuntime = [System.Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()
 $captureReferences = @('System.dll', 'System.Core.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll', 'System.Drawing.dll') | ForEach-Object { Join-Path $captureRuntime $_ }
 $captureReferences += Get-ChildItem -LiteralPath (Join-Path $env:windir 'System32\WinMetadata') -Filter '*.winmd' | ForEach-Object { $_.FullName }

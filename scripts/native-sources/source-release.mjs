@@ -44,7 +44,7 @@ export async function createNativeSourceArchive(root, noticeDirectory, inventory
   const releaseRoot = path.join(root, 'release');
   const outputDirectory = path.join(releaseRoot, 'native-sources');
   const archivesDirectory = path.join(outputDirectory, 'archives');
-  const archivePath = path.join(releaseRoot, 'NEURAFLOK-Native-Sources.tar.gz');
+  const archivePath = path.join(releaseRoot, 'Programming-with-anything-Native-Sources.tar.gz');
   await fs.mkdir(archivesDirectory, { recursive: true });
   const fileList = await writeReleaseManifest(releaseRoot, outputDirectory, noticeDirectory, inventory);
   try {

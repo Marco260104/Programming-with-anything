@@ -114,7 +114,7 @@ describe('cross-platform product surface', () => {
     expect(instructions).toContain(platform === 'darwin' ? 'Host: macOS.' : 'Host: Linux.');
     expect(instructions).toContain('normal POSIX shell');
     expect(instructions).not.toMatch(/PowerShell|Get-ChildItem|Windows desktop|Native Windows paths/);
-    expect(instructions).toContain("NEURAFLOK's coding assistant");
+    expect(instructions).toContain("Programming with anything's coding assistant");
   });
 
   it('retains the Windows-specific shell guidance on Windows', () => {
@@ -125,7 +125,7 @@ describe('cross-platform product surface', () => {
     );
     expect(instructions).toContain('Host: Windows.');
     expect(instructions).toContain('PowerShell does not expand');
-    expect(instructions).toContain("NEURAFLOK's coding assistant");
+    expect(instructions).toContain("Programming with anything's coding assistant");
   });
 
   it('uses a UTF-8 locale name native to each POSIX host', () => {

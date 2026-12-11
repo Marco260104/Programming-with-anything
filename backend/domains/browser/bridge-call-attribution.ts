@@ -162,7 +162,7 @@ export function noteCallAttribution(
       incident.dismissed.add(candidate.conversationId);
       return;
     }
-    // An exactly attributed call earlier in this same turn already shows the chat's join works, so the unknown request is not its own. Reloading it anyway interrupted working chats whenever a conversation with no NEURAFLOK page at all called a tool.
+    // An exactly attributed call earlier in this same turn already shows the chat's join works, so the unknown request is not its own. Reloading it anyway interrupted working chats whenever a conversation with no Programming with anything page at all called a tool.
     if (candidate.turnId && await turnHasMcpCall(candidate.sessionId, candidate.conversationId, candidate.turnId))
       incident.proven.add(candidate.conversationId);
   })).then(() => {

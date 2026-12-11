@@ -4,8 +4,8 @@ import { DEFAULT_USAGE_FORMULA, usageMessageTotals, usageRate, usageWeekStart, t
 import { createUsageCostView } from './usage/cost-view.js';
 let snapshot: UsageOverview | null = null;
 let loadGeneration = 0;
-const FORMULA_KEY = 'neuraflok.usage.formula.v2';
-const WEEK_START_KEY = 'neuraflok.usage.weekStart';
+const FORMULA_KEY = 'programming-with-anything.usage.formula.v2';
+const WEEK_START_KEY = 'programming-with-anything.usage.weekStart';
 let weekStart = 1;
 let formula: UsageFormula = { ...DEFAULT_USAGE_FORMULA, rates: { ...DEFAULT_USAGE_FORMULA.rates } };
 function saveFormula(): void {

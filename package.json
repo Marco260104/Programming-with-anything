@@ -1,23 +1,23 @@
 {
-  "name": "neuraflok",
+  "name": "programming-with-anything",
   "version": "0.1.18",
   "description": "A desktop coding workspace for signed-in DeepSeek, Kimi, Qwen, and Z AI sessions with approved local tools.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": {
     "name": "Marco Torres",
     "email": "noreply@github.com"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MARCO260104/neuraflok.git"
+    "url": "git+https://github.com/MARCO260104/programming-with-anything.git"
   },
   "bugs": {
-    "url": "https://github.com/MARCO260104/neuraflok/issues"
+    "url": "https://github.com/MARCO260104/programming-with-anything/issues"
   },
   "engines": {
     "node": ">=22"
   },
-  "desktopName": "com.neuraflok.desktop",
+  "desktopName": "com.programmingwithanything.desktop",
   "main": "out/main/main.js",
   "scripts": {
     "dev": "node scripts/stamp-dev-icon.mjs",

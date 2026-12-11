@@ -86,7 +86,7 @@ export function createProcessHelperTransport(dependencies: ProcessHelperTranspor
     if (starting) return starting;
 
     starting = (async () => {
-      const scriptDirectory = process.platform === 'darwin' ? null : await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-desktop-helper-'));
+      const scriptDirectory = process.platform === 'darwin' ? null : await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-desktop-helper-'));
       try {
         const scriptFile = scriptDirectory ? path.join(scriptDirectory, 'helper.ps1') : null;
         if (scriptFile) await fs.writeFile(scriptFile, `\uFEFF${HELPER_SCRIPT}`, 'utf8');
@@ -101,7 +101,7 @@ export function createProcessHelperTransport(dependencies: ProcessHelperTranspor
             args = [];
           } else {
             host = findWindowsPowerShell() ?? 'powershell.exe';
-            env.NEURAFLOK_APP_PID = String(process.pid);
+            env.PROGRAMMING_WITH_ANYTHING_APP_PID = String(process.pid);
             args = ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', scriptFile!];
           }
           const child = spawn(host, args, {
@@ -264,7 +264,7 @@ export function createProcessHelperTransport(dependencies: ProcessHelperTranspor
 function locateMacOSDesktopHelper(): string {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   const candidates = [
-    process.env['NEURAFLOK_MACOS_DESKTOP_HELPER'],
+    process.env['PROGRAMMING_WITH_ANYTHING_MACOS_DESKTOP_HELPER'],
     resourcesPath ? path.join(resourcesPath, 'desktop', 'macos-desktop-helper') : null,
     path.resolve(process.cwd(), 'resources', 'packaging', 'desktop', 'darwin', process.arch, 'macos-desktop-helper')
   ].filter((candidate): candidate is string => typeof candidate === 'string' && candidate.length > 0);

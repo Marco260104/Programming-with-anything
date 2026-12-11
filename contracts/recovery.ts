@@ -9,7 +9,7 @@ export type RecoveryCountdown = {
   next?: 'queue' | 'goal' | 'loop' | 'continue';
   // The original attribution retry conditions are currently satisfied.
   reload?: true;
-  // NEURAFLOK holds the source turn open during the existing post-reload wait.
+  // Programming with anything holds the source turn open during the existing post-reload wait.
   generating?: true;
 };
 

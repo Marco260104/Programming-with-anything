@@ -133,7 +133,7 @@ export async function conversationMessages(
   }
   for (const [turn, at] of lastAnswerOfTurn) {
     const count = callsByTurn.get(turn)!;
-    ordered[at] = { ...ordered[at]!, content: `${ordered[at]!.content}\n\n[NEURAFLOK: ${count} tool call${count === 1 ? '' : 's'} ran in this turn. Arguments and results are not shown.]` };
+    ordered[at] = { ...ordered[at]!, content: `${ordered[at]!.content}\n\n[Programming with anything: ${count} tool call${count === 1 ? '' : 's'} ran in this turn. Arguments and results are not shown.]` };
   }
   for (const text of deliveredInput.slice(-5)) {
     const content = clip(userPromptText(text) ?? text, MAX_USER_MESSAGE_CHARS);

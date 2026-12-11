@@ -22,7 +22,7 @@ let directory: string;
 let approved: string;
 
 beforeEach(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-project-files-'));
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-project-files-'));
   approved = path.join(directory, 'approved');
   await fs.mkdir(path.join(approved, 'project', 'src'), { recursive: true });
   await fs.mkdir(path.join(approved, 'sibling'));

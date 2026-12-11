@@ -117,7 +117,7 @@ export function createAgentIdentity(runtime: Runtime) {
   }
 
   function requireEnabled(): void {
-    if (!getConfig().multiAgent.enabled) throw makeError('Multi-agent mode is switched off in NEURAFLOK. Ask the user to enable it.');
+    if (!getConfig().multiAgent.enabled) throw makeError('Multi-agent mode is switched off in Programming with anything. Ask the user to enable it.');
   }
 
   function agentForConversationId(conversationId: string): Agent | null {

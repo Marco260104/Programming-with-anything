@@ -14,12 +14,12 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-/** Run an otool inspection without handing otool-classic a parenthesized pathname. Xcode's classic otool parser treats `file(member)` as archive-member syntax. Electron's nested helpers are legitimately named e.g. `NEURAFLOK Helper (GPU)`, so passing that pathname directly makes otool strip the parenthesized suffix and report a nonexistent file. A temporary symlink with a parser-safe basename keeps the bytes and audit semantics identical without modifying the packaged bundle. */
+/** Run an otool inspection without handing otool-classic a parenthesized pathname. Xcode's classic otool parser treats `file(member)` as archive-member syntax. Electron's nested helpers are legitimately named e.g. `Programming with anything Helper (GPU)`, so passing that pathname directly makes otool strip the parenthesized suffix and report a nonexistent file. A temporary symlink with a parser-safe basename keeps the bytes and audit semantics identical without modifying the packaged bundle. */
 export function withOtoolSafePath(file, inspect, overrides = {}) {
   if (!/[()]/.test(file)) return inspect(file);
 
   const temporaryDirectory = (overrides.mkdtempSync ?? mkdtempSync)(
-    path.join(overrides.tmpdir ?? os.tmpdir(), 'neuraflok-otool-')
+    path.join(overrides.tmpdir ?? os.tmpdir(), 'programming-with-anything-otool-')
   );
   const alias = path.join(temporaryDirectory, 'payload');
   try {

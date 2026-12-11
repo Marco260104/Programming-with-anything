@@ -103,7 +103,7 @@ async function circlePullRequest(environment) {
   const headers = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'neuraflok-circleci-pr-check',
+    'User-Agent': 'programming-with-anything-circleci-pr-check',
     ...(environment.GH_TOKEN ? { Authorization: `Bearer ${environment.GH_TOKEN}` } : {})
   };
   const request = async target => {

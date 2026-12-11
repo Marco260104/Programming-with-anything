@@ -9,7 +9,7 @@
               <span id="chatTitle">New chat</span>
               <span class="mark"><svg class="ico" viewBox="0 0 24 24"><use href="#i-mark" /></svg></span>
               <span class="title">
-                NEURAFLOK
+                Programming with anything
                 <span id="headerSub">Not set up yet</span>
               </span>
               <span class="state">
@@ -72,13 +72,13 @@
                   <div class="setting" hidden><span class="setting-text"><b id="loopBackendTitle">Loop response source</b><em>Loop keeps going until you switch it off.</em></span><select id="loopBackend" aria-labelledby="loopBackendTitle"><option value="api">API provider</option><option value="web">Web provider</option></select></div>
                   <label class="setting"><span class="setting-text"><b>Include tool details in handoffs</b><em>Compact &amp; Resume briefs keep tool calls and their results. Goal and Loop always read only your messages and the assistant's updates and answers.</em></span><input id="goalIncludeToolCalls" type="checkbox" /></label>
                   </div>
-                <header class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Provider connections</h2><p>Connect accounts in NEURAFLOK's private browser, then activate a verified session in the composer.</p></div></header>
+                <header class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Provider connections</h2><p>Connect accounts in Programming with anything's private browser, then activate a verified session in the composer.</p></div></header>
                 <div class="settings-surface pane provider-settings">
                   <select id="chatExecutor" hidden aria-hidden="true" tabindex="-1"><option value="web">Web session</option><option value="api">Configured model</option></select>
                   <div class="setting"><span class="setting-text"><b>Default web provider</b><em>Verified sessions can be activated from the message composer.</em></span><select id="webProvider" aria-label="Default web provider"><option value="deepseek">DeepSeek</option><optgroup label="Coming soon"><option value="kimi" disabled>Kimi</option><option value="qwen" disabled>Qwen</option><option value="glm" disabled>Z AI</option></optgroup></select></div>
                   <p class="provider-hint" id="webProviderHint" role="status">Checking browser sessions…</p>
                   <div class="provider-notes">
-                    <p class="provider-account-warning"><i class="ico ph ph-warning-circle" aria-hidden="true"></i><span><strong>Separate account recommended.</strong> Sessions stay in the browser where you sign in; NEURAFLOK never copies cookies between profiles.</span></p>
+                    <p class="provider-account-warning"><i class="ico ph ph-warning-circle" aria-hidden="true"></i><span><strong>Separate account recommended.</strong> Sessions stay in the browser where you sign in; Programming with anything never copies cookies between profiles.</span></p>
                     <p class="provider-resource-note">Pages used by active provider sessions can stay open in the background. More sessions may use more memory and CPU.</p>
                   </div>
                   <div class="provider-grid" id="webProviderCards">
@@ -171,7 +171,7 @@
                 <header class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Browser & history</h2><p>Manage background tabs, browser preferences, and history compaction.</p></div></header>
                 <div class="settings-surface pane">
                   <input type="hidden" id="chatBrowser" value="integrated" />
-                  <div class="setting"><span class="setting-text"><b>Integrated browser companion</b><em>NEURAFLOK loads and updates this component automatically.</em><span id="bridgeState" class="muted"></span></span><button class="btn" id="bridgeUnpair" type="button">Disconnect browser</button></div>
+                  <div class="setting"><span class="setting-text"><b>Integrated browser companion</b><em>Programming with anything loads and updates this component automatically.</em><span id="bridgeState" class="muted"></span></span><button class="btn" id="bridgeUnpair" type="button">Disconnect browser</button></div>
                   <label class="setting"><span class="setting-text"><b>Browser bridge port</b><em id="browserBridgePortHint">Auto uses the first available port. A fixed port must be available.</em></span><select id="browserBridgePort"><option value="auto">Auto</option><option value="8765">8765</option><option value="8766">8766</option><option value="8767">8767</option><option value="8768">8768</option><option value="8769">8769</option></select></label>
                   <label class="setting"><span class="setting-text"><b>Background provider tabs</b><em>Keep provider pages opened by the workspace in the background.</em></span><input id="backgroundChats" type="checkbox" /></label>
                   <label class="setting"><span class="setting-text"><b>Browser only</b><em>Do not open tabs for automatic chat recovery. Explicit new chats, workers and Reload models still work.</em></span><input id="browserOnly" type="checkbox" /></label>
@@ -502,7 +502,7 @@
               <div class="composer-workspace-tools">
                 <button class="composer-tool-pill" id="composerProjectPill" type="button">
                   <i class="ico ph ph-folder" aria-hidden="true"></i>
-                  <span id="chatProjectName">NEURAFLOK</span>
+                  <span id="chatProjectName">Programming with anything</span>
                 </button>
                 <button class="composer-tool-pill" id="composerFiles" type="button"><i class="ico ph ph-files" aria-hidden="true"></i><span>Files</span></button>
                 <button class="composer-tool-pill" id="composerSkillsPill" type="button" data-workspace-page="skills"><i class="ico ph ph-at" aria-hidden="true"></i><span>Skills</span></button>

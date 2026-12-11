@@ -212,11 +212,11 @@ describe('native window activation', () => {
 describe('Windows login startup', () => {
   it('writes only packaged Windows login settings and supports turning the same entry off', () => {
     const app = { isPackaged: true, setLoginItemSettings: vi.fn() };
-    applyLoginStartup(app, true, 'win32', 'C:/Program Files/NEURAFLOK/app.exe');
-    applyLoginStartup(app, false, 'win32', 'C:/Program Files/NEURAFLOK/app.exe');
+    applyLoginStartup(app, true, 'win32', 'C:/Program Files/Programming-with-anything/app.exe');
+    applyLoginStartup(app, false, 'win32', 'C:/Program Files/Programming-with-anything/app.exe');
     expect(app.setLoginItemSettings.mock.calls).toEqual([
-      [{ openAtLogin: true, path: 'C:/Program Files/NEURAFLOK/app.exe', args: ['--background'] }],
-      [{ openAtLogin: false, path: 'C:/Program Files/NEURAFLOK/app.exe', args: ['--background'] }]
+      [{ openAtLogin: true, path: 'C:/Program Files/Programming-with-anything/app.exe', args: ['--background'] }],
+      [{ openAtLogin: false, path: 'C:/Program Files/Programming-with-anything/app.exe', args: ['--background'] }]
     ]);
     for (const platform of ['darwin', 'linux'] as const) applyLoginStartup(app, true, platform);
     app.isPackaged = false;
@@ -226,7 +226,7 @@ describe('Windows login startup', () => {
   });
   it('does not register login items for a stamped .dev-electron executable', () => {
     const app = { isPackaged: true, setLoginItemSettings: vi.fn() };
-    applyLoginStartup(app, true, 'win32', 'C:/OpenSeek/.dev-electron/NEURAFLOK.exe');
+    applyLoginStartup(app, true, 'win32', 'C:/OpenSeek/.dev-electron/Programming-with-anything.exe');
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
   });
   it('ignores background second-instance launches while ordinary launches still focus', () => {

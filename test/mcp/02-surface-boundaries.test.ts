@@ -105,7 +105,7 @@ describe('surface boundaries', () => {
     everything();
     const agentsTool = toolList(await core('tools/list')).find((tool) => tool.name === 'agents')!;
     expect(agentsTool.description).toBe(
-      'Run NEURAFLOK worker chats. Omit model and reasoning_effort unless the user explicitly requests an override; saved app defaults apply. Do not ask the user to choose them. Reuse a suitable sleeping worker with message before spawn. ' +
+      'Run Programming with anything worker chats. Omit model and reasoning_effort unless the user explicitly requests an override; saved app defaults apply. Do not ask the user to choose them. Reuse a suitable sleeping worker with message before spawn. ' +
       'message: prime↔worker. Reports ride tool results, never restart primes. Use status once to collect pending reports before finalizing; otherwise state that review is pending. Never poll repeatedly. ' +
       'status: your active, sleeping/revivable and terminal workers, including parked families. finish: record the report, then normally sleep.'
     );
@@ -282,7 +282,7 @@ describe('surface boundaries', () => {
     await fs.writeFile(path.join(home, '.claude/skills/review/SKILL.md'), '---\nname: Review\n---\nRead the whole diff first.');
     await fs.mkdir(path.join(home, '.neural-jam'), { recursive: true });
     await fs.writeFile(path.join(home, '.neural-jam/credentials.json'), '{"token":"secret-token"}');
-    vi.stubEnv('HOME', home); vi.stubEnv('USERPROFILE', home); vi.stubEnv('CLAUDE_CONFIG_DIR', ''); vi.stubEnv('NEURAFLOK_HOME', '');
+    vi.stubEnv('HOME', home); vi.stubEnv('USERPROFILE', home); vi.stubEnv('CLAUDE_CONFIG_DIR', ''); vi.stubEnv('PROGRAMMING_WITH_ANYTHING_HOME', '');
     try {
       const reply = await core('tools/call', { name: 'read', arguments: { paths: ['/user-skills/claude/skills/review/SKILL.md'] } });
       expect(reply.body.result?.isError).toBeFalsy();
@@ -329,7 +329,8 @@ describe('surface boundaries', () => {
             ? 5_000
             : tool.name === 'agents'
               // Main's 3,400-byte guardrail plus the measured 148-byte target_run_id property and the measured 97-byte revival label (messages[].label).
-              ? 3_645
+              // Plus 16 bytes for the longer "Programming with anything" product name.
+              ? 3_661
               : tool.name === 'exec_command'
                 // Windows includes fixed shell guidance, so assert its size separately from our additions.
                 ? (process.platform === 'win32' ? 3_800 : 3_500)
@@ -340,8 +341,8 @@ describe('surface boundaries', () => {
 
   it('describes both surfaces well enough for a user to set them up and a model to find them', () => {
     for (const surface of SURFACE_LIST) {
-      expect(surface.serverName, surface.id).toMatch(/^neuraflok-/);
-      expect(surface.connectorName, surface.id).toContain('NEURAFLOK');
+      expect(surface.serverName, surface.id).toMatch(/^programming-with-anything-/);
+      expect(surface.connectorName, surface.id).toContain('Programming with anything');
       expect(surface.cardSummary.length, surface.id).toBeGreaterThan(20);
       // The description is the only thing the model has before discovery, so it has to carry real vocabulary rather than a label.
       expect(surface.description.length, surface.id).toBeGreaterThan(120);

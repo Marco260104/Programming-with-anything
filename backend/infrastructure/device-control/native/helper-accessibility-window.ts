@@ -2,7 +2,7 @@ import { BROWSER_PROCESS_PATTERN } from './browser-chords.js';
 
 export const WINDOWS_HELPER_WINDOW = String.raw`function Get-WindowRows {
   $rows = @()
-  foreach ($line in [NeuraflokWindowsControl]::Windows()) {
+  foreach ($line in [ProgrammingWithAnythingWindowsControl]::Windows()) {
     $rows += Convert-WindowRow $line
   }
   return $rows
@@ -19,11 +19,11 @@ function Convert-WindowRow([string]$line) {
 }
 
 function Get-WindowRow([int64]$id) {
-  return Convert-WindowRow ([NeuraflokWindowsControl]::Window($id))
+  return Convert-WindowRow ([ProgrammingWithAnythingWindowsControl]::Window($id))
 }
 
 function Get-ScreenRect {
-  $s = [NeuraflokWindowsControl]::Screen() -split ','
+  $s = [ProgrammingWithAnythingWindowsControl]::Screen() -split ','
   return @{
     virtual = @{ x = [int]$s[0]; y = [int]$s[1]; width = [int]$s[2]; height = [int]$s[3] }
     primary = @{ x = 0; y = 0; width = [int]$s[4]; height = [int]$s[5] }
@@ -31,12 +31,12 @@ function Get-ScreenRect {
 }
 
 function Try-Focus([int64]$id) {
-  if ([NeuraflokWindowsControl]::InputIsFocused($id)) { return $true }
-  $null = [NeuraflokWindowsControl]::Focus($id)
+  if ([ProgrammingWithAnythingWindowsControl]::InputIsFocused($id)) { return $true }
+  $null = [ProgrammingWithAnythingWindowsControl]::Focus($id)
   # Activation is asynchronous for some windows. Confirm the actual foreground state and stop as soon as it lands, including when SetForegroundWindow returned false. That immediate result does not replace the target's actual foreground postcondition.
   $timer = [Diagnostics.Stopwatch]::StartNew()
   do {
-    if ([NeuraflokWindowsControl]::InputIsFocused($id)) { return $true }
+    if ([ProgrammingWithAnythingWindowsControl]::InputIsFocused($id)) { return $true }
     Start-Sleep -Milliseconds 10
   } while ($timer.ElapsedMilliseconds -lt 250)
   return $false
@@ -44,7 +44,7 @@ function Try-Focus([int64]$id) {
 
 function Assert-Focused([int64]$id) {
   if (-not (Try-Focus $id)) {
-    $foreground = [NeuraflokWindowsControl]::ForegroundId()
+    $foreground = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
     throw "FOCUS_FAILED: requested $id but foreground is $foreground after asking Windows to activate it. Inspect list_windows and the target's owned dialogs before retrying."
   }
 }

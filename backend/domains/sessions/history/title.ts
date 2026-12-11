@@ -1,7 +1,7 @@
 import type { SessionEvent, SessionSummary } from '../../../../contracts/session.js';
 import { userPromptText } from '../../../../contracts/messaging/provider-message-envelope.js';
 
-const contextPrefix = /^\s*(?:\[\[(?:NEURAFLOK|CLF)-(?:HANDOFF|RESUME):[A-Za-z0-9_-]{16,64}\]\]\s*)?\[\[(?:NEURAFLOK|NEURAL_JAM)_CONTEXT:\d{1,6}\]\]/;
+const contextPrefix = /^\s*(?:\[\[(?:PROGRAMMING-WITH-ANYTHING|CLF)-(?:HANDOFF|RESUME):[A-Za-z0-9_-]{16,64}\]\]\s*)?\[\[(?:PROGRAMMING_WITH_ANYTHING|NEURAL_JAM)_CONTEXT:\d{1,6}\]\]/;
 
 /** Presentation only: never reinterpret a damaged frame as delivery/receipt evidence. */
 export function userTitle(text: string, authoredText?: string): string {

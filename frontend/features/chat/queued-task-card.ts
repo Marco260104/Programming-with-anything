@@ -101,7 +101,7 @@ export function createQueuedTaskCard(
   ui(label, 'title', () => t('Drag to reorder. Alt + Up/Down also moves this task.'));
   label.ondragstart = event => {
     card.classList.add('is-dragging');
-    event.dataTransfer?.setData('application/x-neuraflok-queued-input', `${queueSession}:${entry.id}`);
+    event.dataTransfer?.setData('application/x-programming-with-anything-queued-input', `${queueSession}:${entry.id}`);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
   };
   label.ondragend = () => {
@@ -109,13 +109,13 @@ export function createQueuedTaskCard(
     void runtime.refreshInputQueue();
   };
   card.ondragover = event => {
-    if (event.dataTransfer?.types.includes('application/x-neuraflok-queued-input')) {
+    if (event.dataTransfer?.types.includes('application/x-programming-with-anything-queued-input')) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
     }
   };
   card.ondrop = event => {
-    const value = event.dataTransfer?.getData('application/x-neuraflok-queued-input') ?? '';
+    const value = event.dataTransfer?.getData('application/x-programming-with-anything-queued-input') ?? '';
     if (!queueSession || !value.startsWith(`${queueSession}:`)) return;
     event.preventDefault();
     void reorder(

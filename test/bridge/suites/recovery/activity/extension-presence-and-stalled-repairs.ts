@@ -265,7 +265,7 @@ describe("unattributed activity recovery: extension presence and stalled repairs
           {
             kind: 'user_message',
             time: Date.now(),
-            text: '[[NEURAFLOK-RESUME:O8THi8gMTC6LvH9GLclDIQ]]\n\nContinuing a NEURAFLOK session that was compacted.',
+            text: '[[PROGRAMMING-WITH-ANYTHING-RESUME:O8THi8gMTC6LvH9GLclDIQ]]\n\nContinuing a Programming with anything session that was compacted.',
             messageId: 'm-b-bootstrap'
           }
         ]);

@@ -77,7 +77,7 @@ export function createIntegratedBrowserWindowHost(runtime: Runtime) {
     frame.toolbar.webContents.send('integrated-browser:state', state);
     if (frame.base.isDestroyed()) return;
     const active = tabs.find(tab => tab.active);
-    frame.base.setTitle(active ? `${active.title} — NEURAFLOK browser` : 'NEURAFLOK browser');
+    frame.base.setTitle(active ? `${active.title} — Programming with anything browser` : 'Programming with anything browser');
     if (process.platform !== 'darwin' && frame.overlay !== tokens['--page']) {
       frame.overlay = tokens['--page']!;
       frame.base.setTitleBarOverlay({ color: tokens['--page']!, symbolColor: tokens['--ink']!, height: TOOLBAR_HEIGHT });
@@ -87,7 +87,7 @@ export function createIntegratedBrowserWindowHost(runtime: Runtime) {
   function createFrame(id: number): IntegratedBrowserFrame {
     const tokens = themeTokens('sidebar');
     const base = new BaseWindow({
-      width: INTEGRATED_BROWSER_FALLBACK_SIZE.width, height: INTEGRATED_BROWSER_FALLBACK_SIZE.height, minWidth: 480, minHeight: 360, show: false, title: 'NEURAFLOK browser',
+      width: INTEGRATED_BROWSER_FALLBACK_SIZE.width, height: INTEGRATED_BROWSER_FALLBACK_SIZE.height, minWidth: 480, minHeight: 360, show: false, title: 'Programming with anything browser',
       backgroundColor: tokens['--page'], titleBarStyle: 'hidden',
       ...(process.platform === 'darwin'
         ? { trafficLightPosition: { x: 14, y: 13 } }

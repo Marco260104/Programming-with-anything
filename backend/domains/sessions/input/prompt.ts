@@ -165,7 +165,7 @@ export function fitSessionPrompt(text: string, core: string, agents: ProjectInst
   return fitPrompt(text, core, agents, budget, skills, prependUserPrompt);
 }
 
-/** Local provider messages use NEURAFLOK's own context boundary and never inherit MCP-client prose. */
+/** Local provider messages use Programming with anything's own context boundary and never inherit MCP-client prose. */
 export function fitProviderPrompt(
   text: string,
   core: string,
@@ -209,7 +209,7 @@ export async function prepareSessionPrompt(text: string, scope: PromptScope = {}
   return fitSessionPrompt(text, core, agents, budget, skills);
 }
 
-/** NEURAFLOK's local web/API executors share project and Skill context, not old MCP host instructions. */
+/** Programming with anything's local web/API executors share project and Skill context, not old MCP host instructions. */
 export async function prepareProviderSessionPrompt(text: string, scope: PromptScope = {}, budget = limits, authored = text): Promise<string> {
   const folder = await promptFolder(scope);
   const skillScope = { projectPath: folder?.real ?? null };

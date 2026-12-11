@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const ALWAYS = ['NEURAFLOK-Provider-Extension.zip', 'NEURAFLOK-Native-Sources.tar.gz'];
+const ALWAYS = ['Programming-with-anything-Provider-Extension.zip', 'Programming-with-anything-Native-Sources.tar.gz'];
 
 export function releaseTargets(platforms = 'all', targets = JSON.parse(readFileSync(new URL('./release-targets.json', import.meta.url), 'utf8'))) {
   if (platforms !== 'all' && platforms !== 'common') throw new Error(`platforms must be all or common, got ${platforms}`);

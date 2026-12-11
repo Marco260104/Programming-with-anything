@@ -54,7 +54,7 @@ export function createMainWindowController(options: {
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: true } : {}),
       // Painted before the renderer loads, so a dark window never flashes white.
       backgroundColor: windowBackgroundForTheme(getConfig().ui.theme, getConfig().ui.appearance),
-      title: 'NEURAFLOK',
+      title: 'Programming with anything',
       webPreferences: {
         zoomFactor: UI_BASE_ZOOM,
         preload: path.join(__dirname, '../preload/index.js'),

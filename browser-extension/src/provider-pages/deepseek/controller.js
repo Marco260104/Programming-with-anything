@@ -1,26 +1,26 @@
 (() => {
-  if (globalThis.__neuraflokDeepseekContent) return;
-  const api = globalThis.NEURAFLOK_DEEPSEEK;
-  const agent = globalThis.NEURAFLOK_PAGE_AGENT;
+  if (globalThis.__programmingWithAnythingDeepseekContent) return;
+  const api = globalThis.PROGRAMMING_WITH_ANYTHING_DEEPSEEK;
+  const agent = globalThis.PROGRAMMING_WITH_ANYTHING_PAGE_AGENT;
   if (!api || !agent) return;
 
   agent.install({
-    guard: '__neuraflokDeepseekContent',
+    guard: '__programmingWithAnythingDeepseekContent',
     api,
     provider: 'deepseek',
     prefix: 'ds',
-    namespace: 'neuraflok-deepseek',
-    keys: () => ({ session: 'neuraflok.providerSession', claim: 'neuraflok.sendClaim', preparedAttachmentPage: 'neuraflok.preparedAttachmentPage' }),
+    namespace: 'programming-with-anything-deepseek',
+    keys: () => ({ session: 'programming-with-anything.providerSession', claim: 'programming-with-anything.sendClaim', preparedAttachmentPage: 'programming-with-anything.preparedAttachmentPage' }),
     legacyKeys: () => ({
-      'neuraflok.providerSession': 'neuraljam.providerSession',
-      'neuraflok.sendClaim': 'neuraljam.sendClaim'
+      'programming-with-anything.providerSession': 'neuraljam.providerSession',
+      'programming-with-anything.sendClaim': 'neuraljam.sendClaim'
     }),
     includeThink: true,
     allowPreparedAttachmentPage: true,
     bindUnclaimed: true,
     rejectBoundFresh: true,
     composerMs: 15_000,
-    // Long DeepSeek generations can remain active while NeuraFlok is preparing
+    // Long DeepSeek generations can remain active while Programming with anything is preparing
     // the next tool round. Give the current reply time to settle before failing
     // the queued follow-up as a provider error.
     idleMs: 120_000,
@@ -28,11 +28,11 @@
     sendMs: 5_000,
     startMs: 20_000,
     finishMs: 25_000,
-    signInMessage: 'NeuraFlok could not verify the DeepSeek session or chat controls through its browser companion. No sign-in state was changed and no message was sent. Refresh the DeepSeek page and retry; if DeepSeek itself shows a sign-in page, sign in there.',
+    signInMessage: 'Programming with anything could not verify the DeepSeek session or chat controls through its browser companion. No sign-in state was changed and no message was sent. Refresh the DeepSeek page and retry; if DeepSeek itself shows a sign-in page, sign in there.',
     reportAttachmentsUploaded: details => new Promise(resolve => {
       try {
         chrome.runtime.sendMessage({
-          type: 'neuraflok-deepseek-attachment-uploaded',
+          type: 'programming-with-anything-deepseek-attachment-uploaded',
           id: details.id,
           conversationId: details.conversationId
         }, response => {
@@ -42,7 +42,7 @@
       } catch { resolve(null); }
     }),
     attachmentMs: 300_000,
-    mark: { id: 'neuraflok-deepseek-badge', text: () => 'NEURAFLOK' },
+    mark: { id: 'programming-with-anything-deepseek-badge', text: () => 'Programming with anything' },
     legacyMarkIds: ['neural-jam-deepseek-badge']
   });
 })();

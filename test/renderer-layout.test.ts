@@ -32,7 +32,7 @@ beforeAll(async () => {
   browserPreferencesSource = await fs.readFile(path.join(process.cwd(), './frontend', 'features', 'settings', 'browser-preferences.ts'), 'utf8');
   const [html, workspaceStyles, chat, chatSettings, chatSettingsPatch, chatGoalSettingsView, chatGoalSettingsEvents, chatGoalModelPicker, chatSessionRow, chatSessionActions, chatSessionList, main, socialLinks] = await Promise.all([
     readRendererMarkup(process.cwd()),
-    readRendererStyleSource(process.cwd(), 'neuraflok.css'),
+    readRendererStyleSource(process.cwd(), 'programming-with-anything.css'),
     fs.readFile(path.join(process.cwd(), './frontend', 'features', 'chat', 'chat.ts'), 'utf8'),
     fs.readFile(path.join(process.cwd(), './frontend', 'features', 'chat', 'chat-settings.ts'), 'utf8'),
     fs.readFile(path.join(process.cwd(), './frontend', 'features', 'chat', 'chat-settings-patch.ts'), 'utf8'),
@@ -70,7 +70,7 @@ it('finds settings on every settings page by name, description and section, neve
   expect(searchSettings(entries, 'session finish', 'en')).toEqual([]);
   // Names come before descriptions; words match in any order, across a name and its section.
   expect(searchSettings(entries, 'privacy', 'en').map(entry => entry.title).slice(0, 3)).toEqual(['Privacy', 'Privacy screenshots', 'Privacy policy']);
-  expect(searchSettings(entries, 'mit license', 'en')[0]?.title).toBe('MIT License');
+  expect(searchSettings(entries, 'apache license', 'en')[0]?.title).toBe('Apache License 2.0');
   expect(searchSettings(entries, 'terms of use', 'en')[0]?.title).toBe('Terms of use');
   expect(searchSettings(entries, 'legal', 'en')[0]?.title).toBe('Legal');
   expect(searchSettings(entries, 'typography font', 'en').map(entry => entry.title)).toEqual(['Font']);
@@ -107,7 +107,7 @@ it('keeps page titles and supporting text compact at the default scale', () => {
 it('centers the colored GitHub and Telegram links in the title bar beside each other', async () => {
   const links = [...document.querySelectorAll<HTMLButtonElement>('.app-topbar-social-links button')];
   expect(links.map(button => [button.getAttribute('aria-label'), button.type, button.dataset.url])).toEqual([
-    ['GitHub', 'button', 'https://github.com/Marco260104/neuraflok'],
+    ['GitHub', 'button', 'https://github.com/Marco260104/programming-with-anything'],
     ['Telegram', 'button', 'https://t.me/neura_flok']
   ]);
   expect(links.every(button => button.tagName === 'BUTTON')).toBe(true);

@@ -13,7 +13,7 @@ it.each([{ x: 0, y: 0, width: 1280, height: 720 }, { x: -1920, y: 40, width: 192
 it('uses the same smaller display bounds for cold minimized browser startup', async () => {
   setWorkAreaSource(() => ({ x: 0, y: 0, width: 1280, height: 720 }));
   const powershell = vi.fn(async () => ({ exitCode: 0, timedOut: false, stdout: '', stderr: '', truncated: false, durationMs: 1 }));
-  await openInPreferredBrowser('https://chat.deepseek.com/?neuraflok-model-catalog=owned', { browser: 'chrome', platform: 'win32', backgroundStartup: true,
+  await openInPreferredBrowser('https://chat.deepseek.com/?programming-with-anything-model-catalog=owned', { browser: 'chrome', platform: 'win32', backgroundStartup: true,
     env: { ProgramFiles: 'C:\\Apps' }, usable: () => true, powershell });
   expect(powershell).toHaveBeenCalledWith(expect.stringContaining('--window-size=768,540'), expect.any(String), 10000);
   expect(powershell).toHaveBeenCalledWith(expect.stringContaining('-WindowStyle Minimized'), expect.any(String), 10000);

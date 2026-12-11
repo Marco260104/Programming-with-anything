@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 
 describe('native BrowserWindow icon policy', () => {
   it.each(['win32', 'linux'] as const)('uses the packaged branded shell icon on %s', (platform) => {
-    const resources = platform === 'win32' ? 'C:/Program Files/NEURAFLOK/resources' : '/opt/neuraflok/resources';
+    const resources = platform === 'win32' ? 'C:/Program Files/Programming-with-anything/resources' : '/opt/programming-with-anything/resources';
     expect(browserWindowIconPath(platform, true, resources)).toBe(path.join(
       resources,
       platform === 'win32' ? 'app-icon.ico' : 'runtime-icon.png'
@@ -38,10 +38,10 @@ describe('native BrowserWindow icon policy', () => {
   });
 
   it('treats stamped .dev-electron as unpackaged so Alt-Tab still uses LogotipoSN', () => {
-    const stamped = 'C:\\Users\\example\\Desktop\\project\\.dev-electron\\NEURAFLOK.exe';
+    const stamped = 'C:\\Users\\example\\Desktop\\project\\.dev-electron\\Programming-with-anything.exe';
     expect(runningFromDevElectron(stamped)).toBe(true);
     expect(packagedRuntime(true, stamped)).toBe(false);
-    expect(packagedRuntime(true, 'C:/Program Files/NEURAFLOK/NEURAFLOK.exe')).toBe(true);
+    expect(packagedRuntime(true, 'C:/Program Files/Programming-with-anything/Programming-with-anything.exe')).toBe(true);
     expect(packagedRuntime(false, 'C:/electron/electron.exe')).toBe(false);
     expect(
       browserWindowIconPath('win32', packagedRuntime(true, stamped), 'C:/project/.dev-electron/resources', '/app')
@@ -83,8 +83,8 @@ describe('Windows ICO for Explorer shortcuts', () => {
 
 describe('Windows unpackaged identity', () => {
   it('uses the packaged ICO for Windows taskbar details and the dev ICO in unpackaged runs', () => {
-    expect(windowsTaskbarIconPath('win32', true, 'C:/Program Files/NEURAFLOK/resources')).toBe(
-      path.join('C:/Program Files/NEURAFLOK/resources', 'app-icon.ico')
+    expect(windowsTaskbarIconPath('win32', true, 'C:/Program Files/Programming-with-anything/resources')).toBe(
+      path.join('C:/Program Files/Programming-with-anything/resources', 'app-icon.ico')
     );
     expect(windowsTaskbarIconPath('win32', false, 'C:/electron/resources', 'C:/project')).toBe(
       path.join('C:/project', 'build', 'icon.ico')
@@ -101,17 +101,17 @@ describe('Windows unpackaged identity', () => {
     expect(startup).toBeGreaterThan(identity);
   });
 
-  it('points electron-vite at a resedit-stamped NEURAFLOK.exe and a unique unpackaged AppUserModelId', () => {
+  it('points electron-vite at a resedit-stamped Programming-with-anything.exe and a unique unpackaged AppUserModelId', () => {
     const stamp = readFileSync(new URL('../scripts/stamp-dev-icon.mjs', import.meta.url), 'utf8');
     const identity = readFileSync(new URL('../backend/infrastructure/desktop-shell/windows-app-id.ts', import.meta.url), 'utf8');
     const window = readFileSync(new URL('../backend/application/window-controller.ts', import.meta.url), 'utf8');
-    expect(stamp).toContain("brandedDist, 'NEURAFLOK.exe'");
+    expect(stamp).toContain("brandedDist, 'Programming-with-anything.exe'");
     expect(stamp).toContain('replaceIconsForResource');
     expect(stamp).toContain('process.env.ELECTRON_EXEC_PATH = brandedExe');
     expect(stamp).not.toContain('--app-user-model-id=');
-    expect(identity).toContain('com.neuraflok.desktop.dev');
-    expect(identity).toContain("export const WINDOWS_APP_USER_MODEL_ID = 'com.neuraflok.desktop.app';");
-    expect(identity).toContain("writeStartMenuShortcut('NEURAFLOK.lnk', WINDOWS_APP_USER_MODEL_ID, iconPath)");
+    expect(identity).toContain('com.programmingwithanything.desktop.dev');
+    expect(identity).toContain("export const WINDOWS_APP_USER_MODEL_ID = 'com.programmingwithanything.desktop.app';");
+    expect(identity).toContain("writeStartMenuShortcut('Programming with anything.lnk', WINDOWS_APP_USER_MODEL_ID, iconPath)");
     expect(identity).toContain("path.join(process.resourcesPath, 'app-icon.ico')");
     expect(identity).toContain('writeShortcutLink');
     expect(identity).toContain('setAppDetails');

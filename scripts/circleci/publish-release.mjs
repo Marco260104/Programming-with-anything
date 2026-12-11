@@ -8,7 +8,7 @@ import { verifyReleaseAssets } from '../verify-release-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const API = 'https://api.github.com';
-const USER_AGENT = 'NEURAFLOK-CircleCI-release';
+const USER_AGENT = 'Programming-with-anything-CircleCI-release';
 
 function requestJson(url, { token, method = 'GET', body } = {}) {
   return new Promise((resolve, reject) => {
@@ -91,7 +91,7 @@ export async function publishStableRelease({
   verifyAssets = verifyReleaseAssets,
   apiBase = API
 } = {}) {
-  if (!/^[^/\s]+\/[^/\s]+$/.test(repository ?? '')) throw new Error('NEURAFLOK_REPOSITORY must be owner/repository.');
+  if (!/^[^/\s]+\/[^/\s]+$/.test(repository ?? '')) throw new Error('PROGRAMMING_WITH_ANYTHING_REPOSITORY must be owner/repository.');
   if (!/^v\d+\.\d+\.\d+$/.test(tag ?? '')) throw new Error(`Expected a vX.Y.Z release tag, got ${tag || '(missing)'}.`);
   if (!token) throw new Error('Set GH_TOKEN in the CircleCI release context.');
 
@@ -110,7 +110,7 @@ export async function publishStableRelease({
   const created = await fetchJson(`${base}/releases`, {
     token,
     method: 'POST',
-    body: { tag_name: tag, name: `NEURAFLOK ${tag.slice(1)}`, body: notes, draft: true, prerelease: false }
+    body: { tag_name: tag, name: `Programming with anything ${tag.slice(1)}`, body: notes, draft: true, prerelease: false }
   });
   if (created.status !== 201 || !created.data?.id || !created.data?.upload_url) {
     throw new Error(`Could not create the draft release for ${tag} (HTTP ${created.status}).`);
@@ -135,7 +135,7 @@ export async function publishStableRelease({
     const published = await apiOrThrow(`${base}/releases/${release.id}`, {
       token,
       method: 'PATCH',
-      body: { draft: false, prerelease: false, name: `NEURAFLOK ${tag.slice(1)}` }
+      body: { draft: false, prerelease: false, name: `Programming with anything ${tag.slice(1)}` }
     }, [200], fetchJson);
     process.stdout.write(`Published ${published.data.html_url}\n`);
     return published.data;
@@ -148,7 +148,7 @@ export async function publishStableRelease({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   publishStableRelease({
-    repository: process.env.NEURAFLOK_REPOSITORY || 'Marco260104/neuraflok',
+    repository: process.env.PROGRAMMING_WITH_ANYTHING_REPOSITORY || 'Marco260104/programming-with-anything',
     tag: process.env.CIRCLE_TAG || process.env.TAG,
     token: process.env.GH_TOKEN
   }).catch(error => {

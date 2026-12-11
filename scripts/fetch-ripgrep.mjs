@@ -18,7 +18,7 @@ const say = (message) => process.stdout.write(`${message}\n`);
 
 async function download(url, target) {
   if (existsSync(target)) return;
-  const res = await fetch(url, { headers: { 'user-agent': 'neuraflok-build' } });
+  const res = await fetch(url, { headers: { 'user-agent': 'programming-with-anything-build' } });
   if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
   await writeFile(target, Buffer.from(await res.arrayBuffer()));
 }

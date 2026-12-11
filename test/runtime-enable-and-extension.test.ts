@@ -27,7 +27,7 @@ describe('runtime multi-agent enable regression', () => {
   });
 });
 
-describe('NEURAFLOK integrated browser contract', () => {
+describe('Programming with anything integrated browser contract', () => {
   it('uses the bundled companion without a manual extension installation flow', async () => {
     const ipcDirectory = path.join(repo, 'backend/application/ipc');
     const ipc = (await Promise.all((await readdir(ipcDirectory)).filter(file => file.endsWith('.ts')).map(file => readFile(path.join(ipcDirectory, file), 'utf8')))).join('\n');
@@ -38,7 +38,7 @@ describe('NEURAFLOK integrated browser contract', () => {
       readFile(path.join(repo, 'backend/preload/index.ts'), 'utf8')
     ]);
 
-    expect(html).toContain('NEURAFLOK loads and updates this component automatically.');
+    expect(html).toContain('Programming with anything loads and updates this component automatically.');
     expect(html).not.toContain('chrome://extensions');
     expect(html).not.toContain('Load unpacked');
     expect(html).not.toContain('id="browserExtensionStage"');

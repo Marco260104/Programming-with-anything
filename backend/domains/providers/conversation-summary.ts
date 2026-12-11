@@ -40,9 +40,9 @@ function isApplicationControl(text: string): boolean {
     }
   }
   acknowledgement = acknowledgement.replace(/[.!。！?？]+$/, '').trim();
-  return acknowledgement === 'NEURAFLOK_READY' || acknowledgement === 'NEURAL_JAM_READY' ||
-    normalized.includes('Initialize this NEURAFLOK conversation using the instructions below.') ||
-    normalized.startsWith('NEURAFLOK_CONTEXT_CHECK') ||
+  return acknowledgement === 'PROGRAMMING_WITH_ANYTHING_READY' || acknowledgement === 'NEURAL_JAM_READY' ||
+    normalized.includes('Initialize this Programming with anything conversation using the instructions below.') ||
+    normalized.startsWith('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK') ||
     normalized.startsWith('COMPLETION REVIEW:') ||
     normalized.startsWith('INCOMPLETE_TOOL:');
 }

@@ -22,7 +22,7 @@ let drawImageCalls: number;
 
 beforeEach(() => {
   dom = new JSDOM('<body><div id="viewer"></div></body>', {
-    url: 'https://neuraflok.local/',
+    url: 'https://programming-with-anything.local/',
     pretendToBeVisual: true
   });
   vi.stubGlobal('window', dom.window);

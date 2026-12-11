@@ -196,7 +196,7 @@ export function createChatSessionRow(runtime: Runtime) {
       label: () => t('Remove'),
       title: () =>
         t(
-          'Remove this chat and its saved history from NEURAFLOK. The conversation stays in the provider account.',
+          'Remove this chat and its saved history from Programming with anything. The conversation stays in the provider account.',
         ),
       run: () => void runtime.deleteSession(summary.id),
     };
@@ -253,7 +253,7 @@ export function createChatSessionRow(runtime: Runtime) {
         action: 'rename',
         icon: 'i-pencil',
         label: () => t('Rename'),
-        title: () => t('Rename this session in NEURAFLOK.'),
+        title: () => t('Rename this session in Programming with anything.'),
         run: () => rename.startRename(summary),
       });
       const provider = providerForConversationId(summary.conversationId);

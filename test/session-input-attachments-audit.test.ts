@@ -9,7 +9,7 @@ import { stageInputAttachment } from '../backend/domains/sessions/input/attachme
 
 let directory: string;
 beforeEach(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-attachment-audit-'));
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-attachment-audit-'));
   storage.root = path.join(directory, 'sessions');
 });
 afterEach(async () => {

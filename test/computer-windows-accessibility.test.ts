@@ -38,7 +38,7 @@ public static class AccessibilityFixture {
   [STAThread] public static void Main() {
     var application = new Application();
     application.ShutdownMode = ShutdownMode.OnMainWindowClose;
-    var window = new FixtureWindow { Title = "NEURAFLOK owned accessibility fixture", Width = 400, Height = 600, Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false };
+    var window = new FixtureWindow { Title = "Programming with anything owned accessibility fixture", Width = 400, Height = 600, Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false };
     var panel = new StackPanel(); window.Content = panel;
     var button = new Button { Content = "Invoke fixture", Height = 30 }; AutomationProperties.SetAutomationId(button, "invoke"); panel.Children.Add(button);
     int invoked = 0; button.Click += delegate { invoked++; };
@@ -85,7 +85,7 @@ public static class AccessibilityFixture {
 
 describe.runIf(process.platform === 'win32')('Windows semantic accessibility actions', () => {
   it('executes only supported native patterns and returns bounded observation context', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'neuraflok-uia-test-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-uia-test-'));
     try {
       writeFileSync(path.join(dir, 'fixture.cs'), fixture, 'utf8');
       const helper = HELPER_SCRIPT.slice(0, HELPER_SCRIPT.indexOf('while (($line = [Console]::In.ReadLine())'));
@@ -105,7 +105,7 @@ try {
   $snapshot = Handle-Request @{ op = 'snapshot'; id = $id; includeScreenshot = $false; includeUi = $true; includeRelated = $true; maxResults = 100 }
   $relatedIds = @($snapshot.relatedWindows | ForEach-Object { $_.id })
   if ($popupId -notin $relatedIds -or $unrelatedId -in $relatedIds -or $relatedIds.Count -gt 3) { throw ('related popup ownership failed: ' + ($relatedIds -join ',')) }
-  if (-not [NeuraflokWindowsControl]::IsRelatedWindow($popupId, $id) -or [NeuraflokWindowsControl]::IsRelatedWindow($unrelatedId, $id)) { throw 'exact related ownership proof failed' }
+  if (-not [ProgrammingWithAnythingWindowsControl]::IsRelatedWindow($popupId, $id) -or [ProgrammingWithAnythingWindowsControl]::IsRelatedWindow($unrelatedId, $id)) { throw 'exact related ownership proof failed' }
   if ($null -eq (Get-WindowRow $popupId)) { throw 'exact empty-title popup lookup failed' }
   $nativeWindow = Get-WindowRow $id
   if (!$nativeWindow.app -or !$nativeWindow.processId -or !$nativeWindow.processPath -or $nativeWindow.dpi -lt 96) { throw 'native window identity or DPI missing' }

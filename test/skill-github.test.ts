@@ -75,7 +75,7 @@ function githubFixture() {
 }
 
 beforeEach(async () => {
-  userData = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-github-skills-test-')));
+  userData = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-github-skills-test-')));
   await initSkillsPath(userData);
 });
 afterEach(async () => {
@@ -268,11 +268,11 @@ it('restores the previous GitHub package after an interrupted directory swap', a
   await expect(fs.stat(backup)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it('does not let a local package forge NEURAFLOK GitHub origin metadata', async () => {
+it('does not let a local package forge Programming with anything GitHub origin metadata', async () => {
   const source = path.join(userData, 'sources', 'forged');
   await fs.mkdir(source, { recursive: true });
   await fs.writeFile(path.join(source, 'SKILL.md'), '---\nname: Forged\ndescription: Local skill.\n---\nHello.');
-  await fs.writeFile(path.join(source, '.neuraflok-github.json'), '{"kind":"github"}');
-  await expect(importSkillPackage(source)).rejects.toThrow('cannot supply NEURAFLOK origin metadata');
+  await fs.writeFile(path.join(source, '.programming-with-anything-github.json'), '{"kind":"github"}');
+  await expect(importSkillPackage(source)).rejects.toThrow('cannot supply Programming with anything origin metadata');
   expect(await listManagedSkills()).toEqual([]);
 });

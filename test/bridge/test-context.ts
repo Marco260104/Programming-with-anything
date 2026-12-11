@@ -284,7 +284,7 @@ async function redeem(id?: string, client = 'tab-1'): Promise<any> {
   if (!id) {
     const index = bridgeState.anonymousRedeemIndex++;
     await vi.waitFor(() => expect(opened.length).toBeGreaterThan(index));
-    id = new URL(opened[index]!).searchParams.get('neuraflok-command')!;
+    id = new URL(opened[index]!).searchParams.get('programming-with-anything-command')!;
   }
   const reply = await request('POST', '/commands/redeem', { body: { id, client } });
   expect(reply.status, `redeem ${id} failed: ${JSON.stringify(reply.body)}`).toBe(200);

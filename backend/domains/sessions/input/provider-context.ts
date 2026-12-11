@@ -7,10 +7,10 @@ import type { InputEntry } from './input.js';
 
 /** Leave room for the web adapter's transport guide inside its own message ceiling. */
 export const LOCAL_PROVIDER_PROMPT_LIMITS = { maxChars: 72_000, maxBytes: 288_000 } as const;
-export const WEB_BOOTSTRAP_ACK = 'NEURAFLOK_READY';
+export const WEB_BOOTSTRAP_ACK = 'PROGRAMMING_WITH_ANYTHING_READY';
 export const LEGACY_WEB_BOOTSTRAP_ACK = 'NEURAL_JAM_READY';
-export const WEB_CONTEXT_CHECK_MARKER = 'NEURAFLOK_CONTEXT_CHECK';
-const WEB_BOOTSTRAP_REQUEST = `Initialize this NEURAFLOK conversation using the instructions below. This is configuration only, not a user task. Do not run tools or execute examples. Reply with exactly ${WEB_BOOTSTRAP_ACK} and wait for the next user message.`;
+export const WEB_CONTEXT_CHECK_MARKER = 'PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK';
+const WEB_BOOTSTRAP_REQUEST = `Initialize this Programming with anything conversation using the instructions below. This is configuration only, not a user task. Do not run tools or execute examples. Reply with exactly ${WEB_BOOTSTRAP_ACK} and wait for the next user message.`;
 const MAX_INLINE_ATTACHMENT_BYTES = 500_000;
 
 export interface WebContextCheck {
@@ -28,9 +28,9 @@ export function prepareWebProviderContextCheck(previousRequest: string | null): 
   const expectedWords = words.slice(-Math.min(8, words.length));
   const proof = expectedWords.length
     ? `On the second line, copy the final ${expectedWords.length} words of the most recent human-authored task from before this application-generated readiness check, exactly and without quotation marks. Ignore earlier setup and readiness messages. Do not copy words from this instruction; find the task in the earlier conversation. If you cannot see it, reply exactly CONTEXT_MISSING.`
-    : 'If you can read this conversation and its project instructions, reply exactly NEURAFLOK_READY. If you cannot, reply exactly CONTEXT_MISSING.';
+    : 'If you can read this conversation and its project instructions, reply exactly PROGRAMMING_WITH_ANYTHING_READY. If you cannot, reply exactly CONTEXT_MISSING.';
   return {
-    prompt: `${WEB_CONTEXT_CHECK_MARKER}\nThis is a hidden readiness check for the existing NEURAFLOK chat. Do not answer earlier tasks, summarize, or use tools. On the first line reply exactly ${WEB_BOOTSTRAP_ACK}. ${proof}`,
+    prompt: `${WEB_CONTEXT_CHECK_MARKER}\nThis is a hidden readiness check for the existing Programming with anything chat. Do not answer earlier tasks, summarize, or use tools. On the first line reply exactly ${WEB_BOOTSTRAP_ACK}. ${proof}`,
     expectedWords
   };
 }

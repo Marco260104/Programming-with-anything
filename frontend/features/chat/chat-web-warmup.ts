@@ -16,7 +16,7 @@ import {
   setComposerWarmupHandlers
 } from './chat-composer-ready.js';
 
-export const WEB_CHAT_WARMUP_TEXT = 'NEURAFLOK_WARMUP';
+export const WEB_CHAT_WARMUP_TEXT = 'PROGRAMMING_WITH_ANYTHING_WARMUP';
 const POLL_INTERVAL_MS = 750;
 const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 30_000;
@@ -290,7 +290,7 @@ export function createWebChatWarmup(runtime: WebChatWarmupRuntime): { ensure: ()
         if (!accepted) accepted = (await beforeDeadline(deadline, 'The model took too long to queue chat preparation. Retry to try again.',
           () => run(runtime.api.listInputs())))?.find(row => row.id === id);
       }
-      if (!accepted) throw new Error('NeuraFlok could not queue the chat preparation request.');
+      if (!accepted) throw new Error('Programming with anything could not queue the chat preparation request.');
 
       runtime.pendingComposerInputs = [
         ...runtime.pendingComposerInputs.filter(row => row.id !== accepted!.id),

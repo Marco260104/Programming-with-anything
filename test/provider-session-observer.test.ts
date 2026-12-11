@@ -18,12 +18,12 @@ it('reports exact signed-in page evidence and restores an unresponsive provider 
     list: vi.fn(async (provider: string) => rows[provider] || []),
     usable: (tab: Record<string, unknown>) => Number.isInteger(tab?.id) && tab.status !== 'loading' && tab.discarded !== true && tab.frozen !== true,
     pageType: (provider: string, action: string) => provider === 'deepseek'
-      ? `neuraflok-deepseek-${action}` : `neuraflok-provider-${action}`,
+      ? `programming-with-anything-deepseek-${action}` : `programming-with-anything-provider-${action}`,
     providerForUrl: (value: string) => new URL(value).hostname === 'chat.deepseek.com' ? 'deepseek' : null
   };
   const tabReply = vi.fn(async (tabId: number, message: { type: string }) => {
     if (tabId === 10) return { signedIn: true };
-    if (tabId === 20 && message.type === 'neuraflok-provider-status' && tabReply.mock.calls.filter(([id]) => id === 20).length > 1) {
+    if (tabId === 20 && message.type === 'programming-with-anything-provider-status' && tabReply.mock.calls.filter(([id]) => id === 20).length > 1) {
       return { provider: 'kimi', signedIn: true };
     }
     if (tabId === 40) return { provider: 'kimi', signedIn: true };
@@ -59,7 +59,7 @@ it('checks the active DeepSeek tab before stale chat tabs after a reconnect', as
         ]
       : []),
     usable: (tab: Record<string, unknown>) => Number.isInteger(tab?.id) && tab.status !== 'loading',
-    pageType: () => 'neuraflok-deepseek-status',
+    pageType: () => 'programming-with-anything-deepseek-status',
     providerForUrl: (value: string) => new URL(value).hostname === 'chat.deepseek.com' ? 'deepseek' : null
   };
   const tabReply = vi.fn(async (tabId: number) => tabId === 11 ? { signedIn: true } : null);
@@ -83,7 +83,7 @@ it('revalidates a recent page announcement before using it as a provider tab', a
   const providerTabs = {
     list: async () => [],
     usable: (tab: Record<string, unknown>) => Number.isInteger(tab?.id) && tab.status !== 'loading',
-    pageType: () => 'neuraflok-deepseek-status',
+    pageType: () => 'programming-with-anything-deepseek-status',
     providerForUrl: (value: string) => new URL(value).hostname === 'chat.deepseek.com' ? 'deepseek' : null
   };
   const deepseekPages = new Map([[30, { at: Date.now(), signedIn: true }]]);

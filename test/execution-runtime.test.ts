@@ -55,7 +55,7 @@ async function waitForFile(file: string): Promise<void> {
   throw new Error(`file was not created: ${file}`);
 }
 
-describe('NEURAFLOK command execution', () => {
+describe('Programming with anything command execution', () => {
   const managers: UnifiedExecProcessManager[] = [];
   const tempRoots: string[] = [];
 
@@ -107,7 +107,7 @@ describe('NEURAFLOK command execution', () => {
   });
 
   it('resolves a relative explicit shell path against the command cwd, not the app cwd', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-shell-cwd-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-shell-cwd-'));
     tempRoots.push(root);
     const tools = path.join(root, 'tools');
     await mkdir(tools, { recursive: true });
@@ -122,7 +122,7 @@ describe('NEURAFLOK command execution', () => {
   });
 
   it.runIf(process.platform !== 'win32')('requires the POSIX executable bit for an explicit shell', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-shell-executable-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-shell-executable-'));
     tempRoots.push(root);
     const shellFile = path.join(root, 'bash');
     await writeFile(shellFile, '#!/bin/sh\n', { encoding: 'utf8', mode: 0o644 });
@@ -139,9 +139,9 @@ describe('NEURAFLOK command execution', () => {
 
     await expect(
       instance.execCommand({
-        command: ['__neuraflok_missing_executable_for_test__'],
+        command: ['__programming_with_anything_missing_executable_for_test__'],
         shellType: process.platform === 'win32' ? 'powershell' : 'bash',
-        hookCommand: '__neuraflok_missing_executable_for_test__',
+        hookCommand: '__programming_with_anything_missing_executable_for_test__',
         processId,
         yieldTimeMs: 250,
         maxOutputTokens: undefined,
@@ -224,10 +224,10 @@ describe('NEURAFLOK command execution', () => {
     const batch = composeCommandBatch(['Write-Output one', 'Write-Output two'], 'powershell');
     const marker = batch.marker;
     expect(marker).toBeDefined();
-    const firstFrame = `__NEURAFLOK_BATCH_V1_${marker}_C1_2__`;
-    const firstExitFrame = `__NEURAFLOK_BATCH_V1_${marker}_E5__`;
-    const secondFrame = `__NEURAFLOK_BATCH_V1_${marker}_C2_2__`;
-    const secondExitFrame = `__NEURAFLOK_BATCH_V1_${marker}_E1__`;
+    const firstFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C1_2__`;
+    const firstExitFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E5__`;
+    const secondFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C2_2__`;
+    const secondExitFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E1__`;
 
     const output = [
       firstFrame,
@@ -433,7 +433,7 @@ describe('NEURAFLOK command execution', () => {
   });
 
   it.runIf(process.platform === 'win32')('Ctrl-C on a Windows pipe session terminates the whole process tree', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-pipe-interrupt-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-pipe-interrupt-'));
     tempRoots.push(root);
     const ready = path.join(root, 'grandchild.pid');
     const grandchildScript = 'setInterval(() => {}, 1000);';
@@ -483,7 +483,7 @@ describe('NEURAFLOK command execution', () => {
   });
 
   it.runIf(process.platform !== 'win32')('Ctrl-C on a POSIX pipe session terminates the whole process group', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-posix-pipe-interrupt-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-posix-pipe-interrupt-'));
     tempRoots.push(root);
     const ready = path.join(root, 'grandchild.pid');
     const survived = path.join(root, 'grandchild-survived.txt');
@@ -530,7 +530,7 @@ describe('NEURAFLOK command execution', () => {
   });
 
   it.runIf(process.platform !== 'win32')('terminating a POSIX PTY session kills descendants in its process group', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-posix-pty-tree-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-posix-pty-tree-'));
     tempRoots.push(root);
     const ready = path.join(root, 'grandchild.pid');
     const survived = path.join(root, 'grandchild-survived.txt');

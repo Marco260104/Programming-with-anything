@@ -6,7 +6,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import electron from 'electron';
 
-if (!process.env.NEURAFLOK_TEST_CHROMIUM) throw new Error('Set NEURAFLOK_TEST_CHROMIUM to a Chromium binary that supports --load-extension.');
+if (!process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM) throw new Error('Set PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM to a Chromium binary that supports --load-extension.');
 const run = path.resolve('outputs/browser-bridge-port', randomUUID());
 await fs.mkdir(run, { recursive: true });
 const fixture = path.join(run, 'fixture.cjs');

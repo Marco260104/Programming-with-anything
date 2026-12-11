@@ -20,14 +20,14 @@ function page(html: string) {
 afterEach(()=>{for(const dom of windows.splice(0))dom.window.close();});
 
 describe('browser DOM observations and exact targets',()=>{
-  it('migrates isolated-world state into the NEURAFLOK namespace',()=>{
+  it('migrates isolated-world state into the Programming with anything namespace',()=>{
     const {w,run}=page('<main>Visible state</main>');
     const previous = { pageId:'page',next:0,refs:new Map(),overlay:null };
     (w as any).__neuralJamBrowserControl = previous;
     run<Snapshot>('snapshot');
-    expect((w as any).__neuraflokBrowserControl).toBe(previous);
-    expect((w as any).__neuraflokBrowserControl).toMatchObject({ pageId:'page',next:0,overlay:null });
-    expect((w as any).__neuraflokBrowserControl.refs.size).toBe(0);
+    expect((w as any).__programmingWithAnythingBrowserControl).toBe(previous);
+    expect((w as any).__programmingWithAnythingBrowserControl).toMatchObject({ pageId:'page',next:0,overlay:null });
+    expect((w as any).__programmingWithAnythingBrowserControl.refs.size).toBe(0);
     expect((w as any).__neuralJamBrowserControl).toBeUndefined();
   });
 

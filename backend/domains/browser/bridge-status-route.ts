@@ -66,7 +66,7 @@ export async function handleBridgeStatusRoute(route: string, req: http.IncomingM
       stalledConversations = (body.stalledConversations ?? []) as string[];
       noteExtensionUpdateHold(body.updateHold);
       revealRequested = body.canReveal === true;
-      // Provider status is owned by NEURAFLOK's persistent Chromium profile.
+      // Provider status is owned by Programming with anything's persistent Chromium profile.
       if (extensionHost(req) === 'integrated' && body.webProviders && typeof body.webProviders === 'object' && !Array.isArray(body.webProviders)) {
         const update = recordWebProviderPresence(body.webProviders);
         scheduleBrowserPresence();

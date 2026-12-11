@@ -406,13 +406,13 @@ it('keeps project preparation invisible on an empty chat until the user sends a 
   chatRuntimeBindings.controlledSelection = generation;
   chatRuntimeBindings.controlledTurnId = 'stale-provider-turn';
   live.inputs.push({ id: 'internal-warmup', sessionId: blank.id, deliveredSessionId: blank.id, conversationId: blank.conversationId,
-    text: 'NEURAFLOK_WARMUP', warmup: true, projectId: project.id, mode: 'auto', dueAt: 0, model: null, reasoningEffort: null,
+    text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, projectId: project.id, mode: 'auto', dueAt: 0, model: null, reasoningEffort: null,
     state: 'browser', owner: 'browser', createdAt: Date.now() });
 
   await append([]);
 
   expect(w.document.getElementById('timelineEmpty')!.hidden).toBe(false);
-  expect(w.document.getElementById('inputQueue')!.textContent).not.toContain('NEURAFLOK_WARMUP');
+  expect(w.document.getElementById('inputQueue')!.textContent).not.toContain('PROGRAMMING_WITH_ANYTHING_WARMUP');
   expect(w.document.getElementById('chatState')!.textContent).toBe('');
   expect(w.document.getElementById('chatState')!.classList.contains('is-working')).toBe(false);
   expect(w.document.querySelector(`#sessionList [data-id="${blank.id}"] .session-status.is-active`)).toBeNull();
@@ -490,13 +490,13 @@ it('keeps Stop hidden while an old project chat settles its hidden preparation t
   const generation = chatRuntimeBindings.selectionGeneration;
   const warmupId = 'hidden-project-warmup-input';
   const warmupInput = { id: warmupId, sessionId: chat.id, deliveredSessionId: chat.id, projectId: project.id,
-    conversationId: chat.conversationId, text: 'NEURAFLOK_WARMUP', warmup: true, state: 'sent',
+    conversationId: chat.conversationId, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, state: 'sent',
     mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null, owner: 'browser', createdAt: Date.now() } as InputEntry;
   const activityAt = Date.now();
   chatRuntimeBindings.pendingComposerInputs = [warmupInput];
   chatRuntimeBindings.events = [
     { seq: 1, time: activityAt, source: 'extension', kind: 'user_message', messageId: 'hidden-warmup-message',
-      message: text('NEURAFLOK_WARMUP') },
+      message: text('PROGRAMMING_WITH_ANYTHING_WARMUP') },
     { seq: 2, time: activityAt + 1, source: 'extension', kind: 'turn_start', turnId: 'internal-warmup-turn' },
     { seq: 3, time: activityAt + 2, source: 'mcp', kind: 'page_tool', messageId: 'warmup-progress',
       turnId: 'internal-warmup-turn', label: 'Preparing…' }
@@ -1013,7 +1013,7 @@ it('shows an early composer send as a chat message while project preparation sta
 
   const internalWarmup: InputEntry = {
     id: 'internal-project-warmup', sessionId, deliveredSessionId: sessionId, projectId: project.id,
-    text: 'NEURAFLOK_WARMUP', warmup: true, mode: 'after-turn', afterTurn: true, dueAt: T0,
+    text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, mode: 'after-turn', afterTurn: true, dueAt: T0,
     model: null, reasoningEffort: null, state: 'queued', owner: null, createdAt: Date.now(), conversationId: 'chat-b'
   };
   live.inputs.push(internalWarmup);
@@ -1021,7 +1021,7 @@ it('shows an early composer send as a chat message while project preparation sta
   await chatRuntimeBindings.refreshInputQueue();
   expect(w.document.getElementById('finishQueue')!.hidden).toBe(true);
   expect(w.document.querySelector('#finishQueue .queued-input')).toBeNull();
-  expect(w.document.getElementById('inputQueue')!.textContent).not.toContain('NEURAFLOK_WARMUP');
+  expect(w.document.getElementById('inputQueue')!.textContent).not.toContain('PROGRAMMING_WITH_ANYTHING_WARMUP');
   expect(w.document.querySelector('#timeline .turn-now .turn-now-text')?.textContent).toBe('Thinking…');
 });
 
@@ -1100,7 +1100,7 @@ it('shows a new-chat send immediately while its opening session is still being a
   const generation = chatRuntimeBindings.selectionGeneration;
   const openingId = 'warmup-opening-session';
   const opening: InputEntry = {
-    id: openingId, sessionId: openingId, projectId: null, text: 'NEURAFLOK_WARMUP', warmup: true, opening: true,
+    id: openingId, sessionId: openingId, projectId: null, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, opening: true,
     mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null,
     state: 'browser', owner: 'browser', createdAt: Date.now(), conversationId: null
   };

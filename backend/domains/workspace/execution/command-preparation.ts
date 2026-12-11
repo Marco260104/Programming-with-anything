@@ -4,8 +4,8 @@ import { findPowerShell, findWindowsCommandShim } from './process-platform.js';
 import { encodePowerShellScript } from './powershell-codec.js';
 
 const MAX_COMMAND_ARGUMENTS = 128;
-const SHIM_COMMAND_ENV = 'NEURAFLOK_COMMAND';
-const SHIM_ARGUMENTS_ENV = 'NEURAFLOK_ARGUMENTS';
+const SHIM_COMMAND_ENV = 'PROGRAMMING_WITH_ANYTHING_COMMAND';
+const SHIM_ARGUMENTS_ENV = 'PROGRAMMING_WITH_ANYTHING_ARGUMENTS';
 const WINDOWS_SHIM_LAUNCHER = [
   "$ErrorActionPreference='Stop'",
   "$ProgressPreference='SilentlyContinue'",

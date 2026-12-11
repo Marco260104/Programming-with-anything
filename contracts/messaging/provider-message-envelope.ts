@@ -3,8 +3,8 @@ import { continuationIdentityPrefix } from '../sessions/continuation-marker.js';
 
 export const MAX_PROVIDER_MESSAGE_CHARS = 96_000;
 
-const currentFormat = 'NEURAFLOK_MESSAGE_V1';
-const compatibleFormats = new Set([currentFormat, 'NEURAFLOK_CONTEXT', 'NEURAL_JAM_CONTEXT']);
+const currentFormat = 'PROGRAMMING_WITH_ANYTHING_MESSAGE_V1';
+const compatibleFormats = new Set([currentFormat, 'PROGRAMMING_WITH_ANYTHING_CONTEXT', 'NEURAL_JAM_CONTEXT']);
 
 function normalizedLines(value: string): string {
   return value.replace(/\r\n?/g, '\n');

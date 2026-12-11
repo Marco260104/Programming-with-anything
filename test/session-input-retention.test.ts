@@ -13,7 +13,7 @@ vi.mock('../backend/domains/sessions/history/recorder.js', () => ({ noteChatOrig
 let directory: string;
 const record = vi.fn(recordDeliveredInput);
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-input-retention-');
+  directory = await makeTempDir('programming-with-anything-input-retention-');
   initSessionStore(directory); initDurableStore(directory); resetInputForTests();
   record.mockReset().mockImplementation(recordDeliveredInput); vi.mocked(noteChatOrigin).mockClear();
   configureInputDelivery({ changed: () => {}, applyAutomation: async () => {}, recordDelivered: record });

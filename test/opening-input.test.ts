@@ -170,7 +170,7 @@ it('binds an exact authorized opening before recording and acknowledges only its
   expect((await listInputs())[0]).toMatchObject({ sessionId: row.sessionId, deliveredSessionId: row.sessionId, state: 'sent', opening: true });
 });
 
-it('trusts a strict-mode NEURAFLOK composer opening only after its exact authoritative bind', async () => {
+it('trusts a strict-mode Programming with anything composer opening only after its exact authoritative bind', async () => {
   const config = defaultConfig();
   await saveConfig({ ...config, multiAgent: { ...config.multiAgent, strictChatAllowlist: true } });
   const row = await enqueueInput(args());
@@ -192,7 +192,7 @@ it('keeps browser-created direct chats untrusted while strict mode is enabled', 
   expect(isChatTrusted(conversation)).toBe(false);
 });
 
-it('does not create an unnecessary Trust bit for a NEURAFLOK opening while strict mode is off', async () => {
+it('does not create an unnecessary Trust bit for a Programming with anything opening while strict mode is off', async () => {
   const row = await enqueueInput(args());
   const conversation = randomUUID();
   await claimBrowserInput(row.id, 'ordinary-opening-owner', null, true);

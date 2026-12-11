@@ -1,4 +1,4 @@
-// Stamp the authored NEURAFLOK mark onto a private Electron dist so `npm run dev` does not show Electron's stock icon.
+// Stamp the authored Programming with anything mark onto a private Electron dist so `npm run dev` does not show Electron's stock icon.
 // electron-vite 5 launches ELECTRON_EXEC_PATH (or node_modules/electron/dist from path.txt). It ignores
 // ELECTRON_OVERRIDE_DIST_PATH, which only require('electron') honors.
 // rcedit reports success but leaves Electron's RT_GROUP_ICON in place for this ICO; resedit rewrites the PE resource.
@@ -22,8 +22,8 @@ const require = createRequire(import.meta.url);
 const electronExe = require('electron');
 const electronDist = path.dirname(electronExe);
 const brandedDist = path.join(root, '.dev-electron');
-const brandedExe = path.join(brandedDist, 'NEURAFLOK.exe');
-const stampPath = path.join(brandedDist, '.neuraflok-icon-stamp');
+const brandedExe = path.join(brandedDist, 'Programming-with-anything.exe');
+const stampPath = path.join(brandedDist, '.programming-with-anything-icon-stamp');
 const electronVersion = JSON.parse(readFileSync(require.resolve('electron/package.json'), 'utf8')).version;
 const digest = `v3-resedit\n${electronVersion}\n${createHash('sha256').update(readFileSync(ico)).digest('hex')}`;
 
@@ -43,11 +43,11 @@ function stampBrandedExe() {
   const versions = ResEdit.Resource.VersionInfo.fromEntries(resources.entries);
   if (versions[0]) {
     versions[0].setStringValues({ lang: 1033, codepage: 1200 }, {
-      FileDescription: 'NEURAFLOK',
-      ProductName: 'NEURAFLOK',
-      InternalName: 'NEURAFLOK',
-      OriginalFilename: 'NEURAFLOK.exe',
-      CompanyName: 'NEURAFLOK contributors'
+      FileDescription: 'Programming with anything',
+      ProductName: 'Programming with anything',
+      InternalName: 'Programming with anything',
+      OriginalFilename: 'Programming-with-anything.exe',
+      CompanyName: 'Programming with anything contributors'
     });
     versions[0].outputToResourceEntries(resources.entries);
   }
@@ -74,7 +74,7 @@ if (process.platform === 'win32') {
     writeFileSync(stampPath, digest);
   }
   process.env.ELECTRON_EXEC_PATH = brandedExe;
-  process.stdout.write(`NEURAFLOK dev Electron: ${brandedExe}\n`);
+  process.stdout.write(`Programming with anything dev Electron: ${brandedExe}\n`);
 }
 
 if (stampOnly) process.exit(0);

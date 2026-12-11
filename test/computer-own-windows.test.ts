@@ -49,11 +49,11 @@ describe('the desktop helper leaves the app\'s own windows out', () => {
     const { listWindows } = await import('../backend/infrastructure/device-control/native/index.js');
     await listWindows();
     const options = (spawn.mock.calls[0] as unknown[])[2] as { env: Record<string, string> };
-    expect(options.env.NEURAFLOK_APP_PID).toBe(String(process.pid));
+    expect(options.env.PROGRAMMING_WITH_ANYTHING_APP_PID).toBe(String(process.pid));
   });
 
   it('reads the id into the helper before it serves a request', () => {
-    const setup = HELPER_SCRIPT.indexOf('[NeuraflokWindowsControl]::OwnPid = [uint32]$env:NEURAFLOK_APP_PID');
+    const setup = HELPER_SCRIPT.indexOf('[ProgrammingWithAnythingWindowsControl]::OwnPid = [uint32]$env:PROGRAMMING_WITH_ANYTHING_APP_PID');
     expect(setup).toBeGreaterThan(0);
     expect(setup).toBeLessThan(HELPER_SCRIPT.indexOf('function Handle-Request('));
   });
@@ -64,7 +64,7 @@ describe('the desktop helper leaves the app\'s own windows out', () => {
       HELPER_SCRIPT.indexOf('public static List<string> Windows()'));
     const source = `using System;
 using System.Text;
-public static class NeuraflokWindowsAppIdentity {
+public static class ProgrammingWithAnythingWindowsAppIdentity {
   public static string[] Read(long handle, uint pid) { return new string[] { "fixture.exe", "C:\\\\fixture.exe", "" }; }
 }
 public static class OwnProbe {
@@ -88,7 +88,7 @@ if ([OwnProbe]::Window(3) -ne '') { throw 'the app window was still described' }
 if ([OwnProbe]::Window(4) -eq '') { throw 'another process window was hidden' }
 'own windows passed'
 `;
-    const directory = mkdtempSync(path.join(tmpdir(), 'neuraflok-own-windows-'));
+    const directory = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-own-windows-'));
     try {
       const file = path.join(directory, 'probe.ps1');
       writeFileSync(file, script);

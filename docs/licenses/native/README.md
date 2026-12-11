@@ -1,6 +1,6 @@
 # Native image-library licenses, source and replacement
 
-NEURAFLOK application source remains MIT licensed. The sharp/libvips packages include separately licensed native libraries. Their README.md
+Programming with anything application source remains licensed under Apache-2.0. The sharp/libvips packages include separately licensed native libraries. Their README.md
 and versions.json files identify the components and versions for each target platform.
 This supplement preserves full license texts omitted from the published native npm packages:
 
@@ -9,7 +9,7 @@ This supplement preserves full license texts omitted from the published native n
 - MPL-2.0.txt: https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt
 
 Retrieved 2026-09-08. These are unmodified license texts. Including GPLv3 here supplies
-the text incorporated by LGPLv3; it does not relicense NEURAFLOK as GPL software.
+the text incorporated by LGPLv3; it does not relicense Programming with anything as GPL software.
 
 Upstream build/source projects:
 - sharp: https://github.com/lovell/sharp
@@ -18,8 +18,8 @@ Upstream build/source projects:
 - libvips source: https://github.com/libvips/libvips
 
 The current dependency set uses sharp 0.35.4 / libvips 8.18.6. The release pipeline
-places `NEURAFLOK-Native-Sources.tar.gz` beside the matching NEURAFLOK installers.
-NEURAFLOK does not yet declare a public release/download location.
+places `Programming-with-anything-Native-Sources.tar.gz` beside the matching Programming with anything installers.
+Programming with anything does not yet declare a public release/download location.
 Use the source archive and checksums from the same release as your installer.
 
 It contains original component archives, locked Rust dependency sources, build repositories,

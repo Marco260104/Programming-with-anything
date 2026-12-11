@@ -14,7 +14,7 @@ import { readFile } from '../backend/domains/workspace/execution/filesystem.js';
 const roots: string[] = [];
 
 async function tempRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-image-inspection-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-image-inspection-'));
   roots.push(root);
   return root;
 }

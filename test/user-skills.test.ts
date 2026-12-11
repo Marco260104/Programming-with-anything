@@ -12,10 +12,10 @@ const link = (target: string, at: string) => fs.symlink(target, at, process.plat
 const roots = () => [{ name: 'project', path: path.join(root, 'project') }];
 
 beforeEach(async () => {
-  root = await fs.realpath(await makeTempDir('neuraflok-user-skills-'));
+  root = await fs.realpath(await makeTempDir('programming-with-anything-user-skills-'));
   home = path.join(root, 'home');
   vi.stubEnv('HOME', home); vi.stubEnv('USERPROFILE', home);
-  vi.stubEnv('CLAUDE_CONFIG_DIR', ''); vi.stubEnv('NEURAFLOK_HOME', '');
+  vi.stubEnv('CLAUDE_CONFIG_DIR', ''); vi.stubEnv('PROGRAMMING_WITH_ANYTHING_HOME', '');
   await fs.mkdir(path.join(root, 'project'), { recursive: true });
   initConfigPath(root); await saveConfig({ ...defaultConfig(), roots: roots() });
   await write(path.join(home, '.claude/skills/review/SKILL.md'), '---\nname: Review\n---\nRead the diff.');
@@ -51,11 +51,11 @@ it('serves only Skill trees under /user-skills, only to read tools', async () =>
   ]) await expect(resolveIn(roots(), denied, { access: 'read' }), denied).rejects.toBeInstanceOf(SandboxError);
 });
 
-it('serves Skills from the NEURAFLOK profile path', async () => {
-  const filename = path.join(home, '.neuraflok/skills/review/SKILL.md');
+it('serves Skills from the Programming with anything profile path', async () => {
+  const filename = path.join(home, '.programming-with-anything/skills/review/SKILL.md');
   await write(filename, 'Review instructions.');
-  await expect(resolveIn(roots(), '/user-skills/neuraflok/skills/review/SKILL.md', { access: 'read' }))
-    .resolves.toMatchObject({ real: filename, virtual: '/user-skills/neuraflok/skills/review/SKILL.md' });
+  await expect(resolveIn(roots(), '/user-skills/programming-with-anything/skills/review/SKILL.md', { access: 'read' }))
+    .resolves.toMatchObject({ real: filename, virtual: '/user-skills/programming-with-anything/skills/review/SKILL.md' });
 });
 
 it('follows a link only into another Skill tree', async () => {

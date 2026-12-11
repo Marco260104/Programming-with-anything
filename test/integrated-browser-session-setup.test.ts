@@ -3,7 +3,7 @@ import type { Session } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
-  userAgentFallback: 'Mozilla/5.0 Chrome/130.0 Electron/44.0 NEURAFLOK/0.1.0',
+  userAgentFallback: 'Mozilla/5.0 Chrome/130.0 Electron/44.0 Programming-with-anything/0.1.0',
   logInfo: vi.fn()
 }));
 

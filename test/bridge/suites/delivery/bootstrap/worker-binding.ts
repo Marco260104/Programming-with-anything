@@ -55,7 +55,7 @@ describe("delivering a bootstrap: worker binding", () => {
         expect(userPromptText(command.text)).toContain('PROJECT_TASK_PRESERVED');
         expect(userPromptText(command.text)).not.toMatch(/SCOPED_AGENTS|Cut off/);
       } else {
-        expect(command.text).not.toContain('[[NEURAFLOK_MESSAGE_V1:');
+        expect(command.text).not.toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
         expect(command.text).not.toContain('SCOPED_AGENTS_HEAD');
         expect(command.text).toContain('PROJECT_TASK_PRESERVED');
       }

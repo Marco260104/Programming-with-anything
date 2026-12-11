@@ -81,7 +81,7 @@ Check 'attach:1-2,attach:1-3,detach:1-2'
 [FocusProbe]::Reset()
 $null=[FocusProbe]::Focus(2)
 Check ''
-${HELPER_SCRIPT.slice(HELPER_SCRIPT.indexOf('function Try-Focus('), HELPER_SCRIPT.indexOf('function Assert-Focused(')).replaceAll('[NeuraflokWindowsControl]', '[FocusProbe]')}
+${HELPER_SCRIPT.slice(HELPER_SCRIPT.indexOf('function Try-Focus('), HELPER_SCRIPT.indexOf('function Assert-Focused(')).replaceAll('[ProgrammingWithAnythingWindowsControl]', '[FocusProbe]')}
 [FocusProbe]::Reset()
 [FocusProbe]::ActivationAllowed=$false
 [FocusProbe]::Arrives=$true
@@ -93,7 +93,7 @@ if (Try-Focus 3) { throw 'persistent wrong foreground was accepted' }
 Check 'attach:1-2,attach:1-3,attach:2-3,activate,detach:2-3,detach:1-3,detach:1-2'
 'focus ownership passed'
 `;
-    const directory = mkdtempSync(path.join(tmpdir(), 'neuraflok-focus-'));
+    const directory = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-focus-'));
     try {
       const file = path.join(directory, 'probe.ps1');
       writeFileSync(file, script);

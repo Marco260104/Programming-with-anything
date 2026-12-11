@@ -84,11 +84,11 @@ describe('provider Markdown rendering', () => {
   });
 
   it('renders canonical Markdown and strips executable content', () => {
-    const rendered = renderedMarkdown('1. Rain begins when **water condenses**.\n\n2. The final paragraph. NEURAFLOK-0606-FINAL-A\n\n```js\nconst rain = true;\n```\n<script>alert(1)</script>');
+    const rendered = renderedMarkdown('1. Rain begins when **water condenses**.\n\n2. The final paragraph. Programming-with-anything-0606-FINAL-A\n\n```js\nconst rain = true;\n```\n<script>alert(1)</script>');
     expect(rendered.querySelectorAll('li')).toHaveLength(2);
     expect(rendered.querySelector('strong')?.textContent).toBe('water condenses');
     expect(rendered.querySelector('pre code')?.textContent).toContain('const rain = true;');
-    expect(rendered.textContent).toContain('NEURAFLOK-0606-FINAL-A');
+    expect(rendered.textContent).toContain('Programming-with-anything-0606-FINAL-A');
     expect(rendered.querySelector('script')).toBeNull();
   });
 

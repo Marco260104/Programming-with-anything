@@ -43,7 +43,7 @@ it('chooses the week start from a weekday menu, keeps exact counts, and restores
   expect(element('usageMessages').textContent).toBe((1245).toLocaleString('en'));
   expect(element('usageMessagePeriod').textContent).toContain(new Intl.DateTimeFormat('en', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(2026, 8, 19)));
   expect(select.title).toContain(element('usageMessagePeriod').textContent);
-  expect(dom.window.localStorage.getItem('neuraflok.usage.weekStart')).toBe('6');
+  expect(dom.window.localStorage.getItem('programming-with-anything.usage.weekStart')).toBe('6');
   expect(getUsage).toHaveBeenCalledTimes(1);
   setLanguage('ja');
   expect(element('usageWeekStart')).toBe(select);
@@ -56,7 +56,7 @@ it('chooses the week start from a weekday menu, keeps exact counts, and restores
   choose(1);
   expect(element('usageMessages').textContent).toBe('1');
   expect(getUsage).toHaveBeenCalledTimes(1);
-  dom.window.localStorage.setItem('neuraflok.usage.weekStart', '6');
+  dom.window.localStorage.setItem('programming-with-anything.usage.weekStart', '6');
   vi.resetModules();
   const restored = await import('../frontend/features/settings/usage.js'); restored.initUsage(); await restored.refreshUsage();
   expect((element('usageWeekStart') as HTMLSelectElement).value).toBe('6');
@@ -67,7 +67,7 @@ it('chooses the week start from a weekday menu, keeps exact counts, and restores
 it.each(['7', '-1', '1.5', 'invalid', ''])('ignores invalid persisted weekday %j', async saved => {
   dom = new JSDOM(readRendererMarkup(process.cwd()), { url: 'https://local.test/' });
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
-  dom.window.localStorage.setItem('neuraflok.usage.weekStart', saved);
+  dom.window.localStorage.setItem('programming-with-anything.usage.weekStart', saved);
   const { initUsage } = await import('../frontend/features/settings/usage.js'); initUsage();
   expect((dom.window.document.getElementById('usageWeekStart') as HTMLSelectElement).value).toBe('1');
   expect(dom.window.document.getElementById('usageMessages')!.textContent).toBe('—');
@@ -134,7 +134,7 @@ it('shows the provider-neutral context cap and edits formula preferences without
   change(field('usageMultiplier'), '1');
   expect(cost()).toContain(usd(0.50));
   expect(getUsage).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(dom.window.localStorage.getItem('neuraflok.usage.formula.v2')!)).toMatchObject({ divisor: 4, multiplier: 1, rates: { 'another-model': 1 } });
+  expect(JSON.parse(dom.window.localStorage.getItem('programming-with-anything.usage.formula.v2')!)).toMatchObject({ divisor: 4, multiplier: 1, rates: { 'another-model': 1 } });
   vi.resetModules();
   const restored = await import('../frontend/features/settings/usage.js');
   restored.initUsage(); await restored.refreshUsage();
@@ -192,7 +192,7 @@ it.each(['2026-09-28', '2026-10-01', '2027-01-01', '2028-02-29'])('draws an annu
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(`${date}T12:00:00`));
   dom = new JSDOM(readRendererMarkup(process.cwd()), { url: 'https://local.test/' });
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
-  dom.window.localStorage.setItem('neuraflok.usage.formula.v2', JSON.stringify({ divisor: 2, multiplier: 1.2, rates: { 'qwen-plus': 0.4 } }));
+  dom.window.localStorage.setItem('programming-with-anything.usage.formula.v2', JSON.stringify({ divisor: 2, multiplier: 1.2, rates: { 'qwen-plus': 0.4 } }));
   const key = (ago: number) => { const date = new Date(); date.setDate(date.getDate() - ago); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
   const models = [{ model: 'qwen-plus', reasoningEffort: 'high', assumed: false, tokens: 1e6 }];
   const days = [{ date: key(3), tokens: 1e6, models }, { date: key(0), tokens: 4e6, models: [{ ...models[0]!, tokens: 4e6 }] }]; // Oldest first, as the main process sends them.

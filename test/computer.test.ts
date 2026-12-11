@@ -24,8 +24,8 @@ describe.runIf(IS_WINDOWS)('desktop helper', () => {
   let fixtureRoot = '';
   let fixtureWindows: number[] = [];
   beforeAll(async () => {
-    fixtureRoot = await makeTempDir('neuraflok-owned-desktop-');
-    const env: NodeJS.ProcessEnv = { ...process.env, NEURAFLOK_DESKTOP_FIXTURE_DIR: fixtureRoot };
+    fixtureRoot = await makeTempDir('programming-with-anything-owned-desktop-');
+    const env: NodeJS.ProcessEnv = { ...process.env, PROGRAMMING_WITH_ANYTHING_DESKTOP_FIXTURE_DIR: fixtureRoot };
     delete env.ELECTRON_RUN_AS_NODE;
     const electron = createRequire(import.meta.url)('electron') as string;
     fixture = spawn(electron, [fileURLToPath(new URL('./fixtures/desktop-capture-window.cjs', import.meta.url))],
@@ -36,7 +36,7 @@ describe.runIf(IS_WINDOWS)('desktop helper', () => {
       fixture!.stderr.on('data', chunk => { errors = (errors + String(chunk)).slice(-2_000); });
       fixture!.stdout.on('data', chunk => {
         output = (output + String(chunk)).slice(-8_000);
-        const match = /NEURAFLOK_DESKTOP_FIXTURE:(\[[^\r\n]*\])/.exec(output);
+        const match = /PROGRAMMING_WITH_ANYTHING_DESKTOP_FIXTURE:(\[[^\r\n]*\])/.exec(output);
         if (!match) return;
         clearTimeout(timeout);
         try {

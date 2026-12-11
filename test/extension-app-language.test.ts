@@ -26,17 +26,17 @@ function loadI18n(appLanguage?: string) {
   };
   context.globalThis = context;
   vm.runInNewContext(i18nSource, context);
-  return { api: context.NEURAFLOK_I18N, listeners, dispatched };
+  return { api: context.PROGRAMMING_WITH_ANYTHING_I18N, listeners, dispatched };
 }
 
-it('uses the language selected in NEURAFLOK instead of the browser language', async () => {
+it('uses the language selected in Programming with anything instead of the browser language', async () => {
   const { api } = loadI18n('en');
   await api.ready;
   expect(api.language()).toBe('en');
   expect(api.t('stateActive')).toBe('System active');
 });
 
-it('uses the browser language until NEURAFLOK provides its preference', async () => {
+it('uses the browser language until Programming with anything provides its preference', async () => {
   const { api } = loadI18n();
   await api.ready;
   expect(api.language()).toBe('de');
@@ -51,7 +51,7 @@ it('follows app language changes while the companion panel is open', async () =>
   expect(api.language()).toBe('es');
   expect(api.t('stateActive')).toBe('Sistema activo');
   expect(dispatched).toHaveLength(1);
-  expect(dispatched[0]?.type).toBe('neuraflok-language-changed');
+  expect(dispatched[0]?.type).toBe('programming-with-anything-language-changed');
 });
 
 it('keeps all provider labels available when a locale uses a regional code', () => {

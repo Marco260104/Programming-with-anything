@@ -8,7 +8,7 @@ import {
 } from './context.js';
 import { expect, it } from 'vitest';
 
-it('ships the NEURAFLOK continuation format as the editable default', () => {
+it('ships the Programming with anything continuation format as the editable default', () => {
   // Keep the default brief explicit so users can rely on the same sections without opening Settings.
   expect(DEFAULT_HANDOFF_PROMPT).toContain('target roughly 10,000–30,000 tokens');
   for (const heading of ['TASK —', 'USER DECISIONS —', 'CURRENT STATE —', 'DONE AND VERIFIED —', 'IN PROGRESS —', 'NEXT STEPS —',

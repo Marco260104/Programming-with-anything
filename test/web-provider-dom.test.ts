@@ -27,7 +27,7 @@ function mount(host: string, content = '', signedOut = false) {
   });
   window.eval(domSource);
   window.eval(agentSource);
-  return { dom, window, api: (window as any).NEURAFLOK_PROVIDER };
+  return { dom, window, api: (window as any).PROGRAMMING_WITH_ANYTHING_PROVIDER };
 }
 
 it.each([
@@ -69,7 +69,7 @@ it('refreshes an existing web-provider adapter in place after SPA reinjection', 
 
   window.eval(domSource);
 
-  expect((window as any).NEURAFLOK_PROVIDER).toBe(api);
+  expect((window as any).PROGRAMMING_WITH_ANYTHING_PROVIDER).toBe(api);
   expect(api.setValue).not.toBe(previousSetter);
   api.setValue(api.composer(), 'fresh adapter after route change');
   expect(api.composer().value).toBe('fresh adapter after route change');
@@ -85,7 +85,7 @@ it('reuses an existing companion mark after the page adapter is updated', () => 
     onMessage: { addListener: (listener: (typeof listeners)[number]) => listeners.push(listener) }
   } } });
   window.eval(contentSource);
-  expect(window.document.getElementById('neuraflok-provider-mark')?.textContent).toBe('NEURAFLOK · QWEN');
+  expect(window.document.getElementById('programming-with-anything-provider-mark')?.textContent).toBe('Programming with anything · QWEN');
   expect(window.document.getElementById('neural-jam-provider-mark')).toBeNull();
   dom.window.close();
 });
@@ -135,7 +135,7 @@ it.each([
     }, 10);
   });
   const message = {
-    type: 'neuraflok-provider-complete', provider, id: uuid,
+    type: 'programming-with-anything-provider-complete', provider, id: uuid,
     conversationId: `${prefix}-${uuid}`, fresh: true, text: 'write a file'
   };
   let reply: unknown;
@@ -143,8 +143,8 @@ it.each([
   expect(kept).toBe(true);
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'A new provider reply' }), { timeout: 5_000 });
   expect(sent).toEqual(['write a file']);
-  expect(window.sessionStorage.getItem(`neuraflok.session.${provider}`)).toBe(`${prefix}-${uuid}`);
-  expect(window.sessionStorage.getItem(`neuraflok.sendClaim.${provider}`)).toBe(uuid);
+  expect(window.sessionStorage.getItem(`programming-with-anything.session.${provider}`)).toBe(`${prefix}-${uuid}`);
+  expect(window.sessionStorage.getItem(`programming-with-anything.sendClaim.${provider}`)).toBe(uuid);
   dom.window.close();
 });
 
@@ -161,10 +161,10 @@ it('migrates a bound provider session and pending claim from the previous storag
   window.sessionStorage.setItem('neuraljam.sendClaim.qwen', previousClaim);
   window.eval(contentSource);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-provider-complete', provider: 'qwen', id: previousClaim, conversationId: `qw-${uuid}`, text: 'retry' }, {}, value => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-provider-complete', provider: 'qwen', id: previousClaim, conversationId: `qw-${uuid}`, text: 'retry' }, {}, value => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ pending: true }));
-  expect(window.sessionStorage.getItem('neuraflok.session.qwen')).toBe(`qw-${uuid}`);
-  expect(window.sessionStorage.getItem('neuraflok.sendClaim.qwen')).toBe(previousClaim);
+  expect(window.sessionStorage.getItem('programming-with-anything.session.qwen')).toBe(`qw-${uuid}`);
+  expect(window.sessionStorage.getItem('programming-with-anything.sendClaim.qwen')).toBe(previousClaim);
   expect(window.sessionStorage.getItem('neuraljam.session.qwen')).toBeNull();
   expect(window.sessionStorage.getItem('neuraljam.sendClaim.qwen')).toBeNull();
   dom.window.close();
@@ -184,11 +184,11 @@ it('refuses to send a fresh provider session into an old conversation without a 
   window.document.getElementById('send')!.addEventListener('click', () => sent++);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-provider-complete', provider: 'qwen', id: uuid,
+    type: 'programming-with-anything-provider-complete', provider: 'qwen', id: uuid,
     conversationId: `qw-${uuid}`, fresh: true, text: 'do not append here'
   }, {}, value => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ error: expect.stringMatching(/new-chat control/i) }));
   expect(sent).toBe(0);
-  expect(window.sessionStorage.getItem('neuraflok.session.qwen')).toBeNull();
+  expect(window.sessionStorage.getItem('programming-with-anything.session.qwen')).toBeNull();
   dom.window.close();
 });

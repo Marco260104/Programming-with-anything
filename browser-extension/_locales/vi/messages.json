@@ -1,11 +1,11 @@
 {
   "extension_name": {
-    "message": "Tiện ích đồng hành NEURAFLOK"
+    "message": "Tiện ích đồng hành Programming with anything"
   },
   "extension_description": {
-    "message": "Kết nối NEURAFLOK với các phiên trình duyệt đã đăng nhập của DeepSeek, Kimi, Qwen và Z AI."
+    "message": "Kết nối Programming with anything với các phiên trình duyệt đã đăng nhập của DeepSeek, Kimi, Qwen và Z AI."
   },
   "extension_action_title": {
-    "message": "NEURAFLOK"
+    "message": "Programming with anything"
   }
 }

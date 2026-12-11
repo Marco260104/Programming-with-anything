@@ -22,7 +22,7 @@ export async function downloadBlob(base: string, file: GitHubFile, signal: Abort
 }
 
 export async function stageSkill(snapshot: GitHubSnapshot, signal: AbortSignal): Promise<{ folder: string; origin: GitHubSkillOrigin; cleanup: () => Promise<void> }> {
-  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-github-skill-'));
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-github-skill-'));
   const folderName = snapshot.location.directory.split('/').filter(Boolean).at(-1) ?? snapshot.location.repository;
   const folder = path.join(temporary, folderName);
   const base = repositoryEndpoint(snapshot.location);

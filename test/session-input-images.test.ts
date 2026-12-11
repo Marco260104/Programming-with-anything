@@ -8,7 +8,7 @@ import { stageInputAttachment, readInputAttachmentChunk, normalizeInputAttachmen
 import { initSessionStore } from '../backend/domains/sessions/history/store.js';
 
 let directory: string;
-beforeEach(async () => { directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-input-images-')); initSessionStore(directory); });
+beforeEach(async () => { directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-input-images-')); initSessionStore(directory); });
 afterEach(async () => { await fs.rm(directory, { recursive: true, force: true }); });
 const dataUrl = (buffer: Buffer) => `data:image/webp;base64,${buffer.toString('base64')}`;
 describe('input image byte and pixel validation', () => {

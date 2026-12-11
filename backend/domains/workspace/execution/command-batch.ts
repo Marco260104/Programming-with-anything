@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import type { ShellType } from './shell.js';
 
 const BATCH_MARKER_BYTES = 12;
-const FRAME_PREFIX = '__NEURAFLOK_BATCH_V1_';
+const FRAME_PREFIX = '__PROGRAMMING_WITH_ANYTHING_BATCH_V1_';
 const FRAME_END = '__';
 const MAX_FRAME_PAYLOAD_BYTES = 40;
 
@@ -35,56 +35,56 @@ function shellSingleQuote(value: string): string {
 function powershellBatch(commands: readonly string[], marker: string): string {
   const encoded = commands.map((command) => Buffer.from(command, 'utf8').toString('base64'));
   return [
-    `$__neuraflok_batch_commands = @(${encoded.map((item) => `'${item}'`).join(', ')})`,
-    '$__neuraflok_batch_exit = 0',
-    'for ($__neuraflok_batch_index = 0; $__neuraflok_batch_index -lt $__neuraflok_batch_commands.Count; $__neuraflok_batch_index++) {',
-    `  [Console]::Out.WriteLine("${FRAME_PREFIX}${marker}_C$($__neuraflok_batch_index + 1)_${commands.length}__")`,
+    `$__programming_with_anything_batch_commands = @(${encoded.map((item) => `'${item}'`).join(', ')})`,
+    '$__programming_with_anything_batch_exit = 0',
+    'for ($__programming_with_anything_batch_index = 0; $__programming_with_anything_batch_index -lt $__programming_with_anything_batch_commands.Count; $__programming_with_anything_batch_index++) {',
+    `  [Console]::Out.WriteLine("${FRAME_PREFIX}${marker}_C$($__programming_with_anything_batch_index + 1)_${commands.length}__")`,
     '  $global:LASTEXITCODE = 0',
     '  try {',
-    '    $__neuraflok_batch_text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__neuraflok_batch_commands[$__neuraflok_batch_index]))',
-    '    . ([ScriptBlock]::Create($__neuraflok_batch_text))',
-    '    $__neuraflok_batch_succeeded = $?',
-    '    $__neuraflok_batch_code = if ($LASTEXITCODE -ne 0) { [int]$LASTEXITCODE } elseif ($__neuraflok_batch_succeeded) { 0 } else { 1 }',
+    '    $__programming_with_anything_batch_text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__programming_with_anything_batch_commands[$__programming_with_anything_batch_index]))',
+    '    . ([ScriptBlock]::Create($__programming_with_anything_batch_text))',
+    '    $__programming_with_anything_batch_succeeded = $?',
+    '    $__programming_with_anything_batch_code = if ($LASTEXITCODE -ne 0) { [int]$LASTEXITCODE } elseif ($__programming_with_anything_batch_succeeded) { 0 } else { 1 }',
     '  } catch {',
     '    [Console]::Error.WriteLine($_.ToString())',
-    '    $__neuraflok_batch_code = 1',
+    '    $__programming_with_anything_batch_code = 1',
     '  }',
     '  [Console]::Out.WriteLine()',
-    '  [Console]::Out.WriteLine("' + FRAME_PREFIX + marker + '_E${__neuraflok_batch_code}__")',
-    '  if ($__neuraflok_batch_code -ne 0 -and $__neuraflok_batch_exit -eq 0) { $__neuraflok_batch_exit = $__neuraflok_batch_code }',
+    '  [Console]::Out.WriteLine("' + FRAME_PREFIX + marker + '_E${__programming_with_anything_batch_code}__")',
+    '  if ($__programming_with_anything_batch_code -ne 0 -and $__programming_with_anything_batch_exit -eq 0) { $__programming_with_anything_batch_exit = $__programming_with_anything_batch_code }',
     '}',
-    'exit $__neuraflok_batch_exit'
+    'exit $__programming_with_anything_batch_exit'
   ].join('\n');
 }
 
 function posixBatch(commands: readonly string[], marker: string): string {
-  const lines = ['__neuraflok_batch_exit=0'];
+  const lines = ['__programming_with_anything_batch_exit=0'];
   commands.forEach((command, index) => {
     lines.push(
       `printf '%s\\n' ${shellSingleQuote(commandFrame(index + 1, commands.length, marker))}`,
       `eval ${shellSingleQuote(command)}`,
-      '__neuraflok_batch_code=$?',
-      `printf '\\n%s%s%s\\n' ${shellSingleQuote(`${FRAME_PREFIX}${marker}_E`)} "$__neuraflok_batch_code" '__'`,
-      'if [ "$__neuraflok_batch_code" -ne 0 ] && [ "$__neuraflok_batch_exit" -eq 0 ]; then __neuraflok_batch_exit=$__neuraflok_batch_code; fi'
+      '__programming_with_anything_batch_code=$?',
+      `printf '\\n%s%s%s\\n' ${shellSingleQuote(`${FRAME_PREFIX}${marker}_E`)} "$__programming_with_anything_batch_code" '__'`,
+      'if [ "$__programming_with_anything_batch_code" -ne 0 ] && [ "$__programming_with_anything_batch_exit" -eq 0 ]; then __programming_with_anything_batch_exit=$__programming_with_anything_batch_code; fi'
     );
   });
-  lines.push('exit "$__neuraflok_batch_exit"');
+  lines.push('exit "$__programming_with_anything_batch_exit"');
   return lines.join('\n');
 }
 
 function cmdBatch(commands: readonly string[], marker: string): string {
-  const lines = ['@echo off', 'set "__neuraflok_batch_exit=0"'];
+  const lines = ['@echo off', 'set "__programming_with_anything_batch_exit=0"'];
   commands.forEach((command, index) => {
     lines.push(
       `echo ${commandFrame(index + 1, commands.length, marker)}`,
       `call ${command}`,
-      'set "__neuraflok_batch_code=%errorlevel%"',
+      'set "__programming_with_anything_batch_code=%errorlevel%"',
       'echo(',
-      `echo ${exitFrame('%__neuraflok_batch_code%', marker)}`,
-      'if not "%__neuraflok_batch_code%"=="0" if "%__neuraflok_batch_exit%"=="0" set "__neuraflok_batch_exit=%__neuraflok_batch_code%"'
+      `echo ${exitFrame('%__programming_with_anything_batch_code%', marker)}`,
+      'if not "%__programming_with_anything_batch_code%"=="0" if "%__programming_with_anything_batch_exit%"=="0" set "__programming_with_anything_batch_exit=%__programming_with_anything_batch_code%"'
     );
   });
-  lines.push('exit /b %__neuraflok_batch_exit%');
+  lines.push('exit /b %__programming_with_anything_batch_exit%');
   return lines.join('\r\n');
 }
 

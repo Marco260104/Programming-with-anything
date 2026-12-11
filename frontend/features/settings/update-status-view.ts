@@ -21,12 +21,12 @@ export function createUpdateStatusView() {
         update.stage === 'checking'
           ? t('Checking for the latest update…')
           : update.stage === 'ready'
-            ? t('NEURAFLOK {0} is downloaded and ready. Install it now, or it installs the next time you quit.', [update.latest])
+            ? t('Programming with anything {0} is downloaded and ready. Install it now, or it installs the next time you quit.', [update.latest])
             : update.stage === 'downloading'
-              ? t('NEURAFLOK {0} is downloading. Keep working; you can install it when it lands.', [update.latest])
+              ? t('Programming with anything {0} is downloading. Keep working; you can install it when it lands.', [update.latest])
               : update.stage === 'failed'
-                ? t('NEURAFLOK {0} could not be downloaded: {1}.', [update.latest, update.error ?? t('the download stopped')])
-                : t('NEURAFLOK {0} is out. This installation has to be updated by hand.', [update.latest])
+                ? t('Programming with anything {0} could not be downloaded: {1}.', [update.latest, update.error ?? t('the download stopped')])
+                : t('Programming with anything {0} is out. This installation has to be updated by hand.', [update.latest])
       );
       if (update.stage === 'failed') tone = 'bad';
     } else if (update.stage === 'failed') {
@@ -35,21 +35,21 @@ export function createUpdateStatusView() {
     } else if (update.stage === 'checking') {
       lines.push(t('Checking for a newer version…'));
     } else if (update.stage === 'unconfigured') {
-      lines.push(t('Automatic updates are not configured for this NEURAFLOK build.'));
+      lines.push(t('Automatic updates are not configured for this Programming with anything build.'));
     } else if (!stale && !missing) {
       const extension = bridge.present && bridge.extensionVersion ? t(' · extension {0}', [bridge.extensionVersion]) : '';
-      lines.push(t('Up to date! NEURAFLOK {0}{1}', [update.current, extension]));
+      lines.push(t('Up to date! Programming with anything {0}{1}', [update.current, extension]));
       tone = 'ok';
     }
     if (stale) {
       lines.push(
         t('Update your browser extension: {0} → {1}. ', [stale, update.current]) +
-          t('Restart NEURAFLOK to load its updated companion.')
+          t('Restart Programming with anything to load its updated companion.')
       );
       tone = 'bad';
     }
     if (missing) {
-      lines.push(t('Browser extension not connected. Open Setup to connect the NEURAFLOK companion.'));
+      lines.push(t('Browser extension not connected. Open Setup to connect the Programming with anything companion.'));
       tone = 'bad';
     }
     return {

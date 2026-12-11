@@ -1,9 +1,9 @@
-// NEURAFLOK main-process entry for startup, windows, tray and IPC coordination.
+// Programming with anything main-process entry for startup, windows, tray and IPC coordination.
 
 import path from 'node:path';
 import { app, Notification, nativeTheme, screen, session } from 'electron';
 
-// NEURAFLOK Modular Subsystems
+// Programming with anything Modular Subsystems
 import {
   getConfig, initConfigPath, loadConfig,
   initLogFile, logInfo, logWarn, logError, flushLogBeforeExit, snapshotLogOnCrash,
@@ -365,7 +365,7 @@ app.on('will-quit', (event) => {
   );
 });
 
-// Belt and braces: no web contents anywhere in this app may open a window or navigate. External links go through the vetted allowlist in ipc.ts instead. The NEURAFLOK browser's provider pages need navigation and redirects while users sign in.
+// Belt and braces: no web contents anywhere in this app may open a window or navigate. External links go through the vetted allowlist in ipc.ts instead. The Programming with anything browser's provider pages need navigation and redirects while users sign in.
 app.on('web-contents-created', (_event, contents) => {
   if (loadedIntegratedBrowser()?.browses(contents)) return;
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));

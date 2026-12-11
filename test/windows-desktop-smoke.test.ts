@@ -11,7 +11,7 @@ import { runWindowsDesktopSmoke } from '../scripts/windows-desktop-smoke/run.mjs
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 it('builds the Electron smoke probe with isolated fixture paths', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-probe-test-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-probe-test-'));
   try {
     const probePath = await compileElectronProbe({
       repository,

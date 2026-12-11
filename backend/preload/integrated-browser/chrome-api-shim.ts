@@ -94,10 +94,10 @@ export function installChromeShim(trace: boolean): void {
         const target = args[0] && typeof args[0] === 'object' ? JSON.stringify(args[0]).slice(0, 120) : String(args[0]);
         const result = original.apply(this, args);
         if (result && typeof (result as Promise<unknown>).then === 'function') {
-          const late = setTimeout(() => console.warn(`NEURAFLOK trace: ${label} #${id} ${target} still pending after 10 s`), 10_000);
+          const late = setTimeout(() => console.warn(`Programming with anything trace: ${label} #${id} ${target} still pending after 10 s`), 10_000);
           (result as Promise<unknown>).then(
-            () => { clearTimeout(late); console.info(`NEURAFLOK trace: ${label} #${id} ${target} done in ${Date.now() - started} ms`); },
-            (error: Error) => { clearTimeout(late); console.info(`NEURAFLOK trace: ${label} #${id} ${target} failed in ${Date.now() - started} ms: ${error?.message}`); });
+            () => { clearTimeout(late); console.info(`Programming with anything trace: ${label} #${id} ${target} done in ${Date.now() - started} ms`); },
+            (error: Error) => { clearTimeout(late); console.info(`Programming with anything trace: ${label} #${id} ${target} failed in ${Date.now() - started} ms: ${error?.message}`); });
         }
         return result;
       };
@@ -110,11 +110,11 @@ export function installChromeShim(trace: boolean): void {
   Object.defineProperty(chrome.runtime, 'onStartup', { value: event('runtime.onStartup'), configurable: true, writable: true });
   // A small, correlated command channel lets the app ask this exact browser
   // profile to restore a conversation from its persistent extension storage.
-  Object.defineProperty(chrome.runtime, 'onNeuraflokReveal', {
-    value: event('neuraflok.reveal-provider-conversation'), configurable: true, writable: true
+  Object.defineProperty(chrome.runtime, 'onProgrammingWithAnythingReveal', {
+    value: event('programming-with-anything.reveal-provider-conversation'), configurable: true, writable: true
   });
-  Object.defineProperty(chrome.runtime, 'neuraflokRevealResult', {
-    value: (requestId: string, shown: boolean) => bridge.call('neuraflok.reveal-result', [requestId, shown]),
+  Object.defineProperty(chrome.runtime, 'programmingWithAnythingRevealResult', {
+    value: (requestId: string, shown: boolean) => bridge.call('programming-with-anything.reveal-result', [requestId, shown]),
     configurable: true, writable: true
   });
   chrome.debugger = {

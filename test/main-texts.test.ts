@@ -25,7 +25,7 @@ it('has every tray and notice text in every interface catalog', () => {
 });
 
 it('publishes every tray and notice text in the selected language, and again after a language change', async () => {
-  window.localStorage.setItem('neuraflok.ui.language', 'de');
+  window.localStorage.setItem('programming-with-anything.ui.language', 'de');
   const { initLanguage, setLanguage } = await import('../frontend/shared/i18n.js');
   const { publishMainTexts } = await import('../frontend/shared/main-texts.js');
   initLanguage();

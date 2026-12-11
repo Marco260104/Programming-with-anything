@@ -62,7 +62,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
         guard('view_image', async () => {
           if (!caps.read) {
             return fail(
-              'TOOL_DISABLED: view_image is disabled by the current NEURAFLOK permissions. Ask the user to enable reading in the app.'
+              'TOOL_DISABLED: view_image is disabled by the current Programming with anything permissions. Ask the user to enable reading in the app.'
             );
           }
           const resolved = await resolveIn(ctx.roots, path, { access: 'read' });
@@ -99,7 +99,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
         guard('apply_patch', async () => {
           if (!caps.create && !caps.edit && !caps.move && !caps.deleteFile) {
             return fail(
-              'TOOL_DISABLED: apply_patch is disabled by the current NEURAFLOK permissions. Ask the user to enable changing files in the app.'
+              'TOOL_DISABLED: apply_patch is disabled by the current Programming with anything permissions. Ask the user to enable changing files in the app.'
             );
           }
 

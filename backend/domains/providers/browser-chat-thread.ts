@@ -38,13 +38,13 @@ export function replayWebProviderTranscript(
   maxChars = 96_000,
   currentUserText?: string
 ): string | null {
-  const header = 'The original provider page for this same NEURAFLOK chat is unavailable. Continue from this saved transcript and answer the current request. Do not redo completed work unless the current request asks for it.';
+  const header = 'The original provider page for this same Programming with anything chat is unavailable. Continue from this saved transcript and answer the current request. Do not redo completed work unless the current request asks for it.';
   const current = `CURRENT REQUEST:\n${currentPrompt}`;
   const budget = maxChars - header.length - current.length - 8;
   if (budget < 160) return null;
 
   const setupMessage = messages.findIndex(row => row.role === 'user' &&
-    String(row.content || '').includes('Initialize this NEURAFLOK conversation using the instructions below.'));
+    String(row.content || '').includes('Initialize this Programming with anything conversation using the instructions below.'));
   const setupAck = messages.findIndex((row, index) => {
     const content = String(row.content || '').trim();
     return row.role === 'assistant' && (setupMessage < 0 || index > setupMessage) &&

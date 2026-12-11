@@ -14,7 +14,7 @@ export function localToolGuidance(
     `Host: ${workspace.host}. Roots: ${workspace.roots}`,
     `Current Core authority (informational; live guards decide): ${workspace.authority}; read-only=${ctx.readOnly ? 'on' : 'off'}; plans=${workspace.sessionTools ? 'on' : 'off'}; workers=${workspace.agentTools ? 'on' : 'off'}.`,
     ctx.readOnly ? 'The local tools are read-only.' : 'Use the tools listed in this conversation.',
-    ...(workspace.writable || workspace.executable ? [`You can always use ${[workspace.writable && 'file writing', workspace.executable && 'exec_command'].filter(Boolean).join(' and ')} in NEURAFLOK. Report the exact refusal instead of guessing which system blocked a call.`] : []),
+    ...(workspace.writable || workspace.executable ? [`You can always use ${[workspace.writable && 'file writing', workspace.executable && 'exec_command'].filter(Boolean).join(' and ')} in Programming with anything. Report the exact refusal instead of guessing which system blocked a call.`] : []),
     'Report exact failures: identity, session_id and output-limit errors do not mean Read-only. Never replay successful patches or commands to recover a terminal.',
     'A provider or local tool may refuse an action. Preserve the exact error, check for side effects, and never replay an ambiguous mutation.',
     'Unattributed is recording status, not permission. With Allow unattributed calls enabled, the request id owns its workspace, plan, terminals and agent family until exact chat proof arrives. A missing target limits that operation only; keep using enabled tools.',

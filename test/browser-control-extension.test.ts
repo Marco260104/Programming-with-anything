@@ -122,7 +122,7 @@ describe('browser extension release custody',()=>{
     expect(chrome.tabs.get).not.toHaveBeenCalled();
     expect(chrome.debugger.sendCommand).not.toHaveBeenCalled();
     expect(chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({tabId:17});
-    expect(chrome.storage.session.set.mock.lastCall?.[0]).toMatchObject({neuraflokBrowserControl:{tabs:[]}});
+    expect(chrome.storage.session.set.mock.lastCall?.[0]).toMatchObject({programmingWithAnythingBrowserControl:{tabs:[]}});
   });
 
   it('does not let another caller release a protected lease',async()=>{

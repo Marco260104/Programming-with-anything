@@ -22,7 +22,7 @@ GitHub does not approve an isolated push. These controls apply when someone trie
 
 ## Additional recommendations
 
-- **CircleCI:** Connect the repository to CircleCI and restrict the `neuraflok-release` context to maintainers. Store the release token as `GH_TOKEN` in that context; never commit it or put it in a public pipeline. See the [CircleCI release guide](circleci.md).
+- **CircleCI:** Connect the repository to CircleCI and restrict the `programming-with-anything-release` context to maintainers. Store the release token as `GH_TOKEN` in that context; never commit it or put it in a public pipeline. See the [CircleCI release guide](circleci.md).
 - **Releases:** Review release notes and assets before publishing. Stable releases use `vX.Y.Z` tags; consider adding a ruleset to prevent those tags from being moved or deleted. Releases include `SHA256SUMS.txt` to verify installers.
 - **Private security reports:** In **Settings → Advanced Security**, enable **Private vulnerability reporting**. This lets people report vulnerabilities without first publishing them in an issue. The reporting channel should match [SECURITY.md](../SECURITY.md).
 - **Secrets:** GitHub provides secret scanning for public repositories. Check **Settings → Advanced Security** and enable push protection if available. Revoke and rotate any secret that has entered repository history; deleting it in a later commit does not invalidate an exposed credential.

@@ -1,6 +1,6 @@
 # Third-party license inventory
 
-The root `LICENSE` (MIT, `SPDX-License-Identifier: MIT`) applies to NEURAFLOK application source. The dependency and native component
+The root `LICENSE` (MIT, `SPDX-License-Identifier: MIT`) applies to Programming with anything application source. The dependency and native component
 notices in `THIRD-PARTY-NOTICES.txt` preserve the terms required by their respective authors.
 
 `flora-colossus` 2.0.0 declares MIT in its npm manifest but omits a license file from the

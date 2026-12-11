@@ -60,10 +60,10 @@ it('settles a pre-upload offer only after the content page confirms it without r
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string; [key: string]: unknown }) => {
-      if (message.type === 'neuraflok-deepseek-status' || message.type === 'neuraflok-deepseek-snapshot') {
+      if (message.type === 'programming-with-anything-deepseek-status' || message.type === 'programming-with-anything-deepseek-snapshot') {
         return { signedIn: true, generating: false, hasConversation: true, conversationId, before: '', beforeIdentity: '' };
       }
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         complete = message;
         return { uploaded: true };
       }
@@ -113,11 +113,11 @@ it('stages DeepSeek image uploads in the page world before confirming the app at
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string; [key: string]: unknown }) => {
-      if (message.type === 'neuraflok-deepseek-status' || message.type === 'neuraflok-deepseek-snapshot') {
+      if (message.type === 'programming-with-anything-deepseek-status' || message.type === 'programming-with-anything-deepseek-snapshot') {
         return { signedIn: true, generating: false, hasConversation: true, conversationId, before: '', beforeIdentity: '' };
       }
-      if (message.type === 'neuraflok-deepseek-attachment-state') return { presentIds: [] };
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-attachment-state') return { presentIds: [] };
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         complete = message;
         return { uploaded: true };
       }
@@ -168,10 +168,10 @@ it('routes a remove-only offer to its bound DeepSeek chat without retransferring
     activeTabs: { set: async () => undefined },
     call,
     tabReply: async (_tabId: number, message: { type: string; [key: string]: unknown }) => {
-      if (message.type === 'neuraflok-deepseek-status' || message.type === 'neuraflok-deepseek-snapshot') {
+      if (message.type === 'programming-with-anything-deepseek-status' || message.type === 'programming-with-anything-deepseek-snapshot') {
         return { signedIn: true, generating: false, hasConversation: true, conversationId, before: '', beforeIdentity: '' };
       }
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         complete = message;
         return { removed: true };
       }
@@ -202,13 +202,13 @@ it('sends into the exact fresh DeepSeek page that already confirmed a pre-upload
   const complete = vi.fn(async (_message: Record<string, unknown>) => ({ text: 'Synthetic attachment answer.', pending: false, generating: false }));
   const call = vi.fn(async (_route: string, _init?: Record<string, unknown>) => ({ ok: true, data: { ok: true } }));
   const tabReply = vi.fn(async (_tabId: number, message: { type: string; [key: string]: unknown }) => {
-    if (message.type === 'neuraflok-deepseek-status') {
+    if (message.type === 'programming-with-anything-deepseek-status') {
       return { signedIn: true, generating: false, hasConversation: false, conversationId };
     }
-    if (message.type === 'neuraflok-deepseek-snapshot') {
+    if (message.type === 'programming-with-anything-deepseek-snapshot') {
       return { signedIn: true, generating: false, hasConversation: false, conversationId, before: '', beforeIdentity: '' };
     }
-    if (message.type === 'neuraflok-deepseek-complete') return complete(message);
+    if (message.type === 'programming-with-anything-deepseek-complete') return complete(message);
     return null;
   });
   const state = {
@@ -279,14 +279,14 @@ it('waits for a fresh DeepSeek workspace to finish hydrating before reporting si
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-status') return { signedIn: false };
-        if (message.type === 'neuraflok-deepseek-snapshot') {
+        if (message.type === 'programming-with-anything-deepseek-status') return { signedIn: false };
+        if (message.type === 'programming-with-anything-deepseek-snapshot') {
           snapshots += 1;
           return snapshots < 3
             ? { signedIn: false, hasConversation: false }
             : { signedIn: true, hasConversation: false, before: '', beforeIdentity: '' };
         }
-        if (message.type === 'neuraflok-deepseek-complete') {
+        if (message.type === 'programming-with-anything-deepseek-complete') {
           completed = message;
           return { text: 'NF_HYDRATED_OK', pending: false, generating: false };
         }
@@ -368,16 +368,16 @@ it('opens a clean DeepSeek page for fresh recovery even when the old page is bou
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-status')
+      if (message.type === 'programming-with-anything-deepseek-status')
         return { signedIn: true, generating: false, hasConversation: true, conversationId };
-      if (message.type === 'neuraflok-deepseek-snapshot')
+      if (message.type === 'programming-with-anything-deepseek-snapshot')
         return { signedIn: true, generating: false, hasConversation: !newChatOpened, conversationId,
           before: newChatOpened ? '' : 'Old project answer',
           beforeIdentity: newChatOpened ? '' : 'message:old-project-answer' };
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         completed = message;
         return {
-          text: 'NEURAFLOK_READY', before: 'Prior project answer', beforeThink: '',
+          text: 'PROGRAMMING_WITH_ANYTHING_READY', before: 'Prior project answer', beforeThink: '',
           beforeIdentity: 'message:prior-project-answer', answerIdentity: 'message:fresh-ready',
           freshPagePrepared: true, pending: false, generating: false
         };
@@ -394,7 +394,7 @@ it('opens a clean DeepSeek page for fresh recovery even when the old page is bou
   });
 
   executor.inspect({ id: requestId, provider: 'deepseek', conversationId, text: 'Restore the old project context', stop: false, fresh: true }, true);
-  await vi.waitFor(() => expect(posted).toMatchObject({ id: requestId, text: 'NEURAFLOK_READY' }));
+  await vi.waitFor(() => expect(posted).toMatchObject({ id: requestId, text: 'PROGRAMMING_WITH_ANYTHING_READY' }));
 
   expect(sendCommand).toHaveBeenCalledTimes(4);
   expect(completed).toMatchObject({ fresh: true, freshPagePrepared: true, conversationId });
@@ -429,15 +429,15 @@ it('falls back to the provider page New chat control when the browser shortcut c
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-status')
+      if (message.type === 'programming-with-anything-deepseek-status')
         return { signedIn: true, generating: false, hasConversation: true, conversationId };
-      if (message.type === 'neuraflok-deepseek-snapshot')
+      if (message.type === 'programming-with-anything-deepseek-snapshot')
         return { signedIn: true, generating: false, hasConversation: true, conversationId,
           before: 'Prior project answer', beforeIdentity: 'message:prior-project-answer' };
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         completed = message;
         return {
-          text: 'NEURAFLOK_READY', before: 'Prior project answer', beforeThink: '',
+          text: 'PROGRAMMING_WITH_ANYTHING_READY', before: 'Prior project answer', beforeThink: '',
           beforeIdentity: 'message:prior-project-answer', answerIdentity: 'message:fresh-ready',
           freshPagePrepared: true, pending: false, generating: false
         };
@@ -454,7 +454,7 @@ it('falls back to the provider page New chat control when the browser shortcut c
   });
 
   executor.inspect({ id: requestId, provider: 'deepseek', conversationId, text: 'Synthetic project context recovery', stop: false, fresh: true }, true);
-  await vi.waitFor(() => expect(posted).toMatchObject({ id: requestId, text: 'NEURAFLOK_READY' }));
+  await vi.waitFor(() => expect(posted).toMatchObject({ id: requestId, text: 'PROGRAMMING_WITH_ANYTHING_READY' }));
 
   expect(completed).toMatchObject({ fresh: true, conversationId });
   expect(completed).not.toHaveProperty('freshPagePrepared');
@@ -517,12 +517,12 @@ it('reports an MCP page-detection failure instead of sign-out when DeepSeek repo
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-status') return { signedIn: true };
-        if (message.type === 'neuraflok-deepseek-snapshot') {
+        if (message.type === 'programming-with-anything-deepseek-status') return { signedIn: true };
+        if (message.type === 'programming-with-anything-deepseek-snapshot') {
           snapshots++;
           return { signedIn: false, hasConversation: false };
         }
-        if (message.type === 'neuraflok-deepseek-complete') return { text: 'should not send', generating: false };
+        if (message.type === 'programming-with-anything-deepseek-complete') return { text: 'should not send', generating: false };
         return null;
       },
       createBrowserTab: vi.fn(),
@@ -568,8 +568,8 @@ it('does not claim DeepSeek signed out when the browser bridge cannot verify the
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-status') return { signedIn: false };
-        if (message.type === 'neuraflok-deepseek-snapshot') return { signedIn: false, hasConversation: false };
+        if (message.type === 'programming-with-anything-deepseek-status') return { signedIn: false };
+        if (message.type === 'programming-with-anything-deepseek-snapshot') return { signedIn: false, hasConversation: false };
         return null;
       },
       createBrowserTab: vi.fn(),
@@ -616,11 +616,11 @@ it('refreshes the page adapter before every follow-up on an already-bound DeepSe
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-status') statusSawRefresh = restored;
-      if (message.type === 'neuraflok-deepseek-snapshot') {
+      if (message.type === 'programming-with-anything-deepseek-status') statusSawRefresh = restored;
+      if (message.type === 'programming-with-anything-deepseek-snapshot') {
         return { signedIn: true, conversationId, hasConversation: true, before: 'Earlier project answer' };
       }
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         return { text: 'NF_PROJECT_HISTORY_OK: NF_PROJECT_CTX_42', pending: false, generating: false };
       }
       return null;
@@ -665,7 +665,7 @@ it('continues a DeepSeek reply at its explicit Continue control before finishing
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-continue') {
+        if (message.type === 'programming-with-anything-deepseek-continue') {
           continueCount++;
           return { continued: true };
         }
@@ -710,11 +710,11 @@ it('waits for a late Continue control before finalizing a code-heavy answer', as
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-continue') {
+        if (message.type === 'programming-with-anything-deepseek-continue') {
           continues++;
           return { continued: true };
         }
-        if (message.type !== 'neuraflok-deepseek-read') return null;
+        if (message.type !== 'programming-with-anything-deepseek-read') return null;
         reads++;
         const answer = continues ? final : partial;
         return {
@@ -753,7 +753,7 @@ it('suppresses DeepSeek temporary server errors when the page exposes Continue a
     stoppedProviderOffers: new Set<string>(),
     call: async () => ({ ok: true, data: { ok: true } }),
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-continue') {
+      if (message.type === 'programming-with-anything-deepseek-continue') {
         continueCount++;
         snapshot = {
           answer: 'NF_RECOVERED: project task complete.',
@@ -762,7 +762,7 @@ it('suppresses DeepSeek temporary server errors when the page exposes Continue a
         };
         return { continued: true };
       }
-      return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+      return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
     },
     postDeepseekPage: settle,
     timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 2 }
@@ -784,12 +784,12 @@ it('clicks a stable Continue control when an older project chat shows no error o
     stoppedProviderOffers: new Set<string>(),
     call: async () => ({ ok: true, data: { ok: true } }),
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-continue') {
+      if (message.type === 'programming-with-anything-deepseek-continue') {
         continueCount++;
         snapshot = { answer: 'The project task is complete.', text: 'The project task is complete.', think: '', generating: false, continueAvailable: false };
         return { continued: true };
       }
-      return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+      return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
     },
     postDeepseekPage: settle,
     timings: { readMs: 50, watchMs: 2_000, pollMs: 1, emptyIdleMs: 5_000 }
@@ -843,14 +843,14 @@ it('reuses an inactive DeepSeek tab only when its prior conversation has a verif
       return { ok: true, data: { ok: true } };
     },
     tabReply: async (_tabId: number, message: { type: string; [key: string]: unknown }) => {
-      if (message.type === 'neuraflok-deepseek-status') {
+      if (message.type === 'programming-with-anything-deepseek-status') {
         return { signedIn: true, generating: false, hasConversation: true, conversationId: priorConversation };
       }
-      if (message.type === 'neuraflok-deepseek-snapshot') {
+      if (message.type === 'programming-with-anything-deepseek-snapshot') {
         return { signedIn: true, generating: false, hasConversation: !newChatOpened, conversationId: priorConversation,
           before: 'Saved answer', beforeIdentity: 'saved-answer' };
       }
-      if (message.type === 'neuraflok-deepseek-complete') {
+      if (message.type === 'programming-with-anything-deepseek-complete') {
         completeMessages.push(message);
         if (message.conversationId === conversationId && message.fresh === true) {
           currentUrl = newUrl;
@@ -912,8 +912,8 @@ it('retries a transient DeepSeek tab read failure without failing an already-sen
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string }) => {
-        if (message.type === 'neuraflok-deepseek-read' && reads++ === 0) throw new Error('temporary extension channel reset');
-        return { answer: 'NEURAFLOK_READY', text: 'NEURAFLOK_READY', think: '', generating: false };
+        if (message.type === 'programming-with-anything-deepseek-read' && reads++ === 0) throw new Error('temporary extension channel reset');
+        return { answer: 'PROGRAMMING_WITH_ANYTHING_READY', text: 'PROGRAMMING_WITH_ANYTHING_READY', think: '', generating: false };
       },
       createBrowserTab: vi.fn(),
       queryProviderTabs: vi.fn(),
@@ -928,7 +928,7 @@ it('retries a transient DeepSeek tab read failure without failing an already-sen
     for (let tick = 0; tick < 8 && !posted; tick++) await vi.advanceTimersByTimeAsync(2_000);
 
     expect(reads).toBeGreaterThan(1);
-    expect(posted).toMatchObject({ id: requestId, text: 'NEURAFLOK_READY' });
+    expect(posted).toMatchObject({ id: requestId, text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   } finally {
     vi.useRealTimers();
   }
@@ -957,7 +957,7 @@ it('carries the old assistant-message identity into recovery and never posts the
         return { ok: true, data: { ok: true } };
       },
       tabReply: async (_tabId: number, message: { type: string; beforeIdentity?: string }) => {
-        if (message.type === 'neuraflok-deepseek-read') identitySeen.push(message.beforeIdentity);
+        if (message.type === 'programming-with-anything-deepseek-read') identitySeen.push(message.beforeIdentity);
         return { answer: '  The previous task is already   complete. ', answerIdentity: 'assistant-old', think: '', generating: false };
       },
       createBrowserTab: vi.fn(),
@@ -996,7 +996,7 @@ it('keeps waiting when DeepSeek is reasoning without showing a public answer', a
     stoppedProviderOffers: new Set<string>(),
     call,
     tabReply: async (_tabId: number, message: { type: string }) =>
-      message.type === 'neuraflok-deepseek-read' ? snapshot : null,
+      message.type === 'programming-with-anything-deepseek-read' ? snapshot : null,
     postDeepseekPage: settle,
     timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 2, emptyIdlePolls: 3 }
   });
@@ -1030,8 +1030,8 @@ it('uses elapsed time, not slow empty polls, to recover an idle DeepSeek reply',
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string }) => {
         await new Promise(resolve => setTimeout(resolve, 8));
-        if (message.type === 'neuraflok-deepseek-read') readCount++;
-        return message.type === 'neuraflok-deepseek-read' ? snapshot : { before: '' };
+        if (message.type === 'programming-with-anything-deepseek-read') readCount++;
+        return message.type === 'programming-with-anything-deepseek-read' ? snapshot : { before: '' };
       },
       postDeepseekPage: settle,
       timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 10, emptyIdleMs: 35 }
@@ -1069,8 +1069,8 @@ it('keeps long private DeepSeek work alive without exposing reasoning and settle
       },
       tabReply: async (_tabId: number, message: { type: string; stop?: boolean }) => {
         await new Promise(resolve => setTimeout(resolve, 4));
-        if (message.type === 'neuraflok-deepseek-complete' && message.stop) return stop();
-        if (message.type !== 'neuraflok-deepseek-read') return null;
+        if (message.type === 'programming-with-anything-deepseek-complete' && message.stop) return stop();
+        if (message.type !== 'programming-with-anything-deepseek-read') return null;
 
         const elapsed = Date.now() - startedAt;
         if (elapsed >= 140) {
@@ -1119,11 +1119,11 @@ it('resets idle detection after DeepSeek Continue so resumed work can render its
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string }) => {
         const elapsed = Date.now() - startedAt;
-        if (message.type === 'neuraflok-deepseek-continue') {
+        if (message.type === 'programming-with-anything-deepseek-continue') {
           continueClicks++;
           return { continued: true };
         }
-        if (message.type !== 'neuraflok-deepseek-read') return null;
+        if (message.type !== 'programming-with-anything-deepseek-read') return null;
         if (elapsed < 15) return { answer: '', think: '', generating: false, continueAvailable: true };
         if (elapsed < 40) return { answer: '', think: '', generating: false, continueAvailable: false };
         return {
@@ -1158,7 +1158,7 @@ it('clicks DeepSeek Continue after private reasoning settles even when no public
     stoppedProviderOffers: new Set<string>(),
     call: async () => ({ ok: true, data: { ok: true } }),
     tabReply: async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-deepseek-continue') {
+      if (message.type === 'programming-with-anything-deepseek-continue') {
         continueCount++;
         snapshot = {
           answer: 'The requested changes are complete.',
@@ -1169,7 +1169,7 @@ it('clicks DeepSeek Continue after private reasoning settles even when no public
         };
         return { continued: true };
       }
-      return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+      return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
     },
     postDeepseekPage: settle,
     timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 2, emptyIdlePolls: 3 }
@@ -1195,8 +1195,8 @@ it('stops a DeepSeek generation that has no observable progress and marks it saf
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string; stop?: boolean }) => {
-        if (message.type === 'neuraflok-deepseek-complete' && message.stop) return stop();
-        return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+        if (message.type === 'programming-with-anything-deepseek-complete' && message.stop) return stop();
+        return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
       },
       postDeepseekPage: settle,
       timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 10, stalledGenerationMs: 30, stopConfirmMs: 100 }
@@ -1227,8 +1227,8 @@ it('keeps a reply alive beyond its initial deadline while user-visible text prog
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string; stop?: boolean }) => {
-        if (message.type === 'neuraflok-deepseek-complete' && message.stop) return stop();
-        return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+        if (message.type === 'programming-with-anything-deepseek-complete' && message.stop) return stop();
+        return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
       },
       postDeepseekPage: settle,
       timings: { readMs: 50, watchMs: 20, maxWatchMs: 10, readStaleMs: 5_000, pollMs: 5, stalledGenerationMs: 30, stopConfirmMs: 100 }
@@ -1257,8 +1257,8 @@ it('does not mark a DeepSeek request safe to resume unless generation is explici
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string; stop?: boolean }) => {
-        if (message.type === 'neuraflok-deepseek-complete' && message.stop) return { ok: true };
-        return message.type === 'neuraflok-deepseek-read' ? snapshot : null;
+        if (message.type === 'programming-with-anything-deepseek-complete' && message.stop) return { ok: true };
+        return message.type === 'programming-with-anything-deepseek-read' ? snapshot : null;
       },
       postDeepseekPage: settle,
       timings: { readMs: 50, watchMs: 500, maxWatchMs: 5_000, readStaleMs: 5_000, pollMs: 10, stalledGenerationMs: 30, stopConfirmMs: 100 }
@@ -1288,7 +1288,7 @@ it('does not publish a whitespace-different old answer from the snapshot recover
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
       tabReply: async (_tabId: number, message: { type: string; beforeIdentity?: string }) => {
-        if (message.type === 'neuraflok-deepseek-read') {
+        if (message.type === 'programming-with-anything-deepseek-read') {
           reads++;
           throw new Error('temporary read failure');
         }
@@ -1331,7 +1331,7 @@ it('recovers when an idle provider page keeps showing the previous non-empty ans
     const watch = createDeepseekReplyWatcher({
       stoppedProviderOffers: new Set<string>(),
       call: async () => ({ ok: true, data: { ok: true } }),
-      tabReply: async (_tabId: number, message: { type: string }) => message.type === 'neuraflok-deepseek-read'
+      tabReply: async (_tabId: number, message: { type: string }) => message.type === 'programming-with-anything-deepseek-read'
         ? snapshot
         : {
             before: previousAnswer,
@@ -1416,7 +1416,7 @@ it('passes the saved assistant-message identity to every provider read', async (
     stoppedProviderOffers: new Set<string>(),
     call: async () => ({ ok: true, data: { ok: true } }),
     tabReply: async (_tabId: number, message: { type: string; beforeIdentity?: string }) => {
-      if (message.type === 'neuraflok-deepseek-read') {
+      if (message.type === 'programming-with-anything-deepseek-read') {
         reads.push(message);
         return { answer: 'Here is the current answer.', answerIdentity: 'assistant-current', generating: false };
       }
@@ -1455,7 +1455,7 @@ it('keeps a reply alive through a simulated 31-minute task with steady visible p
     stoppedProviderOffers: new Set<string>(),
     call: async () => ({ ok: true, data: { ok: true } }),
     tabReply: async (_tabId: number, message: { type: string }) =>
-      message.type === 'neuraflok-deepseek-read' ? snapshot : null,
+      message.type === 'programming-with-anything-deepseek-read' ? snapshot : null,
     postDeepseekPage: settle,
     timings: { readMs: 5, watchMs: 5 * 60_000, readStaleMs: 5 * 60_000, pollMs: 60_000, stalledGenerationMs: 32 * 60_000 }
   });

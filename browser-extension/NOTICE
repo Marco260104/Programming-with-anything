@@ -1,7 +1,7 @@
-NEURAFLOK Browser Companion
-Copyright 2026 NEURAFLOK contributors
-SPDX-License-Identifier: MIT
+Programming with anything Browser Companion
+Copyright 2026 Programming with anything contributors
+SPDX-License-Identifier: Apache-2.0
 
-This companion is part of NEURAFLOK and is licensed under the MIT License in LICENSE.
+This companion is part of Programming with anything and is licensed under the Apache License 2.0 in LICENSE.
 Third-party frameworks and native components of the desktop app remain under their own
 terms, listed in the application's NOTICE and THIRD-PARTY-NOTICES.txt.

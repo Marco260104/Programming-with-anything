@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // Report every test that fails before passing on a CI retry.
 export default class FlakyReporter {
-  constructor({ output = line => console.log(line), summary = process.env.NEURAFLOK_CI_SUMMARY } = {}) {
+  constructor({ output = line => console.log(line), summary = process.env.PROGRAMMING_WITH_ANYTHING_CI_SUMMARY } = {}) {
     this.output = output;
     this.summary = summary;
     this.flaky = [];

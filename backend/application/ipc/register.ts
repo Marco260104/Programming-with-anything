@@ -40,7 +40,7 @@ import { getMacOSDesktopAccess, onMacOSDesktopAccessChange } from '../../infrast
 
 async function buildState(): Promise<AppState> {
   const config = getConfig();
-  const debugStartup = process.env['NEURAFLOK_DEBUG'] === '1';
+  const debugStartup = process.env['PROGRAMMING_WITH_ANYTHING_DEBUG'] === '1';
   const readStartupField = async <T>(name: string, read: () => Promise<T>): Promise<T> => {
     if (debugStartup) logInfo(`startup state: ${name} starting`);
     const value = await read();

@@ -35,7 +35,7 @@ function attachmentRuntime(document: Document): ChatEventRendererRuntime {
 }
 
 it('shows an animated spinner while uploading, then a file icon and visible uploaded confirmation', async () => {
-  const dom = new JSDOM('<main></main>', { url: 'https://neuraflok.test/' });
+  const dom = new JSDOM('<main></main>', { url: 'https://programming-with-anything.test/' });
   const previousWindow = globalThis.window;
   const previousDocument = globalThis.document;
   Object.assign(globalThis, { window: dom.window, document: dom.window.document });
