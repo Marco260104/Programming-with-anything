@@ -173,6 +173,7 @@ pub fn text_button(ui: &mut Ui, p: &Palette, label: &str, solid: bool, icon: Opt
         x += 22.0;
     }
     painter.galley_with_override_text_color(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

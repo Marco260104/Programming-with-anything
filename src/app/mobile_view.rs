@@ -117,6 +117,10 @@ impl App {
             }
             Command::Reply { project, chat, text } => {
                 self.focus_chat(&project, &chat)?;
+                // A second tap or a retried request must not record the reply twice.
+                if self.selected_chat().is_none_or(|c| c.phase != Phase::AwaitingResponse) {
+                    return Err(if self.spanish() { "Este chat ya no espera una respuesta." } else { "This chat is not waiting for a reply." }.into());
+                }
                 self.apply_reply(text.trim());
                 Ok(json!({ "ok": true }))
             }
@@ -224,6 +228,8 @@ impl App {
             "phase": phase_name(chat.phase),
             "messages": messages,
             "pending_prompt": if chat.phase == Phase::AwaitingResponse { chat.pending_prompt.clone() } else { None },
+            // After the actions run, the packet carries their results back to the agent.
+            "pending_kind": if chat.messages.last().is_some_and(|m| m.role == Role::Tool) { "results" } else { "request" },
             "review": review,
         }))
     }
@@ -241,8 +247,9 @@ impl App {
         let painter = ui.painter();
         let fill = if response.hovered() || self.mobile.dialog { p.hover } else { p.sunk };
         painter.rect_filled(rect, CornerRadius::same(theme::R_SM), fill);
-        let edge = if active { p.green_line } else { p.line };
-        painter.rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(1.0_f32, edge), StrokeKind::Inside);
+        // A slightly heavier green frame while the link is live, so it reads at a glance.
+        let (edge, width) = if active { (p.green, 2.0_f32) } else { (p.line, 1.0_f32) };
+        painter.rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(width, edge), StrokeKind::Inside);
         let icon_at = egui::pos2(rect.left() + 16.0, rect.center().y);
         painter.text(icon_at, Align2::CENTER_CENTER, ph::DEVICE_MOBILE, theme::icon(15.0), p.ink);
         if active || busy {
@@ -256,6 +263,7 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
         painter.galley(egui::pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0), galley, p.ink);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
         let tip = if active {
             self.t("Acceso móvil activo", "Mobile access is on")
         } else {

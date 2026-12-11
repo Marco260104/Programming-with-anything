@@ -30,6 +30,10 @@
     pickProject: ['Primero elige un proyecto.', 'Pick a project first.'],
     noChats: ['Sin chats todavía', 'No chats yet'],
     promptReady: ['Prompt listo', 'Prompt ready'],
+    resultsReady: ['Resultados listos', 'Results ready'],
+    pasteManual: ['Mantén presionado el cuadro y elige Pegar.', 'Press and hold the box, then choose Paste.'],
+    clipboardEmpty: ['El portapapeles está vacío.', 'The clipboard is empty.'],
+    copyResults: ['Copiar resultados', 'Copy results'],
     promptSize: ['{n} caracteres', '{n} characters'],
     copy: ['Copiar prompt', 'Copy prompt'],
     view: ['Ver', 'View'],
@@ -523,7 +527,7 @@
     const cards = $('cards');
     cards.replaceChildren();
     if (review) cards.append(reviewCard(review));
-    else if (key) cards.append(promptCard(d.pending_prompt));
+    else if (key) cards.append(promptCard(d.pending_prompt, d.pending_kind === 'results'));
   }
 
   function cardHead(label, detail) {
@@ -535,9 +539,9 @@
     return head;
   }
 
-  function promptCard(prompt) {
+  function promptCard(prompt, results) {
     const card = el('div', 'card');
-    const head = cardHead(t('promptReady'), t('promptSize', { n: prompt.length.toLocaleString() }));
+    const head = cardHead(results ? t('resultsReady') : t('promptReady'), t('promptSize', { n: prompt.length.toLocaleString() }));
     const view = el('div', 'prompt-view', prompt);
     view.hidden = !S.promptOpen;
     const toggle = el('button', 'micro', S.promptOpen ? t('hide') : t('view'));
@@ -549,7 +553,7 @@
     });
     head.append(toggle);
     const copy = el('div', 'actions');
-    copy.append(button(t('copy'), 'copy', 'solid', async () => toast((await copyText(prompt)) ? t('copied') : t('copyFail'))));
+    copy.append(button(results ? t('copyResults') : t('copy'), 'copy', 'solid', async () => toast((await copyText(prompt)) ? t('copied') : t('copyFail'))));
     const body = el('div', 'card-body');
     const label = el('label', 'micro field-label', t('replyLabel'));
     const area = el('textarea', 'reply-box');
@@ -573,13 +577,24 @@
           toast(t('processed'));
           await loadChat(true);
           loadState().catch(() => {});
-        } catch (err) { toast(err.message); } finally { b.disabled = false; }
+        } catch (err) {
+          toast(err.message);
+          S.cardKey = '';
+          loadChat(true).catch(() => {});
+        } finally { b.disabled = false; }
       }),
       button(t('paste'), 'clip', '', async () => {
-        try {
-          area.value = await navigator.clipboard.readText();
-          S.reply = area.value;
-        } catch { area.focus(); }
+        // Some phones ask for permission or do not allow reading the clipboard.
+        let text = '';
+        try { text = navigator.clipboard ? await navigator.clipboard.readText() : ''; } catch { text = null; }
+        if (text === null || (text === '' && !navigator.clipboard)) {
+          toast(t('pasteManual'));
+          area.focus();
+          return;
+        }
+        if (!text.trim()) return toast(t('clipboardEmpty'));
+        area.value = text;
+        S.reply = text;
       }),
       button(t('cancelTurn'), 'x', 'danger', async () => {
         try {
