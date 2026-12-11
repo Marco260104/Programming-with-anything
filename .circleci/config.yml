@@ -95,6 +95,7 @@ jobs:
           root: .
           paths:
             - dist/Programming-with-anything-Portable-Linux-<< parameters.architecture >>.tar.gz
+            - dist/programming-with-anything-linux-<< parameters.architecture >>
   publish-portable:
     docker:
       - image: cimg/base:stable
@@ -111,13 +112,15 @@ jobs:
             cd dist
             sha256sum --check SHA256SUMS.txt
             sha256sum Programming-with-anything-Portable-macOS-universal.zip \
-              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz >> SHA256SUMS.txt
+              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz \
+              programming-with-anything-linux-{x64,arm64} >> SHA256SUMS.txt
             gh release create "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
               --verify-tag --latest --title "Programming with anything $CIRCLE_TAG" \
               --notes-file "../docs/release-notes/$CIRCLE_TAG.md" \
               programming-with-anything.exe Programming-with-anything-Portable-Windows-x64.zip \
               Programming-with-anything-Portable-macOS-universal.zip \
-              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz SHA256SUMS.txt
+              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz \
+              programming-with-anything-linux-{x64,arm64} SHA256SUMS.txt
 
 workflows:
   portable-release:
@@ -141,7 +144,7 @@ workflows:
           resource: arm.medium
           filters: *release-tags
       - publish-portable:
-          context: neuraflok-release
+          context: pwa-release
           requires:
             - package-portable
             - package-macos

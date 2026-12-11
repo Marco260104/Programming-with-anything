@@ -70,6 +70,10 @@ pub struct App {
     slash_dismissed: Option<String>,
     splash: crate::splash::Splash,
     mobile: crate::mobile::MobileAccess,
+    update_check: Option<Receiver<Result<Option<crate::updater::Staged>, String>>>,
+    update_staged: Option<crate::updater::Staged>,
+    update_message: String,
+    next_update_check: Instant,
 }
 
 impl App {
@@ -119,6 +123,10 @@ impl App {
             slash_dismissed: None,
             splash: crate::splash::Splash::new(),
             mobile: crate::mobile::MobileAccess::default(),
+            update_check: None,
+            update_staged: None,
+            update_message: String::new(),
+            next_update_check: Instant::now(),
         }
     }
 
@@ -487,6 +495,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_updates(ctx);
         self.terminal.poll(ctx);
         self.refresh_skills(false);
         self.serve_mobile(ctx);
@@ -518,12 +527,35 @@ impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         // Close the tunnel and the local server with the window.
         self.mobile.stop();
+        if let Some(update) = self.update_staged.take() {
+            if let Err(error) = update.install() { eprintln!("Could not install update: {error}"); }
+        }
     }
 }
 
 // ---------- top bar ----------
 
 impl App {
+    fn poll_updates(&mut self, ctx: &egui::Context) {
+        if let Some(result) = self.update_check.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.update_check = None;
+            match result {
+                Ok(Some(update)) => { self.update_staged = Some(update); self.update_message = self.t("Actualización descargada. Se instalará al cerrar la aplicación.", "Update downloaded. It will install when the application closes.").into(); }
+                Ok(None) => self.update_message = self.t("La aplicación está actualizada.", "The application is up to date.").into(),
+                Err(error) => self.update_message = format!("{} {error}", self.t("No se pudo actualizar:", "Could not update:")),
+            }
+        }
+        if !cfg!(debug_assertions) && self.update_staged.is_none() && self.update_check.is_none() && Instant::now() >= self.next_update_check {
+            let (tx, rx) = mpsc::channel();
+            self.update_check = Some(rx);
+            self.update_message = self.t("Buscando actualizaciones...", "Checking for updates...").into();
+            self.next_update_check = Instant::now() + Duration::from_secs(6 * 60 * 60);
+            let ctx = ctx.clone();
+            std::thread::spawn(move || { let _ = tx.send(crate::updater::check()); ctx.request_repaint(); });
+        }
+        ctx.request_repaint_after(Duration::from_secs(60));
+    }
+
     fn top_bar(&mut self, ctx: &egui::Context) {
         let p = self.palette;
         egui::TopBottomPanel::top("topbar")
@@ -1688,6 +1720,7 @@ impl App {
                                 open_url(RELEASES_URL);
                             }
                         });
+                        if !self.update_message.is_empty() { ui.label(&self.update_message); }
                     });
 
                     section(ui, &p, self.t("Apariencia", "Appearance"), |ui| {

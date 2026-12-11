@@ -89,7 +89,7 @@ File tools are confined to the project folder (`/workspace`), refuse `..` and `.
 
 ### Architecture
 
-A single native binary with no account, telemetry or background service. Everything stays on your computer unless you paste it somewhere yourself or turn on mobile access.
+A single native application with no account, telemetry or background service. It checks GitHub for updates; project content stays on your computer unless you paste it somewhere yourself or turn on mobile access.
 
 ```mermaid
 flowchart LR
@@ -161,7 +161,7 @@ Everything is stored locally in `%APPDATA%\Programming-with-anything\native\work
 
 On Windows x64, run the direct EXE, or extract the ZIP and run the same executable. The app runs without installation or administrator rights. For macOS and Linux, check the release assets for platform packages. On macOS, extract the universal ZIP and open **Programming with anything.app**. On Linux, extract the TAR.GZ for your architecture and run `programming-with-anything` from the extracted folder.
 
-To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier Electron app, download the ZIP manually. The native app can import compatible projects and chats from that version.
+The app checks for newer releases when it starts and periodically while it is open. It downloads a matching portable release, verifies its SHA-256 against GitHub's release metadata, and applies it when you close the app; open it again to use the update. The application folder must be writable. Your projects and chats stay in your user profile. Versions through 0.2.3 do not have the updater and must be replaced manually once. If you are switching from the earlier Electron app, download the portable package manually. The native app can import compatible projects and chats from that version.
 
 An unsigned Windows executable can show “Unknown publisher” or a SmartScreen warning. On macOS, an app without Developer ID notarization may be blocked by Gatekeeper. Verify the downloads against the checksum files on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest). See the [Code signing policy](docs/release-signing.md) for publisher verification.
 
