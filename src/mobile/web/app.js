@@ -6,15 +6,11 @@
   const $ = (id) => document.getElementById(id);
   const es = (navigator.language || '').toLowerCase().startsWith('es');
   const T = {
-    loginSub: ['Acceso móvil a tu espacio de trabajo', 'Mobile access to your workspace'],
     keyLabel: ['Clave de acceso', 'Access key'],
     enter: ['Entrar', 'Sign in'],
-    secure: ['La clave nunca viaja: se verifica con SHA-256 y un reto de un solo uso.', 'The key never travels: it is checked with SHA-256 and a single-use challenge.'],
-    remote: ['Control remoto', 'Remote control'],
     newChat: ['Nuevo chat', 'New chat'],
     logout: ['Cerrar sesión', 'Sign out'],
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
-    emptyHint: ['Elige un proyecto y escribe tu petición. Escribe / para usar una habilidad.', 'Pick a project and type your request. Type / to use a skill.'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
     ask: ['Pregunta lo que quieras...', 'Ask anything...'],
     full: ['Acceso completo', 'Full access'],
@@ -22,17 +18,19 @@
     approval: ['Ejecutar con aprobación', 'Run with approval'],
     approvalHint: ['Cada edición y comando espera tu aprobación.', 'Every edit and command waits for your approval.'],
     readOnly: ['Solo lectura', 'Read only'],
+    fullShort: ['Completo', 'Full'],
+    approvalShort: ['Con aprobación', 'Approval'],
     readOnlyHint: ['Solo lee y busca.', 'Only reads and searches.'],
     badKey: ['La clave debe tener 20 caracteres.', 'The key has 20 characters.'],
     wrongKey: ['Clave incorrecta.', 'Wrong key.'],
     slow: ['Demasiados intentos. Espera {s} s.', 'Too many attempts. Wait {s} s.'],
     locked: ['Acceso bloqueado. Genera una clave nueva en el computador.', 'Access locked. Generate a new key on the computer.'],
-    noCrypto: ['Este navegador no permite verificar la clave de forma segura.', 'This browser cannot check the key securely.'],
+    noCrypto: ['Abre el link en Chrome o Safari.', 'Open the link in Chrome or Safari.'],
     offline: ['Sin conexión con el computador.', 'No connection to the computer.'],
     pickProject: ['Primero elige un proyecto.', 'Pick a project first.'],
     noChats: ['Sin chats todavía', 'No chats yet'],
     promptReady: ['Prompt listo para tu agente', 'Prompt ready for your agent'],
-    promptSize: ['{n} caracteres · cópialo y pégalo en tu IA', '{n} characters · copy it and paste it into your AI'],
+    promptSize: ['{n} caracteres', '{n} characters'],
     copy: ['Copiar prompt', 'Copy prompt'],
     view: ['Ver', 'View'],
     hide: ['Ocultar', 'Hide'],
@@ -50,7 +48,6 @@
     approveAll: ['Aprobar todo', 'Approve all'],
     sent: ['Petición creada en el computador.', 'Request created on the computer.'],
     processed: ['Respuesta procesada.', 'Reply processed.'],
-    resultsReady: ['Resultados listos: copia el prompt y envíalo a tu agente.', 'Results ready: copy the prompt and send it to your agent.'],
     skills: ['Habilidades', 'Skills'],
     noSkills: ['No hay habilidades con ese nombre.', 'No skills with that name.'],
     read: ['Leído', 'Read'], find: ['Búsqueda', 'Searched'], apply_patch: ['Edición', 'Edited'],
@@ -260,13 +257,16 @@
   function renderTop() {
     const proj = S.projects.find((p) => p.id === S.project);
     const chat = proj && proj.chats.find((c) => c.id === S.chat);
-    $('title').textContent = chat ? chat.title || t('newChat') : 'Programming with anything';
+    $('top-logo').hidden = !!chat;
+    $('top-title').hidden = !chat;
+    $('title').textContent = chat ? chat.title || t('newChat') : '';
     $('subtitle').textContent = proj ? proj.name : '';
     $('project-name').textContent = proj ? proj.name : t('pickProject');
-    const label = { full: t('full'), approval: t('approval'), read_only: t('readOnly') }[S.access] || '';
+    const label = { full: t('fullShort'), approval: t('approvalShort'), read_only: t('readOnly') }[S.access] || '';
     $('access-label').textContent = label;
     document.querySelectorAll('#access-menu button').forEach((b) => b.classList.toggle('on', b.dataset.access === S.access));
-    $('empty-hint').textContent = S.projects.length ? t('emptyHint') : t('noProjects');
+    $('empty-hint').textContent = t('noProjects');
+    $('empty-hint').hidden = S.projects.length > 0;
   }
   function renderDrawer() {
     const nav = $('projects');
@@ -281,6 +281,7 @@
         S.chat = null;
         S.data = null;
         S.v = 0;
+        closeDrawer();
         renderDrawer();
         renderTop();
         renderChat();
@@ -734,14 +735,22 @@
   });
 
   // ---------- boot ----------
+  // The launch animation plays once per visit, like the desktop app.
   const started = Date.now();
+  const played = sessionStorage.getItem('intro') === '1';
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const introMs = played || reduced ? 0 : 2350;
+  if (introMs) {
+    sessionStorage.setItem('intro', '1');
+    $('boot').classList.add('play');
+  }
   (async () => {
     let signedIn = false;
     try {
       await api('/api/session');
       signedIn = true;
     } catch { signedIn = false; }
-    await new Promise((r) => setTimeout(r, Math.max(0, 750 - (Date.now() - started))));
+    await new Promise((r) => setTimeout(r, Math.max(0, introMs - (Date.now() - started))));
     $('boot').classList.add('done');
     if (signedIn) showApp().catch((err) => toast(err.message));
     else showLogin();

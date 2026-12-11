@@ -18,15 +18,13 @@
 </head>
 <body>
 <div id="boot" class="boot" aria-hidden="true">
-  <div class="boot-mark"><img src="/logo.png" alt=""></div>
+  <!--intro-->
 </div>
 
 <main id="login" class="login" hidden>
   <div class="login-glow" aria-hidden="true"></div>
   <section class="login-card">
-    <div class="mark"><span class="mark-ring"></span><img src="/logo.png" alt="Programming with anything"></div>
-    <h1>Programming with anything</h1>
-    <p class="login-sub" data-i18n="loginSub">Acceso móvil a tu espacio de trabajo</p>
+    <img class="wordmark" src="/wordmark.png" alt="Programming with anything">
     <form id="login-form" autocomplete="off" novalidate>
       <label for="key" data-i18n="keyLabel">Clave de acceso</label>
       <input id="key" name="key" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false"
@@ -34,15 +32,15 @@
       <button id="login-btn" class="btn-primary" type="submit"><span class="btn-label" data-i18n="enter">Entrar</span><span class="spinner" aria-hidden="true"></span></button>
       <p id="login-msg" class="login-msg" role="alert"></p>
     </form>
-    <p class="login-foot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z"/></svg><span data-i18n="secure">La clave nunca viaja: se verifica con SHA-256 y un reto de un solo uso.</span></p>
   </section>
 </main>
 
 <div id="app" class="app" hidden>
   <header class="top">
     <button id="menu-btn" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
-    <div class="top-title">
-      <strong id="title">Programming with anything</strong>
+    <img id="top-logo" class="top-logo" src="/wordmark.png" alt="Programming with anything">
+    <div id="top-title" class="top-title" hidden>
+      <strong id="title"></strong>
       <span id="subtitle"></span>
     </div>
     <button id="access-btn" class="pill" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><span id="access-label"></span></button>
@@ -56,8 +54,7 @@
 
   <aside id="drawer" class="drawer" aria-hidden="true">
     <div class="drawer-head">
-      <img src="/logo.png" alt="" class="drawer-logo">
-      <div><strong>Programming with anything</strong><small data-i18n="remote">Control remoto</small></div>
+      <img src="/wordmark.png" alt="Programming with anything" class="drawer-logo">
     </div>
     <button id="new-chat" class="row-btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat">Nuevo chat</span></button>
     <nav id="projects" class="projects"></nav>
@@ -69,7 +66,7 @@
     <div id="empty" class="empty">
       <img src="/logo.png" alt="" class="empty-logo">
       <h2 id="empty-title" data-i18n="emptyTitle">¿En qué deberíamos trabajar?</h2>
-      <p id="empty-hint" data-i18n="emptyHint">Elige un proyecto y escribe tu petición. Escribe / para usar una habilidad.</p>
+      <p id="empty-hint" hidden></p>
     </div>
     <div id="messages" class="messages"></div>
     <div id="cards"></div>

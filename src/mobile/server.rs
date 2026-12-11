@@ -24,6 +24,23 @@ const SCRIPT: &str = include_str!("web/app.js");
 const STYLE: &str = include_str!("web/app.css");
 const LOGO: &[u8] = include_bytes!("../../assets/mark-dark.png");
 const ICON: &[u8] = include_bytes!("web/icon-192.png");
+const WORDMARK: &[u8] = include_bytes!("../../assets/wordmark-dark.png");
+const INTRO: &str = include_str!("../../brand/intro.svg");
+
+/// The page with the launch animation (brand/intro.svg) inlined, so the site's
+/// stylesheet can animate each glyph exactly like the desktop splash.
+fn index() -> &'static str {
+    static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PAGE.get_or_init(|| {
+        let svg: String = INTRO
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("<!--"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replacen("<svg ", "<svg id=\"intro\" role=\"img\" aria-label=\"Programming with anything\" ", 1);
+        INDEX.replacen("<!--intro-->", &svg, 1)
+    })
+}
 
 const SECURITY_HEADERS: &str = "X-Content-Type-Options: nosniff\r\n\
 X-Frame-Options: DENY\r\n\
@@ -318,10 +335,11 @@ fn handle(shared: &Shared, stream: TcpStream) {
 
     if request.method == "GET" {
         match request.path.as_str() {
-            "/" | "/index.html" => return serve(&stream, "text/html; charset=utf-8", INDEX.as_bytes()),
+            "/" | "/index.html" => return serve(&stream, "text/html; charset=utf-8", index().as_bytes()),
             "/app.js" => return serve(&stream, "text/javascript; charset=utf-8", SCRIPT.as_bytes()),
             "/app.css" => return serve(&stream, "text/css; charset=utf-8", STYLE.as_bytes()),
             "/logo.png" => return serve(&stream, "image/png", LOGO),
+            "/wordmark.png" => return serve(&stream, "image/png", WORDMARK),
             "/icon.png" | "/favicon.ico" => return serve(&stream, "image/png", ICON),
             "/manifest.webmanifest" => {
                 let manifest = json!({
@@ -527,6 +545,8 @@ mod tests {
         assert!(page.starts_with("HTTP/1.1 200"));
         assert!(page.contains("Content-Security-Policy: default-src 'none'"));
         assert!(page.contains("X-Frame-Options: DENY"));
+        assert!(page.contains("<svg id=\"intro\"") && page.contains("id=\"subtitle\""));
+        assert!(!page.contains("<!--intro-->"));
 
         // DNS rebinding: an unknown Host is refused.
         assert!(send(port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n").starts_with("HTTP/1.1 421"));
@@ -572,7 +592,8 @@ mod tests {
 
     /// Manual check with the network: installs cloudflared if needed, opens a real
     /// quick tunnel and keeps it up for `PWA_TUNNEL_SECONDS` (default 120) with
-    /// sample data. Run with `cargo test live_tunnel -- --ignored --nocapture`.
+    /// sample data (`PWA_LOCAL_ONLY=1` skips the tunnel). Run with
+    /// `cargo test live_tunnel -- --ignored --nocapture`.
     #[test]
     #[ignore = "needs the internet and opens a public tunnel"]
     fn live_tunnel() {
@@ -594,13 +615,18 @@ mod tests {
                 let _ = call.reply.send(Ok(answer));
             }
         });
+        let seconds = std::env::var("PWA_TUNNEL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
+        if std::env::var_os("PWA_LOCAL_ONLY").is_some() {
+            println!("KEY: {key}\nLOCAL: http://127.0.0.1:{}", server.port);
+            std::thread::sleep(Duration::from_secs(seconds));
+            return;
+        }
         let dir = crate::history::data_dir().unwrap().join("Programming-with-anything").join("tools");
         let program = super::super::tunnel::ensure(&dir, &|stage| println!("stage: {stage:?}")).unwrap();
         println!("cloudflared: {}", program.display());
         let tunnel = super::super::tunnel::Tunnel::open(&program, server.port).unwrap();
         server.set_public_url(&tunnel.url);
         println!("URL: {}\nKEY: {key}\nLOCAL: http://127.0.0.1:{}", tunnel.url, server.port);
-        let seconds = std::env::var("PWA_TUNNEL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
         std::thread::sleep(Duration::from_secs(seconds));
         drop(tunnel);
     }

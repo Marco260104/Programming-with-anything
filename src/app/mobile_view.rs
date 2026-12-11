@@ -234,7 +234,7 @@ impl App {
         let p = self.palette;
         let active = self.mobile.active();
         let busy = self.mobile.busy();
-        let label = self.t("Acceso móvil", "Mobile access");
+        let label = if active { self.t("Móvil activo", "Mobile on") } else { self.t("Acceso móvil", "Mobile access") };
         let font = theme::semibold(px(11.0));
         let galley = ui.painter().layout_no_wrap(label.to_owned(), font, p.ink);
         let (rect, response) = ui.allocate_exact_size(egui::vec2(galley.size().x + 44.0, 30.0), Sense::click());
@@ -324,10 +324,9 @@ impl App {
     fn mobile_intro(&mut self, ui: &mut Ui, error: Option<String>) {
         let p = self.palette;
         let points = [
-            (ph::GLOBE_SIMPLE, self.t("Se abre un túnel temporal y cifrado de Cloudflare hacia esta app. No necesitas cuenta ni abrir puertos.", "A temporary, encrypted Cloudflare tunnel to this app opens. No account or open ports needed.")),
-            (ph::KEY, self.t("Se genera una clave nueva. Solo se guarda su hash SHA-256 y el celular la prueba con un reto de un solo uso.", "A new key is generated. Only its SHA-256 hash is kept, and the phone proves it with a single-use challenge.")),
-            (ph::DEVICE_MOBILE, self.t("En el celular verás tus proyectos y chats como en un chat de IA: envía peticiones, pega respuestas y aprueba cambios.", "On the phone you get your projects and chats like an AI chat: send requests, paste replies and approve changes.")),
-            (ph::DOWNLOAD_SIMPLE, self.t("Si falta cloudflared se descarga una sola vez desde Cloudflare y se verifica su SHA-256.", "If cloudflared is missing it is downloaded once from Cloudflare and its SHA-256 is verified.")),
+            (ph::LINK, self.t("Genera un link privado.", "Generate a private link.")),
+            (ph::QR_CODE, self.t("Ábrelo en el celular o escanea el código.", "Open it on your phone or scan the code.")),
+            (ph::KEY, self.t("Entra con la clave que aparece aquí.", "Sign in with the key shown here.")),
         ];
         for (icon, text) in points {
             ui.horizontal(|ui| {
@@ -364,11 +363,11 @@ impl App {
     fn mobile_progress(&mut self, ui: &mut Ui, stage: Stage, es: bool) {
         let p = self.palette;
         let stages = [
-            (Stage::Checking, if es { "Verificando cloudflared" } else { "Checking cloudflared" }),
-            (Stage::Downloading, if es { "Descargando cloudflared (solo la primera vez)" } else { "Downloading cloudflared (first time only)" }),
-            (Stage::Verifying, if es { "Verificando SHA-256 de la descarga" } else { "Verifying the download's SHA-256" }),
-            (Stage::Starting, if es { "Iniciando el servidor local seguro" } else { "Starting the secure local server" }),
-            (Stage::Connecting, if es { "Abriendo el túnel de Cloudflare" } else { "Opening the Cloudflare tunnel" }),
+            (Stage::Checking, if es { "Preparando" } else { "Preparing" }),
+            (Stage::Downloading, if es { "Descargando componentes (solo la primera vez)" } else { "Downloading components (first time only)" }),
+            (Stage::Verifying, if es { "Comprobando la descarga" } else { "Checking the download" }),
+            (Stage::Starting, if es { "Iniciando" } else { "Starting" }),
+            (Stage::Connecting, if es { "Creando el link" } else { "Creating the link" }),
         ];
         let current = stages.iter().position(|(s, _)| *s == stage).unwrap_or(0);
         let time = ui.input(|i| i.time) as f32;
@@ -432,7 +431,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(egui_phosphor::fill::CIRCLE).font(theme::icon_fill(9.0)).color(p.green));
-                    ui.label(RichText::new(self.t("Túnel activo", "Tunnel is on")).font(theme::semibold(px(11.5))).color(p.green));
+                    ui.label(RichText::new(self.t("Activo", "On")).font(theme::semibold(px(11.5))).color(p.green));
                 });
                 ui.add_space(2.0);
                 ui.label(RichText::new(self.t("Escanea el código o abre el link en el celular.", "Scan the code or open the link on your phone.")).font(theme::ui(px(11.0))).color(p.soft));
@@ -478,8 +477,8 @@ impl App {
             self.notify(self.t("Copiado.", "Copied."));
         }
         ui.label(RichText::new(self.t(
-            "La clave no está en el link: escríbela en el celular. Caduca al detener el acceso o cerrar la app.",
-            "The key is not in the link: type it on the phone. It expires when you stop access or close the app.",
+            "El link y la clave dejan de funcionar al detener el acceso o cerrar la app.",
+            "The link and key stop working when you stop access or close the app.",
         )).font(theme::ui(px(10.5))).color(p.faint));
         ui.add_space(14.0);
         ui.horizontal(|ui| {
