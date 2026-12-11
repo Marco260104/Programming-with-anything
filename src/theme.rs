@@ -13,7 +13,7 @@ pub const fn px(css: f32) -> f32 {
     css * TEXT_SCALE
 }
 
-pub const TOPBAR_HEIGHT: f32 = 36.0;
+pub const TOPBAR_HEIGHT: f32 = 46.0;
 pub const SIDEBAR_WIDTH: f32 = 230.0;
 pub const RIGHT_PANEL_WIDTH: f32 = 340.0;
 pub const ICON: f32 = 17.0;

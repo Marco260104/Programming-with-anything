@@ -1,14 +1,21 @@
-# Programming with anything
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-white.png">
+    <img src="brand/wordmark.png" alt="Programming with anything" width="520">
+  </picture>
+</p>
+
+<h1 align="center">Programming with anything</h1>
 
 <p align="center"><strong>A light, native harness for coding with any AI chat.</strong></p>
 <p align="center">Pick a project folder, copy a ready-made prompt into the assistant you already use, paste its reply back, and let the app apply the edits and run the commands — under the access level you choose.</p>
 
 <p align="center">
-  <a href="https://github.com/Marco260104/programming-with-anything">Source</a> ·
+  <a href="https://github.com/Marco260104/Programming-with-anything">Source</a> ·
   <a href="https://t.me/neura_flok">Telegram community</a> ·
-  <a href="https://github.com/Marco260104/programming-with-anything/releases">Releases</a> ·
+  <a href="https://github.com/Marco260104/Programming-with-anything/releases">Releases</a> ·
   <a href="docs/setup.md">Setup guide</a> ·
-  <a href="https://github.com/Marco260104/programming-with-anything/issues">Report an issue</a>
+  <a href="https://github.com/Marco260104/Programming-with-anything/issues">Report an issue</a>
 </p>
 
 <p align="center">
@@ -40,8 +47,13 @@ File tools are confined to the project folder (`/workspace`), refuse `..` and `.
 - Skills discovered from `~/.agents/skills`, `~/.claude/skills`, `~/.programming-with-anything/skills` and the project's own skill folders.
 - Standing instructions, reply language, dark and light themes.
 - Import of projects and chats from the earlier Electron version.
+- A short launch animation of the wordmark (click or press a key to skip).
 
 Everything is stored locally in `%APPDATA%\Programming-with-anything\native\workspace.json` (or the platform equivalent). The app has no account, telemetry or network service of its own.
+
+## Install
+
+Download `Programming-with-anything-Setup-x64.exe` from the [latest release](https://github.com/Marco260104/Programming-with-anything/releases/latest) and run it. It installs per user (no administrator rights), adds Start menu and desktop shortcuts, and can be removed from **Settings → Apps**. The installer is currently unsigned, so Windows SmartScreen may ask for confirmation.
 
 ## Build from source
 
@@ -71,7 +83,7 @@ Pull requests target `develop`. Please read [CONTRIBUTING.md](CONTRIBUTING.md) a
 
 ## Credits
 
-**Creator and maintainer:** [Marco Torres (@Marco260104)](https://github.com/Marco260104). Contributors are listed in the [GitHub contributors graph](https://github.com/Marco260104/programming-with-anything/graphs/contributors). Third-party components keep their own licenses; see [NOTICE](NOTICE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+**Creator and maintainer:** [Marco Torres (@Marco260104)](https://github.com/Marco260104). Contributors are listed in the [GitHub contributors graph](https://github.com/Marco260104/Programming-with-anything/graphs/contributors). Third-party components keep their own licenses; see [NOTICE](NOTICE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## License
 
