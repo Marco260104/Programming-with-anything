@@ -2340,13 +2340,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "programming-with-anything-setup"
-version = "0.2.0"
-dependencies = [
- "winresource",
-]
-
-[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

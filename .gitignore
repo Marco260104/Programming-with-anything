@@ -31,5 +31,5 @@ proof-*.txt
 /outputs/
 /.private-attachments/
 
-# Installer output.
+# Portable package output.
 /dist/

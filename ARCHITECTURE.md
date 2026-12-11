@@ -18,9 +18,9 @@ Programming with anything is a single native Rust binary built with [eframe/egui
 | `terminal.rs` | A simple piped shell for the terminal panel. |
 | `splash.rs` | Launch animation: rasterizes each glyph of `brand/intro.svg` with resvg and replays the original CSS keyframes. |
 
-## Installer (`installer/`)
+## Portable distribution
 
-A second crate in the workspace builds `Programming-with-anything-Setup-x64.exe`, which embeds the release app. It installs per user to `%LOCALAPPDATA%\Programs\Programming-with-anything` (no administrator rights), creates Start menu and desktop shortcuts, and registers an uninstall entry under `HKCU`. The copied `uninstall.exe` removes the files, shortcuts and entry and keeps the user's workspace data. `scripts/build-installer.ps1` builds both crates and writes `dist/` with `SHA256SUMS.txt`.
+`scripts/build-portable.ps1` builds the Windows x64 binary and packages it with its license notices and a SHA-256 checksum. The executable runs from the extracted directory and keeps workspace data in the Windows user profile.
 
 ## Brand assets
 

@@ -1,0 +1,69 @@
+version: 2.1
+
+orbs:
+  win: circleci/windows@5.0.0
+
+jobs:
+  package-portable:
+    executor:
+      name: win/server-2022
+      size: medium
+    steps:
+      - checkout
+      - run:
+          name: Verify release tag and build Windows portable ZIP
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $ErrorActionPreference = 'Stop'
+            git fetch origin main:refs/remotes/origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not verify main.' }
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'The release commit must be on main.' }
+            $metadata = cargo metadata --no-deps --locked --format-version 1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $package = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'programming-with-anything'
+            if ($env:CIRCLE_TAG -ne "v$($package.version)") { throw 'Tag does not match the Cargo version.' }
+            cargo test --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            ./scripts/build-portable.ps1
+      - store_artifacts:
+          path: dist
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/Programming-with-anything-Portable-Windows-x64.zip
+            - dist/SHA256SUMS.txt
+  publish-portable:
+    docker:
+      - image: cimg/base:stable
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Verify and publish the release assets
+          command: |
+            test -n "$GH_TOKEN"
+            sudo apt-get update
+            sudo apt-get install -y gh
+            cd dist
+            sha256sum --check SHA256SUMS.txt
+            gh release create "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
+              --verify-tag --latest --title "Programming with anything $CIRCLE_TAG" \
+              --notes-file "../docs/release-notes/$CIRCLE_TAG.md" \
+              Programming-with-anything-Portable-Windows-x64.zip SHA256SUMS.txt
+
+workflows:
+  portable-release:
+    jobs:
+      - package-portable:
+          filters: &release-tags
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
+      - publish-portable:
+          context: neuraflok-release
+          requires:
+            - package-portable
+          filters: *release-tags
