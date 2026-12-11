@@ -1,0 +1,44 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+windows-portable:
+  tags:
+    - saas-windows-medium-amd64
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - |
+      $ErrorActionPreference = 'Stop'
+      $env:Path = (Join-Path $env:USERPROFILE '.cargo\bin') + ';' + $env:Path
+      if (!(Get-Command rustup -ErrorAction SilentlyContinue)) {
+        choco install rustup.install --yes --no-progress
+        if ($LASTEXITCODE -ne 0) { throw "rustup installation failed ($LASTEXITCODE)." }
+      }
+      $env:RUSTUP_TOOLCHAIN = '1.100.0-x86_64-pc-windows-msvc'
+      rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      if ($LASTEXITCODE -ne 0) { throw "Rust toolchain installation failed ($LASTEXITCODE)." }
+      if ($env:CI_COMMIT_TAG) {
+        $metadata = cargo metadata --locked --no-deps --format-version 1
+        if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed ($LASTEXITCODE)." }
+        $package = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'programming-with-anything'
+        if ($env:CI_COMMIT_TAG -ne "v$($package.version)") {
+          throw "The tag must match the Cargo package version."
+        }
+        $defaultRef = "refs/heads/$($env:CI_DEFAULT_BRANCH)"
+        git fetch --no-tags origin $defaultRef
+        if ($LASTEXITCODE -ne 0) { throw "Could not fetch the protected default branch." }
+        git merge-base --is-ancestor $env:CI_COMMIT_SHA FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "The release commit must be on the default branch." }
+      }
+      cargo test --locked
+      if ($LASTEXITCODE -ne 0) { throw "Cargo tests failed ($LASTEXITCODE)." }
+      ./scripts/build-portable.ps1
+  artifacts:
+    expire_in: 1 week
+    paths:
+      - dist/programming-with-anything.exe
+      - dist/Programming-with-anything-Portable-Windows-x64.zip
+      - dist/SHA256SUMS.txt

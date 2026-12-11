@@ -8,6 +8,12 @@ Programming with anything is preparing to apply for free code signing from [Sign
 
 The proposed signing process requires multifactor authentication for the maintainer accounts, a build with verifiable origin, and human approval before signing a release. Recheck the signed EXE and regenerate checksums before publishing. Do not replace the published contents of an existing version with a different binary.
 
+## Proposed GitLab.com build
+
+The project's GitHub repository remains its home and download location. A public GitLab.com build repository can receive the same reviewed source and release tags using ordinary Git pushes. The GitLab job runs tests and packages the Windows executable on a GitLab-hosted Windows runner. It does not publish artifacts to GitHub or submit them to SignPath.
+
+Before using it, protect the default branch and version tags in the GitLab project, confirm the hosted runner is available, and run a pipeline manually on the protected default branch. Use a successful GitLab job as build evidence in the application. If SignPath accepts the project, link its trusted GitLab.com integration to that build repository and require maintainer approval before signing. See [SignPath's GitLab integration](https://docs.signpath.io/trusted-build-systems/gitlab).
+
 ## Verify the publisher
 
 The Windows EXE has the product name in its metadata. Windows gets the verified publisher name from its Authenticode signature. A ZIP archive and its SHA-256 checksum allow integrity verification, while Windows still checks the signature on the executable. A valid public-trust signature identifies the publisher. SmartScreen can still warn about a new or unrecognized app.
