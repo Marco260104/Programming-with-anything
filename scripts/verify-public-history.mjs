@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const repositoryOwner = (process.env.GITHUB_REPOSITORY ?? '').split('/')[0]?.trim().toLowerCase() ?? '';
-const maintainerLogin = (process.env.NEURAFLOK_MAINTAINER_LOGIN ?? repositoryOwner).trim().toLowerCase();
+const maintainerLogin = (process.env.PROGRAMMING_WITH_ANYTHING_MAINTAINER_LOGIN ?? repositoryOwner).trim().toLowerCase();
 const safeMaintainerEmail = /^(?:\d+\+)?.*@users\.noreply\.github\.com$/i;
 
 // These patterns catch local Windows profiles and private session links without naming an account.
@@ -150,7 +150,7 @@ function githubRepositorySlug(url) {
 
 function publishedHistoryRef() {
   const remotes = String(runGit(['remote']).stdout).split(/\r?\n/).filter(Boolean);
-  const canonicalRepository = (process.env.NEURAFLOK_CANONICAL_REPOSITORY ?? process.env.GITHUB_REPOSITORY ?? '').trim().toLowerCase();
+  const canonicalRepository = (process.env.PROGRAMMING_WITH_ANYTHING_CANONICAL_REPOSITORY ?? process.env.GITHUB_REPOSITORY ?? '').trim().toLowerCase();
   const canonical = remotes.find((remote) => {
     const url = String(runGit(['remote', 'get-url', remote]).stdout).trim();
     return canonicalRepository && githubRepositorySlug(url) === canonicalRepository;

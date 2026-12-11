@@ -1,16 +1,29 @@
 # Changelog
 
-All notable NEURAFLOK changes are documented here.
+All notable Programming with anything changes are documented here.
 
-NEURAFLOK is licensed under the MIT License. See [LICENSE](LICENSE).
+Programming with anything is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - Unreleased
+
+### Changed
+
+- Rewrite Programming with anything as a single native Rust application (eframe/egui) that keeps the earlier design: custom title bar, sidebar, composer, fonts, colours and icon sizes.
+- Replace provider automation with a manual exchange: the app builds the full prompt (instructions, project tree, `AGENTS.md`, skills, response format), the person pastes it into any AI chat, then pastes the reply back to run its tools.
+- Keep only project chats; a project holds any number of chats. Existing chats send a summary of the earlier conversation, new chats send none.
+- Replace the model picker with the access level: Full access, Run with approval, or Read only.
+
+### Removed
+
+- The Electron app, the browser companion extension, the integrated browser, provider sessions and API connections.
 
 ## [0.1.18] - 2026-10-31
 
 ### Fixed
 
-- Use the multi-size NEURAFLOK ICO for packaged Windows taskbar windows and assign the installed app a fresh Windows shell identity so cached Electron artwork is not reused.
+- Use the multi-size Programming with anything ICO for packaged Windows taskbar windows and assign the installed app a fresh Windows shell identity so cached Electron artwork is not reused.
 
 ## [0.1.17] - 2026-10-30
 
@@ -35,8 +48,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ### Changed
 
-- Enlarge the NEURAFLOK mark in generated desktop and extension icons so it remains legible in small taskbar and launcher sizes.
-- Link the top-bar GitHub and Telegram buttons to the NEURAFLOK community destinations.
+- Enlarge the Programming with anything mark in generated desktop and extension icons so it remains legible in small taskbar and launcher sizes.
+- Link the top-bar GitHub and Telegram buttons to the Programming with anything community destinations.
 - Clarify API model routes for OpenAI, OpenRouter, DeepSeek, and compatible endpoints, plus project-size guidance for corporate use.
 - Let users configure an OpenAI-compatible API endpoint's name, request paths, authentication header/prefix, and securely stored extra headers.
 - Update the English privacy policy and terms in the repository and in the app.
