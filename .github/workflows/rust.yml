@@ -21,5 +21,6 @@ jobs:
           name: windows-portable-x64
           path: |
             dist/Programming-with-anything-Portable-Windows-x64.zip
+            dist/programming-with-anything.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error

@@ -19,6 +19,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Could not verify main.' }
             git merge-base --is-ancestor HEAD origin/main
             if ($LASTEXITCODE -ne 0) { throw 'The release commit must be on main.' }
+            if (!(Get-Command cargo -ErrorAction SilentlyContinue)) {
+              choco install rust -y --no-progress
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + $env:Path
+            }
             $metadata = cargo metadata --no-deps --locked --format-version 1
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $package = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'programming-with-anything'
@@ -32,7 +37,61 @@ jobs:
           root: .
           paths:
             - dist/Programming-with-anything-Portable-Windows-x64.zip
+            - dist/programming-with-anything.exe
             - dist/SHA256SUMS.txt
+  package-macos:
+    macos:
+      xcode: "27.1.0"
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Test and package macOS for Apple silicon and Intel
+          command: |
+            if ! command -v rustup >/dev/null; then
+              curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+              source "$HOME/.cargo/env"
+            fi
+            rustup default stable
+            cargo test --locked
+            bash scripts/build-portable-unix.sh
+      - store_artifacts:
+          path: dist
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/Programming-with-anything-Portable-macOS-universal.zip
+  package-linux:
+    parameters:
+      architecture:
+        type: enum
+        enum: [x64, arm64]
+      resource:
+        type: string
+    machine:
+      image: ubuntu-2404:current
+    resource_class: << parameters.resource >>
+    steps:
+      - checkout
+      - run:
+          name: Test and package Linux << parameters.architecture >>
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev
+            if ! command -v rustup >/dev/null; then
+              curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+              source "$HOME/.cargo/env"
+            fi
+            rustup default stable
+            cargo test --locked
+            bash scripts/build-portable-unix.sh
+            test -f dist/Programming-with-anything-Portable-Linux-<< parameters.architecture >>.tar.gz
+      - store_artifacts:
+          path: dist
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/Programming-with-anything-Portable-Linux-<< parameters.architecture >>.tar.gz
   publish-portable:
     docker:
       - image: cimg/base:stable
@@ -48,10 +107,14 @@ jobs:
             sudo apt-get install -y gh
             cd dist
             sha256sum --check SHA256SUMS.txt
+            sha256sum Programming-with-anything-Portable-macOS-universal.zip \
+              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz >> SHA256SUMS.txt
             gh release create "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
               --verify-tag --latest --title "Programming with anything $CIRCLE_TAG" \
               --notes-file "../docs/release-notes/$CIRCLE_TAG.md" \
-              Programming-with-anything-Portable-Windows-x64.zip SHA256SUMS.txt
+              programming-with-anything.exe Programming-with-anything-Portable-Windows-x64.zip \
+              Programming-with-anything-Portable-macOS-universal.zip \
+              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz SHA256SUMS.txt
 
 workflows:
   portable-release:
@@ -62,8 +125,23 @@ workflows:
               ignore: /.*/
             tags:
               only: /^v\d+\.\d+\.\d+$/
+      - package-macos:
+          filters: *release-tags
+      - package-linux:
+          name: package-linux-x64
+          architecture: x64
+          resource: medium
+          filters: *release-tags
+      - package-linux:
+          name: package-linux-arm64
+          architecture: arm64
+          resource: arm.medium
+          filters: *release-tags
       - publish-portable:
           context: neuraflok-release
           requires:
             - package-portable
+            - package-macos
+            - package-linux-x64
+            - package-linux-arm64
           filters: *release-tags
