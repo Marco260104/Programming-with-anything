@@ -63,6 +63,7 @@ PLIST
     install -d "$staging/$name"
     cargo build --release --locked --target-dir target
     install -m 755 target/release/programming-with-anything "$staging/$name/"
+    install -m 755 target/release/programming-with-anything "dist/programming-with-anything-linux-$arch"
     cp LICENSE NOTICE THIRD-PARTY-NOTICES.txt "$staging/$name/"
     tar -C "$staging" -czf "dist/$name.tar.gz" "$name"
     tar -tzf "dist/$name.tar.gz"
