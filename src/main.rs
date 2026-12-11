@@ -8,6 +8,7 @@ mod exchange;
 mod flow;
 mod history;
 mod skills;
+mod splash;
 mod terminal;
 mod theme;
 mod widgets;
