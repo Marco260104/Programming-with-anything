@@ -44,7 +44,6 @@
     wantsChanges: ['Aprobación requerida', 'Approval needed'],
     running: ['Ejecutando acciones', 'Running actions'],
     pending: ['{n} pendiente(s)', '{n} waiting'],
-    connected: ['Conectado', 'Connected'],
     project: ['Proyecto', 'Project'],
     projects: ['Proyectos', 'Projects'],
     access: ['Acceso', 'Access'],
@@ -265,7 +264,6 @@
     const chat = proj && proj.chats.find((c) => c.id === S.chat);
     $('crumb').textContent = proj ? t('project') + ' / ' + proj.name : t('pickProject');
     $('title').textContent = chat ? chat.title || t('newChat') : t('newChat');
-    $('project-name').textContent = t('connected') + (proj ? ' · ' + proj.name : '');
     const label = { full: t('fullShort'), approval: t('approvalShort'), read_only: t('readOnly') }[S.access] || '';
     $('access-label').textContent = label;
     $('access-icon').setAttribute('href', { full: '#i-shield-warn', approval: '#i-shield-check', read_only: '#i-eye' }[S.access] || '#i-shield-check');
