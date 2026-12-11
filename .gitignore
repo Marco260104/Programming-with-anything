@@ -30,3 +30,6 @@ TODO.md
 proof-*.txt
 /outputs/
 /.private-attachments/
+
+# Installer output.
+/dist/
