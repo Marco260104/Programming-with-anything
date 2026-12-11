@@ -421,7 +421,7 @@ fn handle(shared: &Shared, stream: TcpStream) {
 
 fn login_error(stream: &TcpStream, error: LoginError) {
     match error {
-        LoginError::Denied => self::error(stream, 401, "Wrong key"),
+        LoginError::Denied(left) => json_reply(stream, 401, &json!({ "error": "Wrong key", "left": left }), ""),
         LoginError::Slow(seconds) => json_reply(
             stream,
             429,

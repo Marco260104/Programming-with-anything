@@ -23,7 +23,8 @@
     readOnlyHint: ['Solo lee y busca.', 'Only reads and searches.'],
     badKey: ['La clave debe tener 20 caracteres.', 'The key has 20 characters.'],
     wrongKey: ['Clave incorrecta.', 'Wrong key.'],
-    slow: ['Demasiados intentos. Espera {s} s.', 'Too many attempts. Wait {s} s.'],
+    wrongKeyLeft: ['Clave incorrecta. Te quedan {n} intentos.', 'Wrong key. {n} tries left.'],
+    slow: ['Demasiados intentos. Espera {m} min o genera una clave nueva en el computador.', 'Too many attempts. Wait {m} min or generate a new key on the computer.'],
     locked: ['Acceso bloqueado. Genera una clave nueva en el computador.', 'Access locked. Generate a new key on the computer.'],
     noCrypto: ['Abre el link en Chrome o Safari.', 'Open the link in Chrome or Safari.'],
     offline: ['Sin conexión con el computador.', 'No connection to the computer.'],
@@ -179,25 +180,25 @@
   const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
   let aesKey = null;
   function saveSessionKey(raw) {
-    sessionStorage.setItem('pwa-key', b64(raw));
-    sessionStorage.setItem('pwa-seq', '0');
+    localStorage.setItem('pwa-key', b64(raw));
+    localStorage.setItem('pwa-seq', '0');
     aesKey = null;
   }
   function forgetSessionKey() {
-    sessionStorage.removeItem('pwa-key');
-    sessionStorage.removeItem('pwa-seq');
+    localStorage.removeItem('pwa-key');
+    localStorage.removeItem('pwa-seq');
     aesKey = null;
   }
   async function sessionAesKey() {
     if (aesKey) return aesKey;
-    const raw = sessionStorage.getItem('pwa-key');
+    const raw = localStorage.getItem('pwa-key');
     if (!raw) return null;
     aesKey = await crypto.subtle.importKey('raw', unb64(raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
     return aesKey;
   }
   function nextSeq() {
-    const seq = Number(sessionStorage.getItem('pwa-seq') || 0) + 1;
-    sessionStorage.setItem('pwa-seq', String(seq));
+    const seq = Number(localStorage.getItem('pwa-seq') || 0) + 1;
+    localStorage.setItem('pwa-seq', String(seq));
     return seq;
   }
 
@@ -268,8 +269,19 @@
   // ---------- login ----------
   const keyInput = $('key');
   keyInput.addEventListener('input', () => {
-    const raw = keyInput.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20);
-    keyInput.value = raw.replace(/(.{5})(?=.)/g, '$1-');
+    // Regroup as XXXXX-XXXXX-… but keep the cursor where the person is typing,
+    // so a letter in the middle can be fixed without retyping the rest.
+    const value = keyInput.value;
+    const caret = keyInput.selectionStart ?? value.length;
+    const before = value.slice(0, caret).toUpperCase().replace(/[^0-9A-Z]/g, '').length;
+    const raw = value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20);
+    const formatted = raw.replace(/(.{5})(?=.)/g, '$1-');
+    if (formatted !== value) {
+      keyInput.value = formatted;
+      const chars = Math.min(before, raw.length);
+      const pos = chars + Math.floor(Math.max(chars - 1, 0) / 5) + (chars > 0 && chars % 5 === 0 && chars < raw.length ? 1 : 0);
+      keyInput.setSelectionRange(pos, pos);
+    }
     $('login-msg').textContent = '';
     keyInput.classList.remove('shake');
   });
@@ -295,9 +307,12 @@
       keyInput.value = '';
       await showApp();
     } catch (err) {
-      if (err.status === 429) loginError(t('slow', { s: err.body.retry || 60 }));
+      if (err.status === 429) loginError(t('slow', { m: Math.ceil((err.body.retry || 60) / 60) }));
       else if (err.status === 423) loginError(t('locked'));
-      else if (err.status === 401) loginError(t('wrongKey'));
+      else if (err.status === 401) {
+        const left = err.body && err.body.left;
+        loginError(left === undefined ? t('wrongKey') : left > 0 ? t('wrongKeyLeft', { n: left }) : t('slow', { m: 15 }));
+      }
       else loginError(err.message);
     } finally {
       btn.classList.remove('loading');
@@ -890,8 +905,8 @@
     let signedIn = false;
     try {
       await api('/api/session');
-      // A session without its key (another tab, a cleared browser) cannot talk to the app.
-      signedIn = !!sessionStorage.getItem('pwa-key');
+      // A session without its key (a cleared browser) cannot talk to the app.
+      signedIn = !!localStorage.getItem('pwa-key');
     } catch { signedIn = false; }
     await new Promise((r) => setTimeout(r, Math.max(0, introMs - (Date.now() - started))));
     $('boot').classList.add('done');

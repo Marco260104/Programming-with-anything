@@ -107,8 +107,8 @@ pub fn normalize_key(key: &str) -> String {
 }
 
 pub enum LoginError {
-    /// Wrong proof or unknown nonce.
-    Denied,
+    /// Wrong proof or unknown nonce; this many tries are left before the client waits.
+    Denied(u32),
     /// Too many failures from this client; retry after this many seconds.
     Slow(u64),
     /// Too many failures overall: the login is closed until a new key is made.
@@ -213,7 +213,8 @@ impl Auth {
             self.global_failures += 1;
             let entry = self.failures.entry(client.to_owned()).or_insert(Failures { count: 0, first: Instant::now() });
             entry.count += 1;
-            return Err(if self.locked() { LoginError::Locked } else { LoginError::Denied });
+            let left = CLIENT_FAILURES.saturating_sub(entry.count);
+            return Err(if self.locked() { LoginError::Locked } else { LoginError::Denied(left) });
         }
         self.failures.remove(client);
         if self.sessions.len() >= MAX_SESSIONS
@@ -316,7 +317,7 @@ mod tests {
         let verifier = sha256(&[&unhex(&salt).unwrap(), normalize_key(&key).as_bytes()]);
         let proof = hex(&hmac_sha256(&verifier, &unhex(&nonce).unwrap()));
         assert!(auth.login("a", &nonce, &proof).is_ok());
-        assert!(matches!(auth.login("a", &nonce, &proof), Err(LoginError::Denied)));
+        assert!(matches!(auth.login("a", &nonce, &proof), Err(LoginError::Denied(_))));
     }
 
     #[test]
@@ -324,7 +325,7 @@ mod tests {
         let key = new_key();
         let mut auth = Auth::new(&key);
         for _ in 0..CLIENT_FAILURES {
-            assert!(matches!(prove(&mut auth, "WRONG-WRONG-WRONG-WRONG", "x"), Err(LoginError::Denied)));
+            assert!(matches!(prove(&mut auth, "WRONG-WRONG-WRONG-WRONG", "x"), Err(LoginError::Denied(_))));
         }
         assert!(matches!(auth.challenge("x"), Err(LoginError::Slow(_))));
         // Other clients still can, until the global limit closes the login.
