@@ -1,0 +1,35 @@
+[package]
+name = "programming-with-anything"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Programming with anything: native manual coding workspace"
+license = "Apache-2.0"
+repository = "https://github.com/Marco260104/programming-with-anything"
+
+[[bin]]
+name = "programming-with-anything"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+egui_extras = { version = "0.33.3", default-features = false, features = ["svg"] }
+egui-phosphor = { version = "0.11", default-features = false, features = ["regular", "fill"] }
+egui_commonmark = { version = "0.22", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+rfd = "0.18.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+regex = "1"
+sys-locale = "0.3"
+arboard = { version = "3.7", default-features = false }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

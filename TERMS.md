@@ -16,7 +16,7 @@ You are responsible for your provider accounts, API keys, model selection, usage
 
 ## Projects and local capabilities
 
-The current browser-session and local MCP workflow is designed for small project tasks. It can read or change files and run commands only when the corresponding project, folder, and capability have been made available in the app. These controls reduce accidental actions; they are not an operating-system sandbox or a security boundary against malicious code running as your user.
+The manual copy-and-paste workflow is designed for small project tasks. It can read or change files and run commands only inside the selected project folder and only as the chosen access level allows (Full access, Run with approval, or Read only). These controls reduce accidental actions; they are not an operating-system sandbox or a security boundary against malicious code running as your user.
 
 For large corporate repositories or workloads that require organization-wide access controls, audit, retention, or compliance guarantees, use your organization's approved direct model API or gateway and its enterprise controls. Programming with anything does not provide an enterprise control plane, compliance certification, or corporate service-level agreement. A direct API connection does not by itself make a workflow compliant; follow your organization's policies.
 

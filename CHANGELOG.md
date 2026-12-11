@@ -6,6 +6,19 @@ Programming with anything is licensed under the Apache License 2.0. See [LICENSE
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+### Changed
+
+- Rewrite Programming with anything as a single native Rust application (eframe/egui) that keeps the earlier design: custom title bar, sidebar, composer, fonts, colours and icon sizes.
+- Replace provider automation with a manual exchange: the app builds the full prompt (instructions, project tree, `AGENTS.md`, skills, response format), the person pastes it into any AI chat, then pastes the reply back to run its tools.
+- Keep only project chats; a project holds any number of chats. Existing chats send a summary of the earlier conversation, new chats send none.
+- Replace the model picker with the access level: Full access, Run with approval, or Read only.
+
+### Removed
+
+- The Electron app, the browser companion extension, the integrated browser, provider sessions and API connections.
+
 ## [0.1.18] - 2026-10-31
 
 ### Fixed

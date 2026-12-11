@@ -4,7 +4,7 @@ register: product
 
 ## Scene
 
-A developer at a desk lamp late at night, switching between local files and signed-in AI browser sessions. The workspace recedes like a well-made editor. One cyan signal marks send, selection, and the live connection.
+A developer at a desk lamp late at night, switching between local files and whatever AI chat they trust. The workspace recedes like a well-made editor. One cyan signal marks send, selection, and the live connection.
 
 ## Color
 

@@ -1,0 +1,1596 @@
+//! Local tools for a pasted Programming with anything reply. The caller approves each proposed patch.
+
+use regex::{Regex, RegexBuilder};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use tempfile::NamedTempFile;
+
+const MAX_TOOL_JSON: usize = 80_000;
+const MAX_CALLS: usize = 20;
+const MAX_READ: usize = 128 * 1024;
+const MAX_SOURCE: usize = 8 * 1024 * 1024;
+const MAX_SEARCH_SOURCE: usize = 512 * 1024;
+const MAX_SCANNED: usize = 10_000;
+const MAX_PATCH_FILES: usize = 20;
+const DEFAULT_EXCLUDES: &[&str] = &[
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    ".cache",
+    ".next",
+    ".venv",
+    "__pycache__",
+];
+
+type ToolResult<T> = Result<T, String>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    Read(ReadArgs),
+    Find(FindArgs),
+    ApplyPatch { patch: String },
+    ExecCommand(ExecArgs),
+    WriteStdin,
+    UpdatePlan(Value),
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ExecArgs {
+    pub cmd: String,
+    pub workdir: Option<String>,
+    #[serde(alias = "timeout")]
+    pub timeout_ms: Option<u64>,
+    #[serde(flatten)]
+    _extra: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ReadArgs {
+    paths: Vec<String>,
+    start_line: Option<usize>,
+    end_line: Option<usize>,
+    max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct FindArgs {
+    query: String,
+    path: Option<String>,
+    #[serde(default)]
+    mode: FindMode,
+    include: Option<String>,
+    exclude: Option<Vec<String>>,
+    #[serde(default)]
+    case_sensitive: bool,
+    #[serde(default)]
+    regex: bool,
+    max_results: Option<usize>,
+}
+
+#[derive(Debug, Default, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum FindMode {
+    #[default]
+    Name,
+    Content,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchArgs {
+    patch: String,
+}
+
+impl Action {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Read(_) => "read",
+            Self::Find(_) => "find",
+            Self::ApplyPatch { .. } => "apply_patch",
+            Self::ExecCommand(_) => "exec_command",
+            Self::WriteStdin => "write_stdin",
+            Self::UpdatePlan(_) => "update_plan",
+        }
+    }
+
+    /// Edits and commands change something outside the app; reads and plans do not.
+    pub fn requires_approval(&self) -> bool {
+        matches!(self, Self::ApplyPatch { .. } | Self::ExecCommand(_))
+    }
+
+    pub fn description(&self) -> String {
+        match self {
+            Self::Read(args) => args.paths.join(", "),
+            Self::Find(args) => format!(
+                "{} · {}",
+                args.path.as_deref().unwrap_or("/workspace"),
+                args.query
+            ),
+            Self::ApplyPatch { patch } => patch.clone(),
+            Self::ExecCommand(args) => args.cmd.clone(),
+            Self::WriteStdin => String::new(),
+            Self::UpdatePlan(plan) => plan_text(plan),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ParsedReply {
+    pub markdown: String,
+    pub actions: Vec<Action>,
+    pub diagnostics: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Envelope {
+    name: String,
+    arguments: Value,
+    id: Option<String>,
+}
+
+/// Only a complete, explicitly marked envelope can become a local action.
+pub fn parse_reply(source: &str) -> ParsedReply {
+    let mut reply = ParsedReply::default();
+    let mut seen_ids = HashSet::new();
+    let mut lines = source.split_inclusive('\n');
+    let mut prose_fence = None;
+    while let Some(line) = lines.next() {
+        let fence = markdown_fence(line);
+        if let Some((marker, width)) = prose_fence {
+            if fence.is_some_and(|(c, n, rest)| c == marker && n >= width && rest.is_empty()) {
+                prose_fence = None;
+            }
+            reply.markdown.push_str(line);
+            continue;
+        }
+        if let Some((marker, width, label)) = fence {
+            if label.eq_ignore_ascii_case("programming-with-anything-tool") {
+                let mut body = String::new();
+                let mut too_large = false;
+                let mut closed = false;
+                for next in lines.by_ref() {
+                    if markdown_fence(next)
+                        .is_some_and(|(c, n, rest)| c == marker && n >= width && rest.is_empty())
+                    {
+                        closed = true;
+                        break;
+                    }
+                    collect_body(&mut body, &mut too_large, next);
+                }
+                if closed && !too_large {
+                    add_envelope(&body, &mut reply, &mut seen_ids);
+                } else {
+                    add_diagnostic(&mut reply, "Invalid or incomplete programming-with-anything-tool fence.");
+                }
+                continue;
+            }
+            prose_fence = Some((marker, width));
+        }
+        let trimmed = line.trim();
+        if let Some(initial) = trimmed.strip_prefix("<programming-with-anything-tool>") {
+            let mut body = String::new();
+            let mut too_large = false;
+            let mut part = initial;
+            loop {
+                if let Some((json, after)) = part.rsplit_once("</programming-with-anything-tool>")
+                    && after.trim().is_empty()
+                {
+                    collect_body(&mut body, &mut too_large, json);
+                    if too_large {
+                        add_diagnostic(&mut reply, "Programming with anything tool call exceeds the size limit.");
+                    } else {
+                        add_envelope(&body, &mut reply, &mut seen_ids);
+                    }
+                    break;
+                }
+                collect_body(&mut body, &mut too_large, part);
+                if !part.ends_with('\n') {
+                    collect_body(&mut body, &mut too_large, "\n");
+                }
+                let Some(next) = lines.next() else {
+                    add_diagnostic(&mut reply, "Incomplete programming-with-anything-tool envelope.");
+                    break;
+                };
+                part = next;
+            }
+            continue;
+        }
+        reply.markdown.push_str(line);
+    }
+    reply.markdown = reply.markdown.trim().to_owned();
+    reply
+}
+
+fn markdown_fence(line: &str) -> Option<(char, usize, &str)> {
+    // A deeply indented fence is a displayed example, not a top-level tool instruction.
+    let stripped = line.trim_start_matches(' ');
+    if line.len() - stripped.len() > 3 {
+        return None;
+    }
+    let marker = stripped.chars().next()?;
+    if marker != '`' && marker != '~' {
+        return None;
+    }
+    let width = stripped.bytes().take_while(|&b| b == marker as u8).count();
+    (width >= 3).then(|| (marker, width, stripped[width..].trim()))
+}
+
+fn collect_body(body: &mut String, too_large: &mut bool, part: &str) {
+    if body.len() + part.len() > MAX_TOOL_JSON {
+        *too_large = true;
+    }
+    if !*too_large {
+        body.push_str(part);
+    }
+}
+
+fn add_diagnostic(reply: &mut ParsedReply, diagnostic: impl Into<String>) {
+    if reply.diagnostics.len() < MAX_CALLS {
+        reply.diagnostics.push(diagnostic.into());
+    }
+}
+
+fn add_envelope(body: &str, reply: &mut ParsedReply, seen_ids: &mut HashSet<String>) {
+    if reply.actions.len() >= MAX_CALLS {
+        add_diagnostic(reply, "Too many local tool calls in a single reply.");
+        return;
+    }
+    let parsed = serde_json::from_str::<Envelope>(body)
+        .map_err(|error| format!("Invalid programming-with-anything-tool JSON: {error}"))
+        .and_then(|envelope| {
+            let action = decode_action(envelope.name.trim(), envelope.arguments)?;
+            Ok((envelope.id, action))
+        });
+    match parsed {
+        Ok((id, action)) => {
+            if !reply.actions.contains(&action) && id.is_none_or(|id| seen_ids.insert(id)) {
+                reply.actions.push(action);
+            }
+        }
+        Err(error) => add_diagnostic(reply, error),
+    }
+}
+
+fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
+    let args = match args {
+        Value::String(text) => serde_json::from_str(&text)
+            .map_err(|error| format!("Invalid {name} arguments: {error}"))?,
+        args => args,
+    };
+    match name {
+        "read" => serde_json::from_value(args).map(Action::Read),
+        "find" => serde_json::from_value(args).map(Action::Find),
+        "apply_patch" => serde_json::from_value::<PatchArgs>(args)
+            .map(|args| Action::ApplyPatch { patch: args.patch }),
+        "exec_command" => serde_json::from_value(args).map(Action::ExecCommand),
+        "write_stdin" => return Ok(Action::WriteStdin),
+        "update_plan" => return Ok(Action::UpdatePlan(args)),
+        _ => {
+            return Err(format!(
+                "Unsupported local tool: {}",
+                &name[..name.floor_char_boundary(80)]
+            ));
+        }
+    }
+    .map_err(|error| format!("Invalid {name} arguments: {error}"))
+}
+
+pub fn format_result(name: &str, content: &str) -> String {
+    format!(
+        "```programming-with-anything-result\n{{\"name\":{},\"content\":{}}}\n```",
+        Value::String(name.to_owned()),
+        Value::String(content.to_owned()),
+    )
+}
+
+pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<String> {
+    if action.requires_approval() && !approved {
+        return Err("This patch requires the user's approval.".to_owned());
+    }
+    let workspace = Workspace::new(root)?;
+    match action {
+        Action::Read(args) => read_paths(&workspace, args),
+        Action::Find(args) => find(&workspace, args),
+        Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
+        Action::ExecCommand(args) => exec_command(&workspace, args),
+        Action::WriteStdin => Err("write_stdin is not available: exec_command runs each command to completion. Run the command again with all of its input.".to_owned()),
+        Action::UpdatePlan(plan) => Ok(format!("Plan updated.\n{}", plan_text(plan))),
+    }
+}
+
+const MAX_COMMAND_OUTPUT: usize = 40_000;
+const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// One line per step: `[x] done`, `[>] in progress`, `[ ] pending`.
+pub fn plan_text(plan: &Value) -> String {
+    let steps = plan.get("plan").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut out = String::new();
+    if let Some(note) = plan.get("explanation").and_then(Value::as_str) {
+        let _ = writeln!(out, "{note}");
+    }
+    for step in steps {
+        let text = step.get("step").and_then(Value::as_str).unwrap_or_default();
+        let mark = match step.get("status").and_then(Value::as_str) {
+            Some("completed") => "[x]",
+            Some("in_progress") => "[>]",
+            _ => "[ ]",
+        };
+        let _ = writeln!(out, "{mark} {text}");
+    }
+    out.trim_end().to_owned()
+}
+
+fn shell_command(cmd: &str) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("powershell.exe");
+        command
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", cmd])
+            .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", cmd]);
+        command
+    }
+}
+
+fn exec_command(workspace: &Workspace, args: &ExecArgs) -> ToolResult<String> {
+    use std::process::Stdio;
+    if args.cmd.trim().is_empty() {
+        return Err("exec_command needs a non-empty cmd.".to_owned());
+    }
+    let workdir = match args.workdir.as_deref() {
+        Some(dir) if !dir.trim().is_empty() => workspace.resolve_existing_dir(dir)?,
+        _ => workspace.root.clone(),
+    };
+    let timeout = args.timeout_ms.map(Duration::from_millis).unwrap_or(DEFAULT_COMMAND_TIMEOUT)
+        .min(Duration::from_secs(600));
+    let mut child = shell_command(&args.cmd)
+        .current_dir(&workdir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not start the command: {error}"))?;
+    let mut stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
+    let out = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(pipe) = stdout.as_mut() { let _ = pipe.read_to_end(&mut buffer); }
+        buffer
+    });
+    let err = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(pipe) = stderr.as_mut() { let _ = pipe.read_to_end(&mut buffer); }
+        buffer
+    });
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            break Some(status);
+        }
+        if started.elapsed() >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    let mut text = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    let errors = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
+    if !errors.trim().is_empty() {
+        if !text.is_empty() && !text.ends_with('\n') { text.push('\n'); }
+        text.push_str(&errors);
+    }
+    if text.len() > MAX_COMMAND_OUTPUT {
+        let cut = text.floor_char_boundary(MAX_COMMAND_OUTPUT);
+        text.truncate(cut);
+        text.push_str("\n… truncated");
+    }
+    let elapsed = started.elapsed().as_secs_f32();
+    Ok(match status {
+        Some(status) => format!(
+            "Exit code: {}\nWall time: {elapsed:.1} s\nOutput:\n{}",
+            status.code().map_or_else(|| "terminated".to_owned(), |code| code.to_string()),
+            text.trim_end()
+        ),
+        None => format!(
+            "Command timed out after {:.0} s and was stopped.\nOutput:\n{}",
+            timeout.as_secs_f32(),
+            text.trim_end()
+        ),
+    })
+}
+
+struct Workspace {
+    root: PathBuf,
+}
+
+impl Workspace {
+    fn new(root: &Path) -> ToolResult<Self> {
+        let root = root
+            .canonicalize()
+            .map_err(|error| format!("Cannot open workspace: {error}"))?;
+        if !root.is_dir() {
+            return Err("The selected workspace is not a folder.".to_owned());
+        }
+        Ok(Self { root })
+    }
+
+    fn resolve(&self, requested: &str) -> ToolResult<PathBuf> {
+        let normalized = requested.replace('\\', "/");
+        let relative = match normalized.as_str() {
+            "/workspace" => "",
+            text if text.starts_with("/workspace/") => &text["/workspace/".len()..],
+            text if text.starts_with('/') => {
+                return Err("Use a relative path or a path under /workspace.".to_owned());
+            }
+            text => text,
+        };
+        let mut target = self.root.clone();
+        for part in relative.split('/') {
+            if part.is_empty() || part == "." {
+                continue;
+            }
+            if part == ".." || part.eq_ignore_ascii_case(".git") || invalid_path_component(part) {
+                return Err(format!("Path is outside the local tool scope: {requested}"));
+            }
+            target.push(part);
+            match target.symlink_metadata() {
+                Ok(metadata) if is_redirect(&metadata) => {
+                    return Err(format!(
+                        "Linked or redirected paths are unsupported: {requested}"
+                    ));
+                }
+                Ok(_) => {
+                    let actual = target
+                        .canonicalize()
+                        .map_err(|error| format!("{requested}: {error}"))?;
+                    if actual.strip_prefix(&self.root).map_or(true, |relative| {
+                        relative.iter().any(|part| {
+                            part.to_str()
+                                .is_some_and(|part| part.eq_ignore_ascii_case(".git"))
+                        })
+                    }) {
+                        return Err(format!("Path leaves the workspace: {requested}"));
+                    }
+                    // Canonical casing is required when detecting aliases in multi-file patches.
+                    target = actual;
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("{requested}: {error}")),
+            }
+        }
+        Ok(target)
+    }
+
+    fn resolve_existing_dir(&self, requested: &str) -> ToolResult<PathBuf> {
+        let path = self.resolve(requested)?;
+        if path.is_dir() {
+            Ok(path)
+        } else {
+            Err(format!("workdir is not a folder in this project: {requested}"))
+        }
+    }
+
+    fn display(&self, path: &Path) -> String {
+        let relative = path
+            .strip_prefix(&self.root)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if relative.is_empty() {
+            "/workspace".to_owned()
+        } else {
+            format!("/workspace/{relative}")
+        }
+    }
+}
+
+fn invalid_path_component(part: &str) -> bool {
+    if part.ends_with([' ', '.'])
+        || part
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, ':' | '<' | '>' | '"' | '|' | '*' | '?'))
+    {
+        return true;
+    }
+    let base = part
+        .split('.')
+        .next()
+        .unwrap_or(part)
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(
+        base.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || base
+        .strip_prefix("COM")
+        .or_else(|| base.strip_prefix("LPT"))
+        .is_some_and(|n| {
+            matches!(
+                n,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+}
+
+fn is_redirect(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
+fn read_paths(workspace: &Workspace, args: &ReadArgs) -> ToolResult<String> {
+    if args.paths.is_empty() || args.paths.len() > MAX_CALLS {
+        return Err(format!("read requires 1–{MAX_CALLS} paths."));
+    }
+    checked_range(args.start_line, args.end_line)?;
+    let limit = args.max_bytes.unwrap_or(MAX_READ);
+    if !(1..=MAX_READ).contains(&limit) {
+        return Err(format!("max_bytes must be between 1 and {MAX_READ}."));
+    }
+    let mut output = String::new();
+    let mut successes = 0;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    for requested in &args.paths {
+        let (path, start, end) = path_range(requested, args.start_line, args.end_line);
+        let targets = match resolve_read_targets(workspace, path, deadline) {
+            Ok(paths) => paths,
+            Err(error) => {
+                let _ = writeln!(output, "--- {path} — ERROR ---\n{error}\n");
+                continue;
+            }
+        };
+        for target in targets {
+            if output.len() >= MAX_READ || Instant::now() >= deadline {
+                return Ok(with_notice(output, "(read output or time limit reached)"));
+            }
+            let file_limit = limit.min(MAX_READ - output.len());
+            match read_one(workspace, &target, start, end, file_limit) {
+                Ok(text) => {
+                    successes += 1;
+                    let _ = writeln!(output, "{text}\n");
+                }
+                Err(error) => {
+                    let name = workspace.display(&target);
+                    let _ = writeln!(output, "--- {name} — ERROR ---\n{error}\n");
+                }
+            }
+        }
+    }
+    if output.len() > MAX_READ {
+        output.truncate(output.floor_char_boundary(MAX_READ));
+    }
+    if successes == 0 {
+        Err(output.trim_end().to_owned())
+    } else {
+        Ok(output.trim_end().to_owned())
+    }
+}
+
+fn checked_range(start: Option<usize>, end: Option<usize>) -> ToolResult<()> {
+    if start == Some(0) || end == Some(0) || end.is_some_and(|last| last < start.unwrap_or(1)) {
+        return Err(
+            "Read line ranges are 1-based and must end at or after their start.".to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn path_range(
+    path: &str,
+    start: Option<usize>,
+    end: Option<usize>,
+) -> (&str, Option<usize>, Option<usize>) {
+    if let Some((base, suffix)) = path.rsplit_once(':') {
+        if let Some((first, last)) = suffix.split_once('-') {
+            if let (Ok(first), Ok(last)) = (first.parse(), last.parse()) {
+                return (base, Some(first), Some(last));
+            }
+        } else if let Ok(number) = suffix.parse() {
+            return (base, Some(number), Some(number));
+        }
+    }
+    (path, start, end)
+}
+
+fn resolve_read_targets(
+    workspace: &Workspace,
+    path: &str,
+    deadline: Instant,
+) -> ToolResult<Vec<PathBuf>> {
+    if !path.contains(['*', '?']) {
+        return Ok(vec![workspace.resolve(path)?]);
+    }
+    let path = path.replace('\\', "/");
+    let path = path.strip_prefix("/workspace/").unwrap_or(&path);
+    let path = path.strip_prefix("./").unwrap_or(path);
+    if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+        return Err("Glob paths must stay under /workspace.".to_owned());
+    }
+    let matcher = compile_glob(path)?;
+    let mut results = Vec::new();
+    walk(&workspace.root, &[], deadline, |candidate, _| {
+        if matcher.is_match(
+            workspace
+                .display(candidate)
+                .trim_start_matches("/workspace/"),
+        ) {
+            results.push(candidate.to_owned());
+        }
+        results.len() < MAX_CALLS
+    });
+    if results.is_empty() {
+        Err("No paths matched the glob.".to_owned())
+    } else {
+        Ok(results)
+    }
+}
+
+fn read_one(
+    workspace: &Workspace,
+    path: &Path,
+    start: Option<usize>,
+    end: Option<usize>,
+    limit: usize,
+) -> ToolResult<String> {
+    checked_range(start, end)?;
+    let display = workspace.display(path);
+    let path = workspace.resolve(&display)?;
+    let metadata = path.metadata().map_err(|error| error.to_string())?;
+    if metadata.is_dir() {
+        let entries = dir_entries(&path, MAX_SCANNED);
+        let mut output = format!("--- {display} — directory ---\n");
+        for (entry, metadata) in entries {
+            let Some(name) = entry.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let marker = if metadata.is_dir() { "/" } else { "" };
+            let _ = writeln!(output, "{name}{marker}");
+            if output.len() >= limit {
+                output.truncate(output.floor_char_boundary(limit));
+                return Ok(with_notice(output, "(directory listing truncated)"));
+            }
+        }
+        return Ok(output);
+    }
+    if !metadata.is_file() {
+        return Err("Path is not a regular file or folder.".to_owned());
+    }
+    let mut output = format!("--- {display} — {} bytes ---\n", metadata.len());
+    if metadata.len() > MAX_SOURCE as u64 {
+        return Ok(with_notice(output, "(large file omitted)"));
+    }
+    let Some(text) = read_source(&path, MAX_SOURCE)? else {
+        return Ok(with_notice(output, "(non-UTF-8 or binary file omitted)"));
+    };
+    let first = start.unwrap_or(1);
+    let last = end.unwrap_or(usize::MAX);
+    for (index, line) in text.lines().enumerate().skip(first - 1) {
+        let line_number = index + 1;
+        if line_number > last {
+            break;
+        }
+        let _ = writeln!(output, "{line_number}\t{line}");
+        if output.len() >= limit {
+            output.truncate(output.floor_char_boundary(limit));
+            return Ok(with_notice(output, "(file output truncated)"));
+        }
+    }
+    Ok(output)
+}
+
+fn read_source(path: &Path, limit: usize) -> ToolResult<Option<String>> {
+    let file = File::open(path).map_err(|error| format!("Could not read file: {error}"))?;
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read file: {error}"))?;
+    if bytes.len() > limit || bytes.contains(&0) {
+        return Ok(None);
+    }
+    Ok(String::from_utf8(bytes).ok())
+}
+
+fn with_notice(mut text: String, notice: &str) -> String {
+    let _ = write!(text, "\n{notice}");
+    text
+}
+
+fn find(workspace: &Workspace, args: &FindArgs) -> ToolResult<String> {
+    if args.query.trim().is_empty() || args.query.len() > 1000 {
+        return Err("find requires a nonempty query of at most 1,000 bytes.".to_owned());
+    }
+    if args.regex && args.mode != FindMode::Content {
+        return Err("regex=true is only valid with mode=content.".to_owned());
+    }
+    let limit = args.max_results.unwrap_or(50);
+    if !(1..=500).contains(&limit) {
+        return Err("max_results must be between 1 and 500.".to_owned());
+    }
+    let query = if args.regex {
+        args.query.clone()
+    } else {
+        regex::escape(&args.query)
+    };
+    let query = RegexBuilder::new(&query)
+        .case_insensitive(!args.case_sensitive)
+        .size_limit(512 * 1024)
+        .build()
+        .map_err(|error| format!("Invalid find regex: {error}"))?;
+    let filter = args.include.as_deref().map(compile_glob).transpose()?;
+    let excludes: Vec<&str> = args.exclude.as_ref().map_or_else(
+        || DEFAULT_EXCLUDES.to_vec(),
+        |values| values.iter().map(String::as_str).collect(),
+    );
+    if excludes.len() > 50
+        || excludes.iter().any(|pattern| {
+            pattern.is_empty()
+                || pattern.len() > 100
+                || pattern.contains(['/', '\\'])
+                || pattern.trim_end_matches('*').contains('*')
+                || pattern.ends_with("**")
+        })
+    {
+        return Err(
+            "exclude accepts up to 50 folder names or prefixes ending with one * character."
+                .to_owned(),
+        );
+    }
+    let start = workspace.resolve(args.path.as_deref().unwrap_or("/workspace"))?;
+    let metadata = start
+        .metadata()
+        .map_err(|error| format!("Could not open search path: {error}"))?;
+    let mut hits = Vec::new();
+    let mut count = 0;
+    let mut visit = |path: &Path, metadata: &fs::Metadata| {
+        if !metadata.is_file() {
+            return true;
+        }
+        count += 1;
+        let display = workspace.display(path);
+        let relative = display.trim_start_matches("/workspace/");
+        if filter
+            .as_ref()
+            .is_some_and(|pattern| !pattern.is_match(relative))
+        {
+            return true;
+        }
+        match args.mode {
+            FindMode::Name => {
+                if query.is_match(
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or(relative),
+                ) {
+                    hits.push(display);
+                }
+            }
+            FindMode::Content if metadata.len() <= MAX_SEARCH_SOURCE as u64 => {
+                if let Ok(path) = workspace.resolve(&display)
+                    && let Ok(Some(content)) = read_source(&path, MAX_SEARCH_SOURCE)
+                {
+                    for (index, line) in content.lines().enumerate() {
+                        if query.is_match(line) {
+                            let excerpt = &line[..line.floor_char_boundary(240)];
+                            hits.push(format!("{}:{}: {excerpt}", display, index + 1));
+                            if hits.len() >= limit {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            FindMode::Content => {}
+        }
+        hits.len() < limit
+    };
+    let completed = if metadata.is_file() {
+        visit(&start, &metadata)
+    } else if metadata.is_dir() {
+        walk(
+            &start,
+            &excludes,
+            Instant::now() + Duration::from_secs(4),
+            visit,
+        )
+    } else {
+        return Err("Search path is not a regular file or folder.".to_owned());
+    };
+    let mut result = if hits.is_empty() {
+        "No matches".to_owned()
+    } else {
+        format!("{} matches\n{}", hits.len(), hits.join("\n"))
+    };
+    result.truncate(result.floor_char_boundary(MAX_READ));
+    let _ = write!(
+        result,
+        "\n\nfiles_scanned: {count}\nresults_returned: {}",
+        hits.len()
+    );
+    if !completed {
+        result.push_str("\n(search scan, time or result limit reached)");
+    }
+    Ok(result)
+}
+
+fn compile_glob(pattern: &str) -> ToolResult<Regex> {
+    if pattern.len() > 200 || pattern.is_empty() {
+        return Err("Glob patterns must contain between 1 and 200 bytes.".to_owned());
+    }
+    let mut chars = pattern.chars().peekable();
+    let mut regex = String::from("^");
+    while let Some(ch) = chars.next() {
+        match ch {
+            '*' if chars.next_if_eq(&'*').is_some() => {
+                if chars.next_if_eq(&'/').is_some() {
+                    regex.push_str("(?:.*/)?");
+                } else {
+                    regex.push_str(".*");
+                }
+            }
+            '*' => regex.push_str("[^/]*"),
+            '?' => regex.push_str("[^/]"),
+            '\\' => regex.push('/'),
+            ch => regex.push_str(&regex::escape(&ch.to_string())),
+        }
+    }
+    regex.push('$');
+    Regex::new(&regex).map_err(|error| format!("Invalid glob: {error}"))
+}
+
+fn dir_entries(dir: &Path, limit: usize) -> Vec<(PathBuf, fs::Metadata)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<_> = entries
+        .take(limit)
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            if name.eq_ignore_ascii_case(".git") || invalid_path_component(name) {
+                return None;
+            }
+            let path = entry.path();
+            let metadata = path.symlink_metadata().ok()?;
+            if is_redirect(&metadata) {
+                None
+            } else {
+                Some((path, metadata))
+            }
+        })
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    entries
+}
+
+fn walk(
+    start: &Path,
+    excludes: &[&str],
+    deadline: Instant,
+    mut visit: impl FnMut(&Path, &fs::Metadata) -> bool,
+) -> bool {
+    let mut folders = vec![start.to_owned()];
+    let mut scanned = 0;
+    while let Some(dir) = folders.pop() {
+        if Instant::now() >= deadline || scanned >= MAX_SCANNED {
+            return false;
+        }
+        for (path, metadata) in dir_entries(&dir, MAX_SCANNED - scanned) {
+            if Instant::now() >= deadline || scanned >= MAX_SCANNED {
+                return false;
+            }
+            scanned += 1;
+            if metadata.is_dir() {
+                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                    continue;
+                };
+                if excludes.iter().any(|pattern| {
+                    pattern
+                        .strip_suffix('*')
+                        .map_or(name == *pattern, |prefix| name.starts_with(prefix))
+                }) {
+                    continue;
+                }
+                folders.push(path.clone());
+            }
+            if !visit(&path, &metadata) {
+                return false;
+            }
+        }
+    }
+    scanned < MAX_SCANNED
+}
+
+#[derive(Default)]
+struct Chunk<'a> {
+    after: Option<&'a str>,
+    eof: bool,
+    old: Vec<&'a str>,
+    new: Vec<(&'a str, Option<usize>)>,
+}
+
+enum Hunk<'a> {
+    Add(&'a str, String),
+    Delete(&'a str),
+    Update(&'a str, Option<&'a str>, Vec<Chunk<'a>>),
+}
+
+const BEGIN_PATCH: &str = "*** Begin Patch";
+const END_PATCH: &str = "*** End Patch";
+const END_FILE: &str = "*** End of File";
+
+fn parse_patch(patch: &str) -> ToolResult<Vec<Hunk<'_>>> {
+    let patch = patch.trim();
+    if patch.len() > MAX_TOOL_JSON || patch.as_bytes().contains(&0) {
+        return Err("Patch exceeds the size limit or contains a NUL byte.".to_owned());
+    }
+    let mut lines = patch.lines().peekable();
+    if lines.next() != Some(BEGIN_PATCH) {
+        return Err("Patch must begin with *** Begin Patch.".to_owned());
+    }
+    let mut hunks = Vec::new();
+    while let Some(line) = lines.next() {
+        let directive = line.trim_end();
+        if directive == END_PATCH && lines.next().is_none() && !hunks.is_empty() {
+            return Ok(hunks);
+        }
+        if hunks.len() >= MAX_PATCH_FILES {
+            return Err(format!(
+                "A patch may touch at most {MAX_PATCH_FILES} files."
+            ));
+        }
+        if let Some(path) = directive.strip_prefix("*** Add File: ") {
+            let mut content = String::new();
+            while let Some(added) = lines.peek().and_then(|line| line.strip_prefix('+')) {
+                let _ = writeln!(content, "{added}");
+                lines.next();
+            }
+            hunks.push(Hunk::Add(path, content));
+        } else if let Some(path) = directive.strip_prefix("*** Delete File: ") {
+            hunks.push(Hunk::Delete(path));
+        } else if let Some(path) = directive.strip_prefix("*** Update File: ") {
+            let target = lines
+                .peek()
+                .and_then(|line| line.strip_prefix("*** Move to: "))
+                .map(str::trim_end);
+            if target.is_some() {
+                lines.next();
+            }
+            let mut update = Vec::new();
+            let mut chunk = Chunk::default();
+            while let Some(&raw) = lines.peek() {
+                let marker = raw.trim_end();
+                if marker.starts_with("*** ") && marker != END_FILE {
+                    break;
+                }
+                lines.next();
+                if marker == "@@" || marker.starts_with("@@ ") {
+                    push_chunk(&mut update, std::mem::take(&mut chunk));
+                    chunk.after = marker.strip_prefix("@@ ");
+                } else if marker == END_FILE {
+                    if chunk.eof || (chunk.old.is_empty() && chunk.new.is_empty()) {
+                        return Err(format!("Unexpected {END_FILE} in {path}."));
+                    }
+                    chunk.eof = true;
+                } else if chunk.eof {
+                    return Err(format!(
+                        "Expected a new @@ section after {END_FILE} in {path}."
+                    ));
+                } else if let Some(added) = raw.strip_prefix('+') {
+                    chunk.new.push((added, None));
+                } else if let Some(removed) = raw.strip_prefix('-') {
+                    chunk.old.push(removed);
+                } else if let Some(context) = raw
+                    .strip_prefix(' ')
+                    .or_else(|| raw.is_empty().then_some(""))
+                {
+                    chunk.new.push((context, Some(chunk.old.len())));
+                    chunk.old.push(context);
+                } else {
+                    return Err(format!("Expected a context, + or - line in {path}."));
+                }
+            }
+            push_chunk(&mut update, chunk);
+            if update.is_empty() && target.is_none() {
+                return Err(format!("No update lines for {path}."));
+            }
+            hunks.push(Hunk::Update(path, target, update));
+        } else {
+            return Err(format!("Invalid patch header: {directive}"));
+        }
+    }
+    Err("Patch must end with *** End Patch.".to_owned())
+}
+
+fn push_chunk<'a>(update: &mut Vec<Chunk<'a>>, chunk: Chunk<'a>) {
+    if !chunk.old.is_empty() || !chunk.new.is_empty() {
+        update.push(chunk);
+    }
+}
+
+struct TextLine<'a> {
+    text: &'a str,
+    ending: &'a str,
+}
+
+fn split_text(source: &str) -> Vec<TextLine<'_>> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut iter = source.bytes().enumerate().peekable();
+    while let Some((offset, byte)) = iter.next() {
+        if byte != b'\r' && byte != b'\n' {
+            continue;
+        }
+        let width = if byte == b'\r' && iter.peek().is_some_and(|(_, next)| *next == b'\n') {
+            iter.next();
+            2
+        } else {
+            1
+        };
+        let end = offset + width;
+        lines.push(TextLine {
+            text: &source[start..offset],
+            ending: &source[offset..end],
+        });
+        start = end;
+    }
+    if start < source.len() {
+        lines.push(TextLine {
+            text: &source[start..],
+            ending: "",
+        });
+    }
+    lines
+}
+
+fn read_existing(path: &Path) -> ToolResult<String> {
+    read_source(path, MAX_SOURCE)?
+        .ok_or_else(|| "Patch targets must be UTF-8 text smaller than 8 MiB.".to_owned())
+}
+
+fn update_text(source: &str, chunks: &[Chunk<'_>]) -> ToolResult<String> {
+    if chunks.is_empty() {
+        return Ok(source.to_owned());
+    }
+    let original = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut lines = split_text(original);
+    let preferred = lines
+        .iter()
+        .find(|line| !line.ending.is_empty())
+        .map_or("\n", |line| line.ending);
+    let mut cursor = 0;
+    let mut edits = Vec::new();
+    for chunk in chunks {
+        if let Some(anchor) = chunk.after {
+            cursor = lines
+                .iter()
+                .enumerate()
+                .skip(cursor)
+                .find(|(_, row)| row.text == anchor)
+                .map(|(index, _)| index + 1)
+                .ok_or_else(|| format!("Context line not found: {anchor}"))?;
+        }
+        let from = if chunk.old.is_empty() && chunk.after.is_none() {
+            lines.len()
+        } else if chunk.old.is_empty() {
+            cursor
+        } else {
+            find_sequence(&lines, &chunk.old, cursor, chunk.eof).ok_or_else(|| {
+                format!(
+                    "Expected patch lines were not found, starting with: {}",
+                    chunk.old[0]
+                )
+            })?
+        };
+        let end = from + chunk.old.len();
+        let insert: Vec<_> = chunk
+            .new
+            .iter()
+            .map(|(text, previous)| TextLine {
+                text: previous.map_or(text, |index| lines[from + index].text),
+                ending: previous.map_or(preferred, |index| lines[from + index].ending),
+            })
+            .collect();
+        edits.push((from, end, insert));
+        cursor = end;
+    }
+    for (from, end, replacement) in edits.into_iter().rev() {
+        lines.splice(from..end, replacement);
+    }
+    let mut output = if original.len() == source.len() {
+        String::new()
+    } else {
+        String::from('\u{feff}')
+    };
+    for line in lines {
+        output.push_str(line.text);
+        output.push_str(if line.ending.is_empty() {
+            preferred
+        } else {
+            line.ending
+        });
+    }
+    Ok(output)
+}
+
+fn find_sequence(
+    lines: &[TextLine<'_>],
+    expected: &[&str],
+    cursor: usize,
+    eof: bool,
+) -> Option<usize> {
+    let last = lines.len().checked_sub(expected.len())?;
+    if cursor > last {
+        return None;
+    }
+    let first = if eof { last } else { cursor };
+    // KMP bounds the cost even when source and patch contain highly repetitive lines.
+    let mut prefixes = vec![0; expected.len()];
+    let mut matched = 0;
+    for index in 1..expected.len() {
+        while matched > 0 && expected[index] != expected[matched] {
+            matched = prefixes[matched - 1];
+        }
+        if expected[index] == expected[matched] {
+            matched += 1;
+        }
+        prefixes[index] = matched;
+    }
+    matched = 0;
+    for (index, line) in lines.iter().enumerate().skip(first) {
+        while matched > 0 && line.text != expected[matched] {
+            matched = prefixes[matched - 1];
+        }
+        if line.text == expected[matched] {
+            matched += 1;
+        }
+        if matched == expected.len() {
+            return Some(index + 1 - matched);
+        }
+    }
+    None
+}
+
+struct Change {
+    original: Option<String>,
+    updated: Option<String>,
+    permissions: Option<fs::Permissions>,
+}
+
+fn apply_patch(workspace: &Workspace, patch: &str) -> ToolResult<String> {
+    let hunks = parse_patch(patch)?;
+    let mut changes = BTreeMap::new();
+    let mut targets = HashSet::new();
+    for hunk in hunks {
+        match hunk {
+            Hunk::Add(name, updated) => {
+                let target = patch_target(workspace, name, &mut targets)?;
+                must_not_exist(&target)?;
+                changes.insert(
+                    target,
+                    Change {
+                        original: None,
+                        updated: Some(updated),
+                        permissions: None,
+                    },
+                );
+            }
+            Hunk::Delete(name) => {
+                let target = patch_target(workspace, name, &mut targets)?;
+                let (source, permissions) = patch_source(&target)?;
+                changes.insert(
+                    target,
+                    Change {
+                        original: Some(source),
+                        updated: None,
+                        permissions: Some(permissions),
+                    },
+                );
+            }
+            Hunk::Update(name, move_to, chunks) => {
+                let target = patch_target(workspace, name, &mut targets)?;
+                let (source, permissions) = patch_source(&target)?;
+                let updated =
+                    update_text(&source, &chunks).map_err(|error| format!("{name}: {error}"))?;
+                if let Some(destination) = move_to {
+                    let destination = patch_target(workspace, destination, &mut targets)?;
+                    must_not_exist(&destination)?;
+                    changes.insert(
+                        destination,
+                        Change {
+                            original: None,
+                            updated: Some(updated),
+                            permissions: Some(permissions.clone()),
+                        },
+                    );
+                    changes.insert(
+                        target,
+                        Change {
+                            original: Some(source),
+                            updated: None,
+                            permissions: Some(permissions),
+                        },
+                    );
+                } else {
+                    changes.insert(
+                        target,
+                        Change {
+                            original: Some(source),
+                            updated: Some(updated),
+                            permissions: Some(permissions),
+                        },
+                    );
+                }
+            }
+        }
+    }
+    commit_patch(workspace, &changes)?;
+    let mut result = String::from("Success. Changes applied:\n");
+    for (path, change) in changes {
+        let marker = match (change.original.is_some(), change.updated.is_some()) {
+            (true, true) => 'M',
+            (true, false) => 'D',
+            (false, _) => 'A',
+        };
+        let _ = writeln!(result, "{marker} {}", workspace.display(&path));
+    }
+    Ok(result.trim_end().to_owned())
+}
+
+fn patch_target(
+    workspace: &Workspace,
+    name: &str,
+    targets: &mut HashSet<String>,
+) -> ToolResult<PathBuf> {
+    let path = workspace.resolve(name)?;
+    if path == workspace.root {
+        return Err("The workspace root is a folder and cannot be patched.".to_owned());
+    }
+    let key = workspace.display(&path);
+    let key = if cfg!(windows) {
+        key.to_lowercase()
+    } else {
+        key
+    };
+    if !targets.insert(key) {
+        return Err(format!("A patch cannot touch the same path twice: {name}"));
+    }
+    Ok(path)
+}
+
+fn patch_source(path: &Path) -> ToolResult<(String, fs::Permissions)> {
+    let metadata = path
+        .symlink_metadata()
+        .map_err(|error| format!("Patch source does not exist: {error}"))?;
+    if !metadata.is_file() || is_redirect(&metadata) {
+        return Err("Patch source must be an existing regular file.".to_owned());
+    }
+    if metadata.permissions().readonly() {
+        return Err("Patch source is read-only.".to_owned());
+    }
+    Ok((read_existing(path)?, metadata.permissions()))
+}
+
+fn must_not_exist(path: &Path) -> ToolResult<()> {
+    match path.symlink_metadata() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+        Ok(_) => Err("The add or move destination already exists.".to_owned()),
+    }
+}
+
+fn commit_patch(workspace: &Workspace, changes: &BTreeMap<PathBuf, Change>) -> ToolResult<()> {
+    let mut committed: Vec<(&Path, &Change)> = Vec::new();
+    let mut directories = Vec::new();
+    // Validate every edit first. Write destinations before deleting move sources.
+    for (path, change) in changes
+        .iter()
+        .filter(|(_, change)| change.updated.is_some())
+        .chain(
+            changes
+                .iter()
+                .filter(|(_, change)| change.updated.is_none()),
+        )
+    {
+        let result = write_change(
+            workspace,
+            path,
+            change.original.as_deref(),
+            change.updated.as_deref(),
+            change.permissions.as_ref(),
+            &mut directories,
+        );
+        if let Err(error) = result {
+            let mut rollback_errors = Vec::new();
+            for (path, change) in committed.into_iter().rev() {
+                if let Err(error) = write_change(
+                    workspace,
+                    path,
+                    change.updated.as_deref(),
+                    change.original.as_deref(),
+                    change.permissions.as_ref(),
+                    &mut directories,
+                ) {
+                    rollback_errors.push(format!("{}: {error}", workspace.display(path)));
+                }
+            }
+            for directory in directories.iter().rev() {
+                let _ = fs::remove_dir(directory);
+            }
+            let mut message = format!("Patch failed for {}: {error}", workspace.display(path));
+            if !rollback_errors.is_empty() {
+                let _ = write!(
+                    message,
+                    "\nCould not restore: {}",
+                    rollback_errors.join("; ")
+                );
+            }
+            return Err(message);
+        }
+        committed.push((path.as_path(), change));
+    }
+    Ok(())
+}
+
+fn write_change(
+    workspace: &Workspace,
+    path: &Path,
+    expected: Option<&str>,
+    next: Option<&str>,
+    permissions: Option<&fs::Permissions>,
+    directories: &mut Vec<PathBuf>,
+) -> ToolResult<()> {
+    let virtual_path = workspace.display(path);
+    if workspace.resolve(&virtual_path)? != path {
+        return Err("Patch target changed before it could be written.".to_owned());
+    }
+    match expected {
+        Some(expected) if patch_source(path)?.0 != expected => {
+            return Err("File changed after the patch was prepared. Read it again.".to_owned());
+        }
+        Some(_) => {}
+        None => must_not_exist(path)?,
+    }
+    let Some(next) = next else {
+        return fs::remove_file(path).map_err(|error| error.to_string());
+    };
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Missing patch destination parent.".to_owned())?;
+    create_patch_dirs(workspace, parent, directories)?;
+    let mut file = NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    file.write_all(next.as_bytes())
+        .map_err(|error| error.to_string())?;
+    if let Some(permissions) = permissions {
+        file.as_file()
+            .set_permissions(permissions.clone())
+            .map_err(|error| error.to_string())?;
+    }
+    file.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    let result = if expected.is_some() {
+        file.persist(path)
+    } else {
+        file.persist_noclobber(path)
+    };
+    result.map(|_| ()).map_err(|error| error.to_string())
+}
+
+fn create_patch_dirs(
+    workspace: &Workspace,
+    parent: &Path,
+    directories: &mut Vec<PathBuf>,
+) -> ToolResult<()> {
+    let mut parent = parent.to_owned();
+    let mut missing = Vec::new();
+    while !parent.is_dir() {
+        if parent == workspace.root {
+            return Err("Workspace folder disappeared.".to_owned());
+        }
+        missing.push(parent.clone());
+        if !parent.pop() {
+            return Err("Workspace folder disappeared.".to_owned());
+        }
+    }
+    for dir in missing.into_iter().rev() {
+        let virtual_path = workspace.display(&dir);
+        if workspace.resolve(&virtual_path)? != dir {
+            return Err("Patch folder changed before it could be written.".to_owned());
+        }
+        fs::create_dir(&dir).map_err(|error| error.to_string())?;
+        directories.push(dir);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn action(name: &str, arguments: Value) -> Action {
+        decode_action(name, arguments).unwrap()
+    }
+
+    #[test]
+    fn consumes_only_complete_explicit_envelopes_and_preserves_markdown() {
+        let source = concat!(
+            "**Encontré una opción.**\n\n",
+            "```json\n{\"name\":\"read\",\"arguments\":{\"paths\":[\"ignored\"]}}\n```\n\n",
+            "```programming-with-anything-tool\n{\"name\":\"read\",\"arguments\":{\"paths\":[\"README.md\"]}}\n```\n",
+            "<programming-with-anything-tool>{\"name\":\"read\",\"arguments\":{\"paths\":[\"README.md\"]}}</programming-with-anything-tool>\n",
+            "```programming-with-anything-tool\n{\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"echo no\"}}\n```\n",
+            "Otro párrafo.\n",
+            "```programming-with-anything-tool\n{\"name\":\"read\""
+        );
+        let parsed = parse_reply(source);
+        assert_eq!(parsed.actions.len(), 2);
+        assert_eq!(parsed.actions[0].name(), "read");
+        assert_eq!(parsed.actions[1].name(), "exec_command");
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert!(parsed.markdown.starts_with("**Encontré una opción.**"));
+        assert!(parsed.markdown.contains("```json"));
+        assert!(parsed.markdown.ends_with("Otro párrafo."));
+        assert!(!parsed.markdown.contains("programming-with-anything-tool"));
+        assert!(!parsed.markdown.contains("echo no"));
+    }
+
+    #[test]
+    fn read_and_find_follow_old_argument_names_and_virtual_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("src")).unwrap();
+        fs::create_dir(root.join("target")).unwrap();
+        fs::write(root.join("src/example.rs"), "primera\nCafé\r\núltima\n").unwrap();
+        fs::write(root.join("target/cache.rs"), "CAFÉ").unwrap();
+        let read = action("read", json!({"paths":["/workspace/**/*.rs:2"]}));
+        let read = execute(root, &read, false).unwrap();
+        assert!(read.contains("2\tCafé"));
+        assert!(!read.contains("primera"));
+        let find = action(
+            "find",
+            json!({"path":"/workspace","query":"CAFÉ","regex":false,"mode":"content","include":"**/*.rs"}),
+        );
+        let found = execute(root, &find, false).unwrap();
+        assert!(found.contains("/workspace/src/example.rs:2: Café"));
+        assert!(!found.contains("cache.rs"));
+        let listing = action("read", json!({"paths":["/workspace"]}));
+        assert!(execute(root, &listing, false).unwrap().contains("src/"));
+    }
+
+    #[test]
+    fn rejects_traversal_private_git_paths_and_absolute_native_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for path in [
+            "../private.txt",
+            "/workspace/../private.txt",
+            "C:\\Windows\\test.txt",
+            "/workspace/.git/config",
+            "/workspace/NUL",
+        ] {
+            let read = action("read", json!({"paths":[path]}));
+            assert!(execute(root, &read, false).is_err(), "path: {path}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_links_even_if_they_appear_to_be_inside_the_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("real.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(root.join("real.txt"), root.join("linked.txt")).unwrap();
+        let read = action("read", json!({"paths":["linked.txt"]}));
+        assert!(execute(root, &read, false).is_err());
+        let patch = action(
+            "apply_patch",
+            json!({"patch":"*** Begin Patch\n*** Delete File: linked.txt\n*** End Patch"}),
+        );
+        assert!(execute(root, &patch, true).is_err());
+        assert!(root.join("real.txt").exists());
+    }
+
+    #[test]
+    fn approved_patch_can_add_update_move_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("old.txt"), "\u{feff}inicio\r\nviejo\nfin\r\n").unwrap();
+        fs::write(root.join("delete.txt"), "remove this\n").unwrap();
+        let patch = action(
+            "apply_patch",
+            json!({"patch": concat!(
+                "*** Begin Patch\n*** Update File: /workspace/old.txt\n*** Move to: lib/moved.txt\n@@ inicio\n-viejo\n+nuevo\n fin\n",
+                "*** Add File: /workspace/new.txt\n+hola\n*** Delete File: /workspace/delete.txt\n*** End Patch"
+            )}),
+        );
+        assert!(patch.requires_approval());
+        assert!(execute(root, &patch, false).is_err());
+        assert!(root.join("old.txt").is_file());
+        assert!(!root.join("new.txt").exists());
+        let result = execute(root, &patch, true).unwrap();
+        assert!(result.contains("A /workspace/lib/moved.txt"));
+        assert!(result.contains("D /workspace/old.txt"));
+        assert_eq!(
+            fs::read_to_string(root.join("lib/moved.txt")).unwrap(),
+            "\u{feff}inicio\r\nnuevo\r\nfin\r\n"
+        );
+        assert_eq!(fs::read_to_string(root.join("new.txt")).unwrap(), "hola\n");
+        assert!(!root.join("delete.txt").exists());
+    }
+
+    #[test]
+    fn patch_validates_all_targets_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("old.txt"), "already changed\n").unwrap();
+        let patch = action(
+            "apply_patch",
+            json!({"patch": concat!(
+                "*** Begin Patch\n*** Add File: never.txt\n+new\n",
+                "*** Update File: old.txt\n@@\n-before\n+after\n*** End Patch"
+            )}),
+        );
+        assert!(execute(root, &patch, true).is_err());
+        assert!(!root.join("never.txt").exists());
+        assert_eq!(
+            fs::read_to_string(root.join("old.txt")).unwrap(),
+            "already changed\n"
+        );
+    }
+
+    #[test]
+    fn patch_rolls_back_completed_writes_if_a_later_destination_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let patch = action(
+            "apply_patch",
+            json!({"patch": concat!(
+                "*** Begin Patch\n*** Add File: fresh/parent\n+not a directory\n",
+                "*** Add File: fresh/parent/file.txt\n+would fail\n*** End Patch"
+            )}),
+        );
+        assert!(execute(root, &patch, true).is_err());
+        assert!(!root.join("fresh").exists());
+    }
+
+    #[test]
+    fn result_round_trips_markdown_and_newlines_as_json() {
+        let content = "name\n```rust\nfn main() {}\n```";
+        let rendered = format_result("read", content);
+        let raw = rendered
+            .strip_prefix("```programming-with-anything-result\n")
+            .unwrap()
+            .strip_suffix("\n```")
+            .unwrap();
+        assert!(raw.starts_with("{\"name\":\"read\",\"content\":"));
+        assert_eq!(
+            serde_json::from_str::<Value>(raw).unwrap(),
+            json!({"name": "read", "content": content})
+        );
+    }
+}
