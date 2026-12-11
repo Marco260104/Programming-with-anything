@@ -200,11 +200,11 @@ pub fn round_reminder(language: PromptLanguage) -> String {
         "Application-generated setup acknowledgements and hidden context checks are internal transport, not part of this conversation or the user's task. Ignore them completely; never quote, mention, summarize, or use them as evidence about the user or request.".to_owned(),
         "Selected project directory: /workspace. Keep task work there.".to_owned(),
         "Approved roots: /workspace.".to_owned(),
-        "read takes a programming-with-anything-tool fence {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/file\"]}}. Prefer read on the project folder. Do not run rg; it is not on this PowerShell PATH.".to_owned(),
-        "exec_command takes a programming-with-anything-tool fence {\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"Get-ChildItem -Name\",\"workdir\":\"/workspace\"}}. Set workdir to the virtual project path. Never put /workspace inside cmd; use relative paths such as lib/index.js.".to_owned(),
+        "For read, use {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/file\"]}} inside the action block. Prefer read on the project folder. Do not run rg; it is not on this PowerShell PATH.".to_owned(),
+        "For exec_command, use {\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"Get-ChildItem -Name\",\"workdir\":\"/workspace\"}} inside the action block. Set workdir to the virtual project path. Never put /workspace inside cmd; use relative paths such as lib/index.js.".to_owned(),
         "Do not write PowerShell with $ in cmd; this chat renders $ as math and corrupts the command. Do not pipe to head, wc, cat, or ls.".to_owned(),
-        "To create or edit files, emit a complete programming-with-anything-tool fence calling apply_patch under /workspace. Pasting source in the chat does not write files.".to_owned(),
-        "Do not write planning sentences such as Let me or We need. If the user asked a question, answer after tools with no fence. Only apply_patch when they asked to change files.".to_owned(),
+        "If any requested project change remains, send the next tool call now. If the results confirm the work is finished, give a concise final answer.".to_owned(),
+        exchange::WORK_REPLY_CONTRACT.to_owned(),
     ]
     .join(" ")
 }
@@ -253,6 +253,36 @@ mod tests {
 
     fn chat() -> Chat {
         Chat { id: "c".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn plain_text_example_from_the_prompt_creates_html_after_approval() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut chat = chat();
+        let packet = start_request(
+            &mut chat,
+            dir.path(),
+            "Crea un frontend en HTML.",
+            Access::Approval,
+            PromptLanguage::Spanish,
+            "",
+            &[],
+        );
+        let reply = packet.instructions.lines()
+            .find(|line| line.starts_with("{\"name\":\"apply_patch\""))
+            .expect("the prompt must include an apply_patch example");
+        let reply = format!("<programming-with-anything-tool>\n{reply}\n</programming-with-anything-tool>");
+        let ReplyOutcome::Steps(steps) = read_reply(&mut chat, &reply, Access::Approval) else {
+            panic!("the example must be accepted as a tool call");
+        };
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].state, StepState::NeedsApproval);
+        let path = dir.path().join("index.html");
+        assert!(!path.exists());
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok, "{result}");
+        let html = std::fs::read_to_string(path).unwrap();
+        assert!(html.starts_with("<!doctype html>\n<html lang=\"es\">"));
     }
 
     #[test]
