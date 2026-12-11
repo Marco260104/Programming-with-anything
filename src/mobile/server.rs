@@ -4,6 +4,7 @@
 //! window's own update loop through [`super::Call`].
 
 use super::auth::{Auth, LoginError};
+use super::e2e;
 use super::{Call, Command};
 use eframe::egui;
 use serde::Deserialize;
@@ -125,7 +126,6 @@ impl Drop for Server {
 struct Request {
     method: String,
     path: String,
-    query: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
@@ -142,48 +142,6 @@ impl Request {
             .flat_map(|(_, v)| v.split(';'))
             .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
     }
-
-    fn param(&self, name: &str) -> Option<String> {
-        self.query.split('&').find_map(|pair| {
-            let (k, v) = pair.split_once('=')?;
-            (k == name).then(|| percent_decode(v))
-        })
-    }
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'%' => {
-                let decoded = bytes
-                    .get(i + 1..i + 3)
-                    .and_then(|h| std::str::from_utf8(h).ok())
-                    .and_then(|h| u8::from_str_radix(h, 16).ok());
-                match decoded {
-                    Some(byte) => {
-                        out.push(byte);
-                        i += 3;
-                    }
-                    None => {
-                        out.push(b'%');
-                        i += 1;
-                    }
-                }
-            }
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            byte => {
-                out.push(byte);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn read_request(stream: &TcpStream) -> Result<Request, u16> {
@@ -216,11 +174,9 @@ fn read_request(stream: &TcpStream) -> Result<Request, u16> {
             return Err(431);
         }
     }
-    let (path, query) = match target.split_once('?') {
-        Some((p, q)) => (p.to_owned(), q.to_owned()),
-        None => (target, String::new()),
-    };
-    let mut request = Request { method, path, query, headers, body: Vec::new() };
+    // The API takes no query string: arguments travel inside the encrypted body.
+    let path = target.split_once('?').map_or(target.as_str(), |(p, _)| p).to_owned();
+    let mut request = Request { method, path, headers, body: Vec::new() };
     let chunked = request.header("transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
     if chunked {
         loop {
@@ -422,7 +378,32 @@ fn handle(shared: &Shared, stream: TcpStream) {
     if request.path == "/api/session" {
         return json_reply(&stream, 200, &json!({ "ok": true }), "");
     }
-    let command = match command_for(&request) {
+
+    // Everything else is end-to-end encrypted (see `e2e`): only the phone that
+    // signed in and this app hold the key, so the tunnel sees ciphertext.
+    if request.method != "POST" {
+        return error(&stream, 405, "Method not allowed");
+    }
+    let Some(key) = shared.auth.lock().unwrap().session_key(&token) else {
+        return error(&stream, 401, "Sign in again");
+    };
+    #[derive(Deserialize)]
+    struct Sealed {
+        seq: u64,
+        #[serde(default)]
+        args: Value,
+    }
+    let Some(sealed) = e2e::open(&key, &e2e::request_aad(&request.path), &request.body)
+        .and_then(|plain| serde_json::from_slice::<Sealed>(&plain).ok())
+    else {
+        return error(&stream, 400, "Could not decrypt the request");
+    };
+    if shared.auth.lock().unwrap().sealed_request(&token, sealed.seq).is_none() {
+        return error(&stream, 409, "Repeated request");
+    }
+    let reply_aad = e2e::response_aad(&request.path, sealed.seq);
+    let sealed_reply = |status: u16, value: &Value| json_reply(&stream, status, &e2e::seal(&key, &reply_aad, value.to_string().as_bytes()), "");
+    let command = match command_for(&request.path, &sealed.args) {
         Ok(command) => command,
         Err(status) => return error(&stream, status, status_text(status)),
     };
@@ -432,8 +413,8 @@ fn handle(shared: &Shared, stream: TcpStream) {
     }
     shared.ctx.request_repaint();
     match rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(Ok(value)) => json_reply(&stream, 200, &value, ""),
-        Ok(Err(message)) => error(&stream, 400, &message),
+        Ok(Ok(value)) => sealed_reply(200, &value),
+        Ok(Err(message)) => sealed_reply(400, &json!({ "error": message })),
         Err(_) => error(&stream, 503, "The desktop app did not answer. Keep it open."),
     }
 }
@@ -466,42 +447,40 @@ struct Target {
     access: String,
 }
 
-fn command_for(request: &Request) -> Result<Command, u16> {
-    let body = || serde_json::from_slice::<Target>(&request.body).map_err(|_| 400u16);
+/// The app command for a decrypted call to `path` with `args`.
+fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
+    let body = || serde_json::from_value::<Target>(args.clone()).map_err(|_| 400u16);
     let chat = |t: &Target| t.chat.clone().filter(|c| !c.is_empty()).ok_or(400u16);
-    Ok(match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/api/state") => Command::State,
-        ("GET", "/api/skills") => Command::Skills,
-        ("GET", "/api/chat") => Command::Chat {
-            project: request.param("project").ok_or(400u16)?,
-            chat: request.param("chat").ok_or(400u16)?,
-            since: request.param("v").and_then(|v| v.parse().ok()).unwrap_or(0),
-        },
-        ("POST", "/api/send") => {
+    let text = |name: &str| args[name].as_str().map(str::to_owned).ok_or(400u16);
+    Ok(match path {
+        "/api/state" => Command::State,
+        "/api/skills" => Command::Skills,
+        "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0) },
+        "/api/send" => {
             let t = body()?;
             if t.text.trim().is_empty() {
                 return Err(400);
             }
             Command::Send { chat: t.chat.clone().filter(|c| !c.is_empty()), project: t.project, text: t.text }
         }
-        ("POST", "/api/reply") => {
+        "/api/reply" => {
             let t = body()?;
             Command::Reply { chat: chat(&t)?, project: t.project, text: t.text }
         }
-        ("POST", "/api/decide") => {
+        "/api/decide" => {
             let t = body()?;
             Command::Decide { chat: chat(&t)?, project: t.project, index: t.index, approve: t.approve }
         }
-        ("POST", "/api/approve-all") => {
+        "/api/approve-all" => {
             let t = body()?;
             Command::ApproveAll { chat: chat(&t)?, project: t.project }
         }
-        ("POST", "/api/cancel") => {
+        "/api/cancel" => {
             let t = body()?;
             Command::Cancel { chat: chat(&t)?, project: t.project }
         }
-        ("POST", "/api/new-chat") => Command::NewChat { project: body()?.project },
-        ("POST", "/api/access") => {
+        "/api/new-chat" => Command::NewChat { project: body()?.project },
+        "/api/access" => {
             let t = body()?;
             Command::Access(t.access)
         }
@@ -532,10 +511,14 @@ mod tests {
         let key = crate::mobile::auth::new_key();
         let (tx, rx) = mpsc::channel::<Call>();
         let server = Server::start(&key, tx, egui::Context::default()).unwrap();
-        // Stand-in for the window: answers every call.
+        // Stand-in for the window: answers every call, and echoes what it was sent.
         std::thread::spawn(move || {
             for call in rx {
-                let _ = call.reply.send(Ok(json!({ "projects": [] })));
+                let answer = match call.command {
+                    Command::Send { text, .. } => json!({ "echo": text }),
+                    _ => json!({ "projects": [] }),
+                };
+                let _ = call.reply.send(Ok(answer));
             }
         });
         let port = server.port;
@@ -551,7 +534,7 @@ mod tests {
         // DNS rebinding: an unknown Host is refused.
         assert!(send(port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n").starts_with("HTTP/1.1 421"));
         // No session, no data.
-        assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\n\r\n")).starts_with("HTTP/1.1 401"));
+        assert!(send(port, &format!("POST /api/state HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nContent-Length: 2\r\n\r\n{{}}")).starts_with("HTTP/1.1 401"));
 
         let challenge = body(&send(port, &format!("GET /api/challenge HTTP/1.1\r\nHost: {host}\r\n\r\n")));
         let salt = challenge["salt"].as_str().unwrap();
@@ -577,9 +560,42 @@ mod tests {
         let replay = send(port, &format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nContent-Length: {}\r\n\r\n{login_body}", login_body.len()));
         assert!(replay.starts_with("HTTP/1.1 401"), "{replay}");
 
-        let state = send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n"));
+        // From here on every call is end-to-end encrypted with the session key,
+        // which the phone derives from the verifier exactly as the app does.
+        let session = e2e::session_key(&verifier, &unhex(nonce));
+        let post = |path: &str, sealed: &Value| {
+            let raw = sealed.to_string();
+            send(port, &format!("POST {path} HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: {}\r\n\r\n{raw}", raw.len()))
+        };
+        let call = |path: &str, seq: u64, args: Value| post(path, &e2e::seal(&session, &e2e::request_aad(path), json!({ "seq": seq, "args": args }).to_string().as_bytes()));
+        let open = |path: &str, seq: u64, response: &str| -> Value {
+            let plain = e2e::open(&session, &e2e::response_aad(path, seq), response.split("\r\n\r\n").nth(1).unwrap().as_bytes()).expect("reply opens");
+            serde_json::from_slice(&plain).unwrap()
+        };
+
+        let state = call("/api/state", 1, json!({}));
         assert!(state.starts_with("HTTP/1.1 200"), "{state}");
-        assert_eq!(body(&state)["projects"], json!([]));
+        assert!(!state.contains("projects"), "the reply travels encrypted: {state}");
+        assert_eq!(open("/api/state", 1, &state)["projects"], json!([]));
+
+        // What the phone types is never visible on the wire, in either direction.
+        let secret = "Crea el panel de pagos secreto";
+        let sealed = e2e::seal(&session, &e2e::request_aad("/api/send"), json!({ "seq": 2, "args": { "project": "p", "text": secret } }).to_string().as_bytes());
+        assert!(!sealed.to_string().contains("pagos"));
+        let sent = post("/api/send", &sealed);
+        assert!(sent.starts_with("HTTP/1.1 200") && !sent.contains("pagos"), "{sent}");
+        assert_eq!(open("/api/send", 2, &sent)["echo"], json!(secret));
+
+        // A captured request cannot be sent again, nor aimed at another endpoint.
+        assert!(post("/api/send", &sealed).starts_with("HTTP/1.1 409"));
+        assert!(post("/api/reply", &sealed).starts_with("HTTP/1.1 400"));
+        // A key that is not this session's (a guess, or another login) opens nothing.
+        let stranger = e2e::seal(&[9; 32], &e2e::request_aad("/api/state"), br#"{"seq":3,"args":{}}"#);
+        assert!(post("/api/state", &stranger).starts_with("HTTP/1.1 400"));
+        // Plain JSON is no longer accepted.
+        assert!(post("/api/state", &json!({ "seq": 4, "args": {} })).starts_with("HTTP/1.1 400"));
+        // Reads are POST only, so nothing ends up in a URL.
+        assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n")).starts_with("HTTP/1.1 405"));
 
         // Bodies over the limit are refused.
         let big = send(port, &format!("POST /api/send HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1));
@@ -587,7 +603,7 @@ mod tests {
 
         let logout = send(port, &format!("POST /api/logout HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: 2\r\n\r\n{{}}"));
         assert!(logout.starts_with("HTTP/1.1 200"));
-        assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n")).starts_with("HTTP/1.1 401"));
+        assert!(call("/api/state", 5, json!({})).starts_with("HTTP/1.1 401"));
     }
 
     /// Manual check with the network: installs cloudflared if needed, opens a real
@@ -634,13 +650,5 @@ mod tests {
         println!("URL: {}\nKEY: {key}\nLOCAL: http://127.0.0.1:{}", tunnel.url, server.port);
         std::thread::sleep(Duration::from_secs(seconds));
         drop(tunnel);
-    }
-
-    #[test]
-    fn percent_decoding_handles_utf8_and_bad_escapes() {
-        assert_eq!(percent_decode("a%20b+c"), "a b c");
-        assert_eq!(percent_decode("%C3%B1"), "ñ");
-        assert_eq!(percent_decode("100%"), "100%");
-        assert_eq!(percent_decode("%zz"), "%zz");
     }
 }

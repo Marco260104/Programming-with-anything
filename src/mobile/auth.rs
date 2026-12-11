@@ -118,6 +118,9 @@ pub enum LoginError {
 struct Session {
     created: Instant,
     seen: Instant,
+    /// End-to-end key for this session (see `e2e`).
+    key: [u8; 32],
+    replay: super::e2e::Replay,
 }
 
 struct Failures {
@@ -220,8 +223,23 @@ impl Auth {
         }
         let token = random_bytes::<32>();
         let now = Instant::now();
-        self.sessions.insert(sha256(&[&token]), Session { created: now, seen: now });
+        let key = super::e2e::session_key(&self.verifier, &nonce.unwrap_or_default());
+        self.sessions.insert(sha256(&[&token]), Session { created: now, seen: now, key, replay: Default::default() });
         Ok(hex(&token))
+    }
+
+    /// The end-to-end key of a live session, if `seq` is new for it. `None` both
+    /// for an unknown session and for a repeated request.
+    pub fn sealed_request(&mut self, token: &str, seq: u64) -> Option<[u8; 32]> {
+        let raw = unhex(token).filter(|t| t.len() == 32)?;
+        let session = self.sessions.get_mut(&sha256(&[&raw]))?;
+        session.replay.accept(seq).then_some(session.key)
+    }
+
+    /// The end-to-end key of a live session, to open its request.
+    pub fn session_key(&mut self, token: &str) -> Option<[u8; 32]> {
+        let raw = unhex(token).filter(|t| t.len() == 32)?;
+        self.sessions.get(&sha256(&[&raw])).map(|s| s.key)
     }
 
     /// Whether a cookie token belongs to a live session (and mark it as seen).

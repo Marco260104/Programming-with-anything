@@ -27,6 +27,8 @@
     locked: ['Acceso bloqueado. Genera una clave nueva en el computador.', 'Access locked. Generate a new key on the computer.'],
     noCrypto: ['Abre el link en Chrome o Safari.', 'Open the link in Chrome or Safari.'],
     offline: ['Sin conexión con el computador.', 'No connection to the computer.'],
+    signInAgain: ['Vuelve a entrar con la clave.', 'Sign in again with the key.'],
+    tampered: ['La respuesta no se pudo verificar.', 'The reply could not be verified.'],
     pickProject: ['Primero elige un proyecto.', 'Pick a project first.'],
     noChats: ['Sin chats todavía', 'No chats yet'],
     promptReady: ['Prompt listo', 'Prompt ready'],
@@ -143,36 +145,112 @@
   const unhex = (s) => new Uint8Array((s.match(/../g) || []).map((h) => parseInt(h, 16)));
   const normalize = (k) => k.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
 
-  async function proofFor(key, salt, nonce) {
-    const keyBytes = new TextEncoder().encode(normalize(key));
+  const encode = (text) => new TextEncoder().encode(text);
+  async function hmac(keyBytes, message) {
+    const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, message));
+  }
+  // The proof for the login challenge, and the end-to-end key for the session
+  // it opens. Both come from the verifier, which never leaves this phone.
+  async function signIn(key, salt, nonce) {
+    const keyBytes = encode(normalize(key));
     const saltBytes = unhex(salt);
     const joined = new Uint8Array(saltBytes.length + keyBytes.length);
     joined.set(saltBytes);
     joined.set(keyBytes, saltBytes.length);
-    const verifier = await crypto.subtle.digest('SHA-256', joined);
-    const hmacKey = await crypto.subtle.importKey('raw', verifier, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    return hex(await crypto.subtle.sign('HMAC', hmacKey, unhex(nonce)));
+    const verifier = new Uint8Array(await crypto.subtle.digest('SHA-256', joined));
+    const nonceBytes = unhex(nonce);
+    const label = encode(E2E);
+    const material = new Uint8Array(label.length + nonceBytes.length);
+    material.set(label);
+    material.set(nonceBytes, label.length);
+    return { proof: hex(await hmac(verifier, nonceBytes)), sessionKey: await hmac(verifier, material) };
+  }
+
+  // ---------- end-to-end encryption ----------
+  // Every call after sign-in is sealed with AES-256-GCM under the session key,
+  // so Cloudflare's tunnel only ever carries ciphertext.
+  const E2E = 'pwa-e2e-v1';
+  const b64 = (bytes) => {
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+  };
+  const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  let aesKey = null;
+  function saveSessionKey(raw) {
+    sessionStorage.setItem('pwa-key', b64(raw));
+    sessionStorage.setItem('pwa-seq', '0');
+    aesKey = null;
+  }
+  function forgetSessionKey() {
+    sessionStorage.removeItem('pwa-key');
+    sessionStorage.removeItem('pwa-seq');
+    aesKey = null;
+  }
+  async function sessionAesKey() {
+    if (aesKey) return aesKey;
+    const raw = sessionStorage.getItem('pwa-key');
+    if (!raw) return null;
+    aesKey = await crypto.subtle.importKey('raw', unb64(raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    return aesKey;
+  }
+  function nextSeq() {
+    const seq = Number(sessionStorage.getItem('pwa-seq') || 0) + 1;
+    sessionStorage.setItem('pwa-seq', String(seq));
+    return seq;
   }
 
   // ---------- API ----------
   class ApiError extends Error {
     constructor(status, body) { super(body.error || 'Error'); this.status = status; this.body = body; }
   }
-  async function api(path, body) {
+  // Sign-in calls travel as they are; everything else is sealed end to end.
+  const PLAIN = new Set(['/api/challenge', '/api/login', '/api/logout', '/api/session']);
+  async function send(path, body) {
     const init = { credentials: 'same-origin', cache: 'no-store', headers: { 'X-PWA': '1' } };
     if (body !== undefined) {
       init.method = 'POST';
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
-    let res;
     try {
-      res = await fetch(path, init);
+      const res = await fetch(path, init);
+      return { res, data: await res.json().catch(() => ({})) };
     } catch {
       throw new ApiError(0, { error: t('offline') });
     }
-    const data = await res.json().catch(() => ({}));
+  }
+  async function api(path, body) {
+    let res, data;
+    if (PLAIN.has(path)) {
+      ({ res, data } = await send(path, body));
+    } else {
+      const key = await sessionAesKey();
+      if (!key) {
+        showLogin();
+        throw new ApiError(401, { error: t('signInAgain') });
+      }
+      const seq = nextSeq();
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const plain = encode(JSON.stringify({ seq, args: body || {} }));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encode(E2E + ' request ' + path) }, key, plain));
+      ({ res, data } = await send(path, { iv: b64(iv), ct: b64(ct) }));
+      if (data && data.iv && data.ct) {
+        try {
+          const opened = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: unb64(data.iv), additionalData: encode(E2E + ' response ' + path + ' ' + seq) },
+            key,
+            unb64(data.ct),
+          );
+          data = JSON.parse(new TextDecoder().decode(opened));
+        } catch {
+          throw new ApiError(0, { error: t('tampered') });
+        }
+      }
+    }
     if (res.status === 401 && path !== '/api/login') {
+      forgetSessionKey();
       showLogin();
       throw new ApiError(401, data);
     }
@@ -183,7 +261,7 @@
   // ---------- state ----------
   const S = {
     projects: [], project: null, chat: null, access: 'approval',
-    v: 0, data: null, cardKey: '', promptOpen: false, reply: '',
+    v: 0, data: null, cardKey: null, promptOpen: false, reply: '',
     skills: null, skillsAt: 0, slash: [], slashIndex: 0, polling: 0, tick: 0,
   };
 
@@ -211,8 +289,9 @@
     btn.disabled = true;
     try {
       const ch = await api('/api/challenge');
-      const proof = await proofFor(key, ch.salt, ch.nonce);
+      const { proof, sessionKey } = await signIn(key, ch.salt, ch.nonce);
       await api('/api/login', { nonce: ch.nonce, proof });
+      saveSessionKey(sessionKey);
       keyInput.value = '';
       await showApp();
     } catch (err) {
@@ -312,7 +391,7 @@
     S.project = project;
     S.chat = chat;
     S.v = 0;
-    S.cardKey = '';
+    S.cardKey = null; // forces the cards to redraw, even to none
     S.reply = '';
     S.promptOpen = false;
     closeDrawer();
@@ -345,6 +424,7 @@
   });
   $('logout').addEventListener('click', async () => {
     try { await api('/api/logout', {}); } catch { /* already signed out */ }
+    forgetSessionKey();
     closeDrawer();
     showLogin();
   });
@@ -407,8 +487,7 @@
   }
   async function loadChat(force) {
     if (!S.project || !S.chat) return renderChat();
-    const q = '/api/chat?project=' + encodeURIComponent(S.project) + '&chat=' + encodeURIComponent(S.chat) + '&v=' + (force ? 0 : S.v);
-    const data = await api(q);
+    const data = await api('/api/chat', { project: S.project, chat: S.chat, v: force ? 0 : S.v });
     if (data.unchanged) return;
     const stick = force || nearBottom();
     S.v = data.v;
@@ -573,13 +652,13 @@
         try {
           await api('/api/reply', { project: S.project, chat: S.chat, text });
           S.reply = '';
-          S.cardKey = '';
+          S.cardKey = null; // forces the cards to redraw, even to none
           toast(t('processed'));
           await loadChat(true);
           loadState().catch(() => {});
         } catch (err) {
           toast(err.message);
-          S.cardKey = '';
+          S.cardKey = null; // forces the cards to redraw, even to none
           loadChat(true).catch(() => {});
         } finally { b.disabled = false; }
       }),
@@ -650,7 +729,7 @@
   async function act(path, extra) {
     try {
       await api(path, Object.assign({ project: S.project, chat: S.chat }, extra));
-      S.cardKey = '';
+      S.cardKey = null; // forces the cards to redraw, even to none
       await loadChat(true);
     } catch (err) { toast(err.message); }
   }
@@ -758,7 +837,7 @@
       $('slash').hidden = true;
       S.chat = r.chat;
       S.v = 0;
-      S.cardKey = '';
+      S.cardKey = null; // forces the cards to redraw, even to none
       S.reply = '';
       const copied = await copyText(r.prompt);
       toast(copied ? t('copied') : t('sent'));
@@ -811,7 +890,8 @@
     let signedIn = false;
     try {
       await api('/api/session');
-      signedIn = true;
+      // A session without its key (another tab, a cleared browser) cannot talk to the app.
+      signedIn = !!sessionStorage.getItem('pwa-key');
     } catch { signedIn = false; }
     await new Promise((r) => setTimeout(r, Math.max(0, introMs - (Date.now() - started))));
     $('boot').classList.add('done');

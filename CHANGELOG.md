@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ### Added
 
-- Mobile access: a "Mobile access" button opens a temporary Cloudflare tunnel (installing a SHA-256-verified `cloudflared` when needed) to a lightweight mobile site where a phone signs in with a one-time key and works with the same projects and chats: send requests, copy prompts, paste replies, approve or skip steps, and pick skills.
+- Mobile access: a "Mobile access" button opens a temporary Cloudflare tunnel (installing a SHA-256-verified `cloudflared` when needed) to a lightweight mobile site where a phone signs in with a one-time key and works with the same projects and chats: send requests, copy prompts, paste replies, approve or skip steps, and pick skills. Everything sent between the phone and the computer after sign-in is end-to-end encrypted with AES-256-GCM.
 - Typing `/` in the composer opens the skills menu, filtered as you type; arrows, Enter or Tab and Esc work from the keyboard.
 
 ### Removed

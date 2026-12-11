@@ -5,6 +5,7 @@
 //! closing the app) ends the tunnel, the server and every session.
 
 pub mod auth;
+mod e2e;
 mod server;
 mod tunnel;
 
