@@ -61,6 +61,7 @@ pub struct App {
     library: Vec<crate::skills::DiscoveredSkill>,
     library_for: Option<Option<PathBuf>>,
     skill_filter: String,
+    splash: crate::splash::Splash,
 }
 
 impl App {
@@ -104,6 +105,7 @@ impl App {
             library: Vec::new(),
             library_for: None,
             skill_filter: String::new(),
+            splash: crate::splash::Splash::new(),
         }
     }
 
@@ -476,6 +478,7 @@ impl eframe::App for App {
                 View::Settings => self.settings_view(ui),
             });
         self.toast_layer(ctx);
+        self.splash.show(ctx, &self.palette);
         if self.dirty {
             self.save();
         }
@@ -612,9 +615,15 @@ impl App {
                 ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.line);
                 // Brand row with refresh and search.
                 ui.horizontal(|ui| {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(ph::CODE).font(theme::icon(18.0)).color(p.ink));
-                    ui.label(RichText::new("Programming").font(theme::bold(px(12.0))).color(p.ink));
+                    ui.add_space(4.0);
+                    // The wordmark with the "WITH ANYTHING" slogan, in the theme's ink.
+                    let wordmark = if p.dark {
+                        egui::include_image!("../assets/wordmark-dark.png")
+                    } else {
+                        egui::include_image!("../assets/wordmark-light.png")
+                    };
+                    ui.add(egui::Image::new(wordmark).fit_to_exact_size(egui::vec2(136.0, 136.0 * 251.0 / 1200.0)))
+                        .on_hover_text("Programming with anything");
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if widgets::icon_button(ui, &p, ph::MAGNIFYING_GLASS, 28.0, self.t("Buscar chats", "Search chats")).clicked() {
