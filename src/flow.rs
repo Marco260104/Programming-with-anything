@@ -49,12 +49,15 @@ fn history_turns(chat: &Chat) -> Vec<HistoryTurn<'_>> {
 
 /// A new request. A chat without earlier messages gets no conversation summary;
 /// an existing chat carries a summary of what came before, exactly like the
-/// Electron app.
+/// Electron app. With `plan` the agent only reads and proposes a plan for the
+/// person to approve, whatever the access level.
+#[allow(clippy::too_many_arguments)]
 pub fn start_request(
     chat: &mut Chat,
     root: &Path,
     request: &str,
     access: Access,
+    plan: bool,
     language: PromptLanguage,
     instructions: &str,
     skills: &[PromptSkill<'_>],
@@ -62,6 +65,14 @@ pub fn start_request(
     let packet = {
         let history = history_turns(chat);
         match access {
+            _ if plan => exchange::build_plan_packet(
+                Some(root),
+                request,
+                &history,
+                language,
+                instructions,
+                skills,
+            ),
             Access::ReadOnly => exchange::build_read_only_packet(
                 Some(root),
                 request,
@@ -90,9 +101,24 @@ pub fn start_request(
         changes: None,
     });
     chat.pending_prompt = Some(packet.copy_text());
+    chat.pending_plan = plan;
     chat.phase = Phase::AwaitingResponse;
     chat.updated_at = timestamp();
     packet
+}
+
+/// A planning turn that ended with the agent's plan, waiting for the person to approve it.
+pub fn plan_ready(chat: &Chat) -> bool {
+    chat.pending_plan && chat.phase == Phase::Draft && chat.messages.last().is_some_and(|m| m.role == Role::Assistant)
+}
+
+/// The request that starts the work once the person approves the plan.
+pub fn plan_approval(spanish: bool) -> &'static str {
+    if spanish {
+        "Plan aprobado. Realiza el plan paso a paso."
+    } else {
+        "Plan approved. Carry out the plan step by step."
+    }
 }
 
 fn title_from(request: &str) -> String {
@@ -140,6 +166,15 @@ exec_command arguments are cmd and workdir. read argument is paths (an array).",
         .map(|action| {
             let state = if !action.requires_approval() {
                 StepState::Queued
+            } else if chat.pending_plan {
+                StepState::Done {
+                    ok: false,
+                    result: format!(
+                        "PLAN_MODE: This is a planning turn, so {} was not run. \
+Read what you need with read or find, then give the plan and ask the user to approve it.",
+                        action.name()
+                    ),
+                }
             } else {
                 match access {
                     Access::Full => StepState::Queued,
@@ -194,7 +229,7 @@ pub fn finish_steps(chat: &mut Chat, steps: &[Step], language: PromptLanguage) -
     }
     let mut packet = blocks.join("\n\n");
     packet.push_str("\n\n");
-    packet.push_str(&round_reminder(language));
+    packet.push_str(&if chat.pending_plan { plan_reminder(language) } else { round_reminder(language) });
     chat.pending_prompt = Some(packet.clone());
     chat.phase = Phase::AwaitingResponse;
     chat.updated_at = timestamp();
@@ -213,6 +248,17 @@ pub fn round_reminder(language: PromptLanguage) -> String {
         "Do not write PowerShell with $ in cmd; this chat renders $ as math and corrupts the command. Do not pipe to head, wc, cat, or ls.".to_owned(),
         "If any requested project change remains, send the next tool call now. If the results confirm the work is finished, give a concise final answer.".to_owned(),
         exchange::WORK_REPLY_CONTRACT.to_owned(),
+    ]
+    .join(" ")
+}
+
+/// The reminder after tool results during a planning turn: keep reading, then plan.
+pub fn plan_reminder(language: PromptLanguage) -> String {
+    [
+        language.reply_rule(),
+        "This is still the planning turn. Do not edit or create files and do not run commands.".to_owned(),
+        "Selected project directory: /workspace. Read only within this project.".to_owned(),
+        "If you need more context, send another read or find block now. Otherwise give a concise Markdown plan with a heading and an ordered list of concrete steps, and ask the user to approve it before starting work.".to_owned(),
     ]
     .join(" ")
 }
@@ -272,6 +318,7 @@ mod tests {
             dir.path(),
             "Crea un frontend en HTML.",
             Access::Approval,
+            false,
             PromptLanguage::Spanish,
             "",
             &[],
@@ -297,10 +344,10 @@ mod tests {
     fn new_chat_has_no_summary_and_old_chat_does() {
         let dir = tempfile::tempdir().unwrap();
         let mut c = chat();
-        let first = start_request(&mut c, dir.path(), "Primera petición", Access::Approval, PromptLanguage::Spanish, "", &[]);
+        let first = start_request(&mut c, dir.path(), "Primera petición", Access::Approval, false, PromptLanguage::Spanish, "", &[]);
         assert!(first.summary.is_empty(), "a new chat must not carry a summary");
         c.messages.push(Message { role: Role::Assistant, content: "Hecho.".into(), timestamp: 0, changes: None });
-        let second = start_request(&mut c, dir.path(), "Segunda petición", Access::Approval, PromptLanguage::Spanish, "", &[]);
+        let second = start_request(&mut c, dir.path(), "Segunda petición", Access::Approval, false, PromptLanguage::Spanish, "", &[]);
         assert!(!second.summary.is_empty(), "an existing chat carries a summary");
         assert!(second.summary.contains("Primera petición"));
     }
@@ -334,6 +381,30 @@ mod tests {
         assert!(next.contains("Reply in Spanish"));
         assert_eq!(c.phase, Phase::AwaitingResponse);
         assert_eq!(stored_result(&c.messages.last().unwrap().content).unwrap().0, "exec_command");
+    }
+
+    #[test]
+    fn planning_blocks_changes_until_approved_and_preserves_the_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = chat();
+        let packet = start_request(&mut c, dir.path(), "Implement feature", Access::Full, true, PromptLanguage::English, "", &[]);
+        assert!(packet.instructions.contains("planning phase"));
+        assert!(c.pending_plan);
+        let reply = "```programming-with-anything-tool\n{\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"echo test\",\"workdir\":\"/workspace\"}}\n```\n```programming-with-anything-tool\n{\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/a.txt\"]}}\n```";
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut c, reply, Access::Full) else { panic!() };
+        assert!(matches!(&steps[0].state, StepState::Done { ok: false, result } if result.contains("PLAN_MODE")));
+        assert_eq!(steps[1].state, StepState::Queued);
+        steps[1].state = StepState::Done { ok: true, result: "file contents".into() };
+        assert!(finish_steps(&mut c, &steps, PromptLanguage::English).contains("still the planning turn"));
+        assert!(matches!(read_reply(&mut c, "## Plan\n1. Implement feature", Access::Full), ReplyOutcome::Final));
+        assert!(plan_ready(&c));
+        let work = start_request(&mut c, dir.path(), plan_approval(false), Access::Full, false, PromptLanguage::English, "", &[]);
+        assert!(!c.pending_plan);
+        assert!(!plan_ready(&c));
+        assert!(work.summary.contains("Implement feature"));
+        assert!(work.summary.contains("## Plan"));
+        let ReplyOutcome::Steps(steps) = read_reply(&mut c, reply, Access::Full) else { panic!() };
+        assert_eq!(steps[0].state, StepState::Queued);
     }
 
     #[test]

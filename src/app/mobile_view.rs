@@ -140,7 +140,7 @@ impl App {
                         self.ws.selected_chat = None;
                     }
                 }
-                let packet = self.begin_turn(&project, text.trim()).ok_or("Could not start the request")?;
+                let packet = self.begin_turn(&project, text.trim(), false).ok_or("Could not start the request")?;
                 self.notify(self.t("Petición recibida desde el móvil.", "Request received from the phone."));
                 Ok(json!({ "chat": self.ws.selected_chat, "prompt": packet }))
             }

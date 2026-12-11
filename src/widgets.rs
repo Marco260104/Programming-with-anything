@@ -132,13 +132,17 @@ pub fn pill(
 
 /// The composer footer chips: "folder name", "Files", "Skills".
 pub fn footer_chip(ui: &mut Ui, p: &Palette, icon: &str, label: &str, active: bool) -> Response {
+    footer_chip_with_active_fill(ui, p, icon, label, active, p.hover)
+}
+
+pub fn footer_chip_with_active_fill(ui: &mut Ui, p: &Palette, icon: &str, label: &str, active: bool, active_fill: egui::Color32) -> Response {
     let font = theme::ui(theme::px(11.0));
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, p.soft);
     let width = galley.size().x + 34.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 28.0), Sense::click());
     let painter = ui.painter();
     if response.hovered() || active {
-        painter.rect_filled(rect, CornerRadius::same(theme::R_SM), p.hover);
+        painter.rect_filled(rect, CornerRadius::same(theme::R_SM), if active { active_fill } else { p.hover });
     }
     let ink = if response.hovered() || active { p.ink } else { p.soft };
     painter.text(egui::pos2(rect.left() + 14.0, rect.center().y), Align2::CENTER_CENTER, icon, theme::icon(15.0), ink);
