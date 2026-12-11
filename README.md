@@ -29,6 +29,12 @@
       <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Linux-x64.tar.gz">x64</a> ·
       <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Linux-arm64.tar.gz">ARM64</a>
     </td>
+    <td align="center" width="200">
+      <img src="docs/assets/platform-icons/mobile.svg" height="34" alt="Mobile phone icon"><br>
+      <strong>Mobile</strong><br>
+      <sub>Browser access</sub><br><br>
+      <a href="#mobile-access">How it works</a>
+    </td>
   </tr>
 </table>
 
@@ -60,21 +66,10 @@
 5. **Copy the results back** to the agent and repeat until it answers without tools.
 
 ```mermaid
-sequenceDiagram
-    actor You
-    participant App as Programming with anything
-    participant Chat as Any AI chat
-    participant Project as Project folder
-    You->>App: Request
-    App->>App: Build the prompt (instructions, tree, AGENTS.md, skills, summary)
-    App-->>You: Prompt ready to copy
-    You->>Chat: Paste the prompt
-    Chat-->>You: Reply with tool calls
-    You->>App: Paste the reply
-    App->>Project: read · find · apply_patch · exec_command
-    Project-->>App: Results
-    App-->>You: Results ready to copy
-    Note over You,Chat: Repeat until the agent answers without tools
+flowchart LR
+    Request["Request"] --> App["Desktop application"]
+    App <-->|"Copy prompts and results<br/>paste responses"| Assistant["AI assistant"]
+    App <-->|"Permitted actions<br/>and results"| Project["Project files"]
 ```
 
 ### Tools and access levels
@@ -99,13 +94,14 @@ A single native binary with no account, telemetry or background service. Everyth
 
 ```mermaid
 flowchart LR
-    UI["Desktop UI<br/>(egui)"] --> Flow["Exchange flow"]
-    Flow --> Prompt["Prompt builder<br/>tree · AGENTS.md · skills · summary"]
-    Flow --> Tools["Tool runner<br/>read · find · patch · command"]
-    Tools --> Folder[("Project folder")]
-    UI --> Store[("workspace.json<br/>projects · chats · settings")]
-    UI --> Mobile["Mobile server<br/>127.0.0.1"]
-    Mobile <-->|"encrypted tunnel"| Phone["Phone browser"]
+    UI["Desktop interface<br/>egui"] --> Exchange["Exchange flow"]
+    Exchange --> Prompt["Prompt builder"]
+    Exchange --> Tools["Tool runner"]
+    Prompt --> Project[("Project files")]
+    Tools --> Project
+    UI --> Storage[("Local workspace<br/>chats and settings")]
+    UI --> Mobile["Mobile server<br/>optional"]
+    Mobile <-->|"Encrypted messages"| Phone["Phone browser"]
 ```
 
 | Part | Module | Role |
@@ -123,11 +119,25 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the details.
 
 **Mobile access** in the top bar opens a temporary Cloudflare tunnel to a small site where your phone works with the same projects and chats. The phone opens in the same language as the desktop app.
 
+No mobile installation is required. Keep the desktop app running and connect from your phone's browser:
+
+1. Select **Mobile access** in the desktop app and choose **Generate mobile link**.
+2. Scan the QR code or open the link on your phone, then sign in with the access key shown on the desktop.
+3. Select a project and chat. Copy prompts to your AI assistant, paste replies back, and review actions from your phone.
+4. Stop mobile access in the desktop app when you are finished. The link and key also stop working when the app closes.
+
+<p align="center">
+  <img src="docs/assets/mobile-sign-in.png" alt="Mobile sign-in screen" width="230">
+  <img src="docs/assets/mobile-workspace.png" alt="Mobile chat and prompt exchange" width="230">
+  <img src="docs/assets/mobile-projects.png" alt="Mobile projects and chat navigation" width="230">
+</p>
+<p align="center"><sub>Mobile interface shown with a sample project and chat.</sub></p>
+
 ```mermaid
 flowchart LR
-    Phone["Phone"] -->|"HTTPS"| CF["Cloudflare quick tunnel<br/>random *.trycloudflare.com"]
-    CF --> Local["Local server<br/>127.0.0.1 only"]
-    Local --> App["Desktop app"]
+    Phone["Phone browser"] <-->|"HTTPS · encrypted messages"| Tunnel["Cloudflare quick tunnel"]
+    Tunnel <-->|"Local connection"| Server["Local server<br/>127.0.0.1"]
+    Server <--> App["Desktop application"]
 ```
 
 | Layer | How it is protected |
