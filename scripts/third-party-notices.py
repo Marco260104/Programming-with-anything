@@ -1,25 +1,34 @@
-"""Regenerate THIRD-PARTY-NOTICES.txt from the crates the Windows build links.
+"""Regenerate THIRD-PARTY-NOTICES.txt from the supported release targets.
 
 Usage: python scripts/third-party-notices.py
 """
 import json, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGET = sys.argv[1] if len(sys.argv) > 1 else "x86_64-pc-windows-msvc"
-meta = json.loads(subprocess.check_output(
-    ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET], cwd=ROOT))
-packages = {p["id"]: p for p in meta["packages"]}
-nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-root = meta["resolve"]["root"]
+TARGETS = sys.argv[1:] or [
+    "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
+]
+packages = {}
+seen = set()
 
 # Walk normal (runtime) dependencies only: build scripts and tests are not shipped.
-seen, stack = set(), [root]
-while stack:
-    current = stack.pop()
-    for dep in nodes[current]["deps"]:
-        if any(kind["kind"] is None for kind in dep["dep_kinds"]) and dep["pkg"] not in seen:
-            seen.add(dep["pkg"])
-            stack.append(dep["pkg"])
+for target in TARGETS:
+    meta = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
+        cwd=ROOT,
+    ))
+    packages.update((p["id"], p) for p in meta["packages"])
+    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    target_crates = set()
+    stack = [meta["resolve"]["root"]]
+    while stack:
+        current = stack.pop()
+        for dep in nodes[current]["deps"]:
+            if dep["pkg"] not in target_crates and any(kind["kind"] is None for kind in dep["dep_kinds"]):
+                target_crates.add(dep["pkg"])
+                stack.append(dep["pkg"])
+    seen.update(target_crates)
 
 MIT = """Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -61,5 +70,6 @@ for pid in sorted(seen, key=lambda i: (packages[i]["name"], packages[i]["version
         if "Apache-2.0" in declared:
             out += ["", "Apache License 2.0: full text in this repository's LICENSE file."]
     out.append("")
-(ROOT / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+notices = "\n".join(line.rstrip() for line in "\n".join(out).split("\n"))
+(ROOT / "THIRD-PARTY-NOTICES.txt").write_text(notices + "\n", encoding="utf-8", newline="\n")
 print(f"{len(seen)} crates")

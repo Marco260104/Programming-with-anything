@@ -18,7 +18,11 @@ case "$(uname -s)" in
     done
     lipo -create target/{aarch64,x86_64}-apple-darwin/release/programming-with-anything \
       -output "$app/Contents/MacOS/programming-with-anything"
-    lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/programming-with-anything"
+    architectures=" $(lipo -archs "$app/Contents/MacOS/programming-with-anything") "
+    if [[ "$architectures" != *" arm64 "* || "$architectures" != *" x86_64 "* ]]; then
+      printf 'The macOS bundle does not contain both architectures.\n' >&2
+      exit 1
+    fi
     for size in 16 32 128 256 512; do
       sips -z "$size" "$size" assets/icon.png --out "$staging/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
       double=$((size * 2))
