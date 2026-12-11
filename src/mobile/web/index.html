@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#111112">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Programming with anything · Mobile</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="boot" class="boot" aria-hidden="true">
+  <div class="boot-mark"><img src="/logo.png" alt=""></div>
+</div>
+
+<main id="login" class="login" hidden>
+  <div class="login-glow" aria-hidden="true"></div>
+  <section class="login-card">
+    <div class="mark"><span class="mark-ring"></span><img src="/logo.png" alt="Programming with anything"></div>
+    <h1>Programming with anything</h1>
+    <p class="login-sub" data-i18n="loginSub">Acceso móvil a tu espacio de trabajo</p>
+    <form id="login-form" autocomplete="off" novalidate>
+      <label for="key" data-i18n="keyLabel">Clave de acceso</label>
+      <input id="key" name="key" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false"
+             maxlength="32" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" aria-describedby="login-msg" required>
+      <button id="login-btn" class="btn-primary" type="submit"><span class="btn-label" data-i18n="enter">Entrar</span><span class="spinner" aria-hidden="true"></span></button>
+      <p id="login-msg" class="login-msg" role="alert"></p>
+    </form>
+    <p class="login-foot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z"/></svg><span data-i18n="secure">La clave nunca viaja: se verifica con SHA-256 y un reto de un solo uso.</span></p>
+  </section>
+</main>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <button id="menu-btn" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+    <div class="top-title">
+      <strong id="title">Programming with anything</strong>
+      <span id="subtitle"></span>
+    </div>
+    <button id="access-btn" class="pill" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><span id="access-label"></span></button>
+  </header>
+
+  <div id="access-menu" class="sheet" hidden>
+    <button data-access="full"><b data-i18n="full">Acceso completo</b><small data-i18n="fullHint">Edita y ejecuta sin preguntar.</small></button>
+    <button data-access="approval"><b data-i18n="approval">Ejecutar con aprobación</b><small data-i18n="approvalHint">Cada edición y comando espera tu aprobación.</small></button>
+    <button data-access="read_only"><b data-i18n="readOnly">Solo lectura</b><small data-i18n="readOnlyHint">Solo lee y busca.</small></button>
+  </div>
+
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <img src="/logo.png" alt="" class="drawer-logo">
+      <div><strong>Programming with anything</strong><small data-i18n="remote">Control remoto</small></div>
+    </div>
+    <button id="new-chat" class="row-btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat">Nuevo chat</span></button>
+    <nav id="projects" class="projects"></nav>
+    <button id="logout" class="row-btn quiet"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span data-i18n="logout">Cerrar sesión</span></button>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <section id="timeline" class="timeline" aria-live="polite">
+    <div id="empty" class="empty">
+      <img src="/logo.png" alt="" class="empty-logo">
+      <h2 id="empty-title" data-i18n="emptyTitle">¿En qué deberíamos trabajar?</h2>
+      <p id="empty-hint" data-i18n="emptyHint">Elige un proyecto y escribe tu petición. Escribe / para usar una habilidad.</p>
+    </div>
+    <div id="messages" class="messages"></div>
+    <div id="cards"></div>
+  </section>
+
+  <footer class="composer-wrap">
+    <div id="slash" class="slash" role="listbox" hidden></div>
+    <form id="composer" class="composer">
+      <textarea id="input" rows="1" placeholder="Pregunta lo que quieras..." data-i18n-placeholder="ask" enterkeyhint="send"></textarea>
+      <button id="send" class="send" type="submit" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>
+    <div class="composer-meta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="project-name"></span></div>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,310 @@
+//! Finds or installs `cloudflared` and opens a temporary Cloudflare quick tunnel
+//! (`*.trycloudflare.com`) to the local mobile server.
+//!
+//! The download comes only from Cloudflare's GitHub releases over HTTPS and is
+//! accepted only when its SHA-256 matches the digest GitHub publishes for that
+//! asset. The installed copy is re-hashed on every start, so a changed binary is
+//! replaced instead of run.
+
+use super::auth::hex;
+use regex::Regex;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+const RELEASE_API: &str = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
+const DOWNLOAD_PREFIX: &str = "https://github.com/cloudflare/cloudflared/releases/download/";
+
+#[cfg(windows)]
+const BINARY: &str = "cloudflared.exe";
+#[cfg(not(windows))]
+const BINARY: &str = "cloudflared";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Checking,
+    Downloading,
+    Verifying,
+    Starting,
+    Connecting,
+}
+
+fn hidden(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
+/// Release asset for this computer, and whether it is a `.tgz` to unpack.
+fn asset_name() -> Result<(&'static str, bool), String> {
+    let arch = std::env::consts::ARCH;
+    Ok(match (std::env::consts::OS, arch) {
+        ("windows", "x86") => ("cloudflared-windows-386.exe", false),
+        // Windows on ARM runs the x64 build through emulation.
+        ("windows", _) => ("cloudflared-windows-amd64.exe", false),
+        ("macos", "aarch64") => ("cloudflared-darwin-arm64.tgz", true),
+        ("macos", _) => ("cloudflared-darwin-amd64.tgz", true),
+        ("linux", "x86_64") => ("cloudflared-linux-amd64", false),
+        ("linux", "aarch64") => ("cloudflared-linux-arm64", false),
+        ("linux", "arm") => ("cloudflared-linux-arm", false),
+        ("linux", "x86") => ("cloudflared-linux-386", false),
+        (os, arch) => return Err(format!("cloudflared is not published for {os}/{arch}.")),
+    })
+}
+
+fn hash_file(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+fn works(program: &Path) -> bool {
+    hidden(Command::new(program).arg("--version"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+fn curl() -> Command {
+    // Windows 10 and 11 ship curl.exe; macOS and Linux have curl.
+    let mut command = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    command.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--tlsv1.2", "--max-time", "600"]);
+    hidden(&mut command);
+    command
+}
+
+/// The SHA-256 GitHub lists for `asset` in the release JSON: the `digest` field,
+/// or the "name: hash" line Cloudflare writes in the release notes.
+fn published_digest(release: &serde_json::Value, asset: &str) -> Option<(String, String)> {
+    let entry = release["assets"].as_array()?.iter().find(|a| a["name"] == asset)?;
+    let url = entry["browser_download_url"].as_str()?.to_owned();
+    let from_field = entry["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_owned);
+    let from_notes = release["body"].as_str().and_then(|body| {
+        body.lines().find_map(|line| {
+            let (name, hash) = line.trim().split_once(':')?;
+            (name.trim() == asset).then(|| hash.trim().to_owned())
+        })
+    });
+    let digest = from_field.or(from_notes)?.to_ascii_lowercase();
+    (digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit())).then_some((url, digest))
+}
+
+/// `cloudflared` on the PATH, or the verified copy in `dir`, installing it there
+/// when it is missing or changed.
+pub fn ensure(dir: &Path, progress: &dyn Fn(Stage)) -> Result<PathBuf, String> {
+    progress(Stage::Checking);
+    let installed = dir.join(BINARY);
+    let stamp = dir.join("cloudflared.sha256");
+    if let Ok(expected) = std::fs::read_to_string(&stamp)
+        && installed.is_file()
+        && hash_file(&installed).is_ok_and(|h| h == expected.trim())
+        && works(&installed)
+    {
+        return Ok(installed);
+    }
+    if works(Path::new("cloudflared")) {
+        return Ok(PathBuf::from("cloudflared"));
+    }
+
+    progress(Stage::Downloading);
+    std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    let (asset, packed) = asset_name()?;
+    let release = curl()
+        .args(["--header", "Accept: application/vnd.github+json", "--header", "User-Agent: programming-with-anything", RELEASE_API])
+        .output()
+        .map_err(|e| format!("curl is not available: {e}"))?;
+    if !release.status.success() {
+        return Err(format!("Could not read the cloudflared release: {}", String::from_utf8_lossy(&release.stderr).trim()));
+    }
+    let release: serde_json::Value =
+        serde_json::from_slice(&release.stdout).map_err(|e| format!("Unexpected release data: {e}"))?;
+    let (url, digest) = published_digest(&release, asset)
+        .ok_or_else(|| format!("The release does not list a SHA-256 for {asset}; nothing was installed."))?;
+    if !url.starts_with(DOWNLOAD_PREFIX) {
+        return Err("The release points outside Cloudflare's GitHub releases; nothing was installed.".into());
+    }
+    let partial = dir.join(format!("{asset}.part"));
+    let _ = std::fs::remove_file(&partial);
+    let download = curl()
+        .args(["--header", "User-Agent: programming-with-anything", "--output"])
+        .arg(&partial)
+        .arg(&url)
+        .output()
+        .map_err(|e| format!("curl is not available: {e}"))?;
+    if !download.status.success() {
+        let _ = std::fs::remove_file(&partial);
+        return Err(format!("Download failed: {}", String::from_utf8_lossy(&download.stderr).trim()));
+    }
+
+    progress(Stage::Verifying);
+    let actual = hash_file(&partial).map_err(|e| e.to_string())?;
+    if actual != digest {
+        let _ = std::fs::remove_file(&partial);
+        return Err(format!("SHA-256 mismatch for {asset} (expected {digest}, got {actual}). The file was deleted."));
+    }
+    let _ = std::fs::remove_file(&installed);
+    if packed {
+        let status = Command::new("tar")
+            .arg("-xzf")
+            .arg(&partial)
+            .arg("-C")
+            .arg(dir)
+            .arg("cloudflared")
+            .status()
+            .map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&partial);
+        if !status.success() {
+            return Err("Could not unpack cloudflared.".into());
+        }
+    } else {
+        std::fs::rename(&partial, &installed).map_err(|e| e.to_string())?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    let final_hash = hash_file(&installed).map_err(|e| e.to_string())?;
+    std::fs::write(&stamp, &final_hash).map_err(|e| e.to_string())?;
+    if !works(&installed) {
+        return Err("cloudflared was installed but does not start on this computer.".into());
+    }
+    Ok(installed)
+}
+
+/// A running quick tunnel. Dropping it stops `cloudflared`.
+pub struct Tunnel {
+    child: Child,
+    pub url: String,
+}
+
+impl Tunnel {
+    /// Open a quick tunnel, retrying when Cloudflare is briefly rate limiting
+    /// new quick tunnels (HTTP 429), which happens after several in a row.
+    pub fn open(program: &Path, port: u16) -> Result<Self, String> {
+        let mut last = String::new();
+        for (attempt, wait) in [0u64, 6, 15].into_iter().enumerate() {
+            std::thread::sleep(Duration::from_secs(wait));
+            match Self::open_once(program, port) {
+                Ok(tunnel) => return Ok(tunnel),
+                Err(error) if error.contains("status 429") || error.contains("provisioning failed") => {
+                    last = error;
+                    if attempt == 2 {
+                        break;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if last.contains("429") {
+            Err("Cloudflare is limiting new quick tunnels from this network right now (HTTP 429). Wait a minute and try again.".into())
+        } else {
+            Err(last)
+        }
+    }
+
+    fn open_once(program: &Path, port: u16) -> Result<Self, String> {
+        let mut child = hidden(
+            Command::new(program)
+                .args(["tunnel", "--no-autoupdate", "--loglevel", "info", "--url"])
+                .arg(format!("http://127.0.0.1:{port}")),
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Could not start cloudflared: {e}"))?;
+        let stderr = child.stderr.take().expect("piped stderr");
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let pattern = Regex::new(r"https://[a-z0-9-]+\.trycloudflare\.com").expect("valid pattern");
+            let mut sent = false;
+            let mut log = Vec::new();
+            // Keep reading after the URL so cloudflared never blocks on a full pipe.
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if !sent {
+                    if let Some(found) = pattern.find(&line) {
+                        let _ = tx.send(Ok(found.as_str().to_owned()));
+                        sent = true;
+                    } else if log.len() < 40 {
+                        log.push(line);
+                    }
+                }
+            }
+            if !sent {
+                let tail = log.iter().rev().take(4).rev().cloned().collect::<Vec<_>>().join("\n");
+                let _ = tx.send(Err(format!("cloudflared stopped before the tunnel was ready.\n{tail}")));
+            }
+        });
+        match rx.recv_timeout(Duration::from_secs(60)) {
+            Ok(Ok(url)) => Ok(Self { child, url }),
+            Ok(Err(error)) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(error)
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err("Cloudflare did not open the tunnel within 60 seconds. Check the internet connection.".into())
+            }
+        }
+    }
+
+    pub fn running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mobile::auth::sha256;
+
+    #[test]
+    fn digest_comes_from_the_field_or_the_notes() {
+        let hash = "a".repeat(64);
+        let release = serde_json::json!({
+            "body": format!("SHA256 Checksums:\n```\ncloudflared-linux-amd64: {hash}\n```"),
+            "assets": [
+                {"name": "cloudflared-windows-amd64.exe", "digest": format!("sha256:{}", "B".repeat(64)),
+                 "browser_download_url": "https://github.com/cloudflare/cloudflared/releases/download/1/cloudflared-windows-amd64.exe"},
+                {"name": "cloudflared-linux-amd64",
+                 "browser_download_url": "https://github.com/cloudflare/cloudflared/releases/download/1/cloudflared-linux-amd64"}
+            ]
+        });
+        assert_eq!(published_digest(&release, "cloudflared-windows-amd64.exe").unwrap().1, "b".repeat(64));
+        assert_eq!(published_digest(&release, "cloudflared-linux-amd64").unwrap().1, hash);
+        assert!(published_digest(&release, "cloudflared-darwin-arm64.tgz").is_none());
+    }
+
+    #[test]
+    fn short_or_bad_digests_are_refused() {
+        let release = serde_json::json!({"assets": [{"name": "x", "digest": "sha256:1234", "browser_download_url": "u"}]});
+        assert!(published_digest(&release, "x").is_none());
+        assert_eq!(sha256(&[b"abc"]).len(), 32);
+    }
+}

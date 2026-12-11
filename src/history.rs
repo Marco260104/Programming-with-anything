@@ -342,7 +342,7 @@ fn parent_directory(path: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
-fn data_dir() -> Option<PathBuf> {
+pub(crate) fn data_dir() -> Option<PathBuf> {
     if cfg!(target_os = "windows") {
         env::var_os("APPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {

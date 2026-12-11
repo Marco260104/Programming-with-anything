@@ -20,7 +20,9 @@ When you paste a prompt — which can include your request, the project tree, fi
 
 ## Network requests
 
-The app makes no network requests of its own. Opening the GitHub or Telegram links starts your web browser.
+The app makes no network requests of its own unless you turn on Mobile access. Opening the GitHub or Telegram links starts your web browser.
+
+Mobile access is off until you press "Generate mobile link". Then the app may download `cloudflared` once from Cloudflare's GitHub releases, and runs it to open a temporary Cloudflare quick tunnel to a server on your computer. While it is on, your project and chat content travels through Cloudflare to the phone you sign in with, under Cloudflare's terms. Anyone with both the link and the access key can control your projects with the access level you chose, so keep the key private. Stopping mobile access or closing the app ends the tunnel and every session.
 
 ## Your choices
 

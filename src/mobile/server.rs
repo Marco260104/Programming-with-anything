@@ -1,0 +1,615 @@
+//! A small HTTP/1.1 server on 127.0.0.1 that serves the mobile site and its JSON API.
+//! Only `cloudflared` (and this computer) can reach it; every API call except the
+//! login challenge needs a session cookie, and app changes are handed to the
+//! window's own update loop through [`super::Call`].
+
+use super::auth::{Auth, LoginError};
+use super::{Call, Command};
+use eframe::egui;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
+
+const MAX_HEADER: usize = 16 * 1024;
+const MAX_BODY: usize = 4 * 1024 * 1024;
+const MAX_CONNECTIONS: usize = 32;
+const COOKIE: &str = "pwa_session";
+
+const INDEX: &str = include_str!("web/index.html");
+const SCRIPT: &str = include_str!("web/app.js");
+const STYLE: &str = include_str!("web/app.css");
+const LOGO: &[u8] = include_bytes!("../../assets/mark-dark.png");
+const ICON: &[u8] = include_bytes!("web/icon-192.png");
+
+const SECURITY_HEADERS: &str = "X-Content-Type-Options: nosniff\r\n\
+X-Frame-Options: DENY\r\n\
+Referrer-Policy: no-referrer\r\n\
+Cross-Origin-Opener-Policy: same-origin\r\n\
+Cross-Origin-Resource-Policy: same-origin\r\n\
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()\r\n\
+Strict-Transport-Security: max-age=31536000\r\n\
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n";
+
+pub struct Shared {
+    pub auth: Mutex<Auth>,
+    /// The tunnel's host name once Cloudflare assigns it.
+    pub public_host: Mutex<Option<String>>,
+    port: u16,
+    bridge: mpsc::Sender<Call>,
+    ctx: egui::Context,
+    connections: AtomicUsize,
+}
+
+pub struct Server {
+    pub port: u16,
+    pub shared: Arc<Shared>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Server {
+    pub fn start(key: &str, bridge: mpsc::Sender<Call>, ctx: egui::Context) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
+        let port = listener.local_addr()?.port();
+        let shared = Arc::new(Shared {
+            auth: Mutex::new(Auth::new(key)),
+            public_host: Mutex::new(None),
+            port,
+            bridge,
+            ctx,
+            connections: AtomicUsize::new(0),
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let (thread_shared, thread_stop) = (shared.clone(), stop.clone());
+        std::thread::Builder::new()
+            .name("mobile-server".into())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                for stream in listener.incoming() {
+                    if thread_stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let Ok(stream) = stream else { continue };
+                    let shared = thread_shared.clone();
+                    if shared.connections.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+                        shared.connections.fetch_sub(1, Ordering::SeqCst);
+                        let _ = respond(&stream, 503, "application/json", b"{\"error\":\"busy\"}", "");
+                        continue;
+                    }
+                    let spawned = std::thread::Builder::new().stack_size(512 * 1024).spawn(move || {
+                        handle(&shared, stream);
+                        shared.connections.fetch_sub(1, Ordering::SeqCst);
+                    });
+                    if spawned.is_err() {
+                        thread_shared.connections.fetch_sub(1, Ordering::SeqCst);
+                    }
+                }
+            })?;
+        Ok(Self { port, shared, stop })
+    }
+
+    pub fn set_public_url(&self, url: &str) {
+        let host = url.trim_start_matches("https://").trim_end_matches('/').to_owned();
+        *self.shared.public_host.lock().unwrap() = Some(host);
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // Wake the blocking accept so the thread sees the flag.
+        let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), Duration::from_millis(300));
+    }
+}
+
+struct Request {
+    method: String,
+    path: String,
+    query: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Request {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    fn cookie(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .filter(|(n, _)| n == "cookie")
+            .flat_map(|(_, v)| v.split(';'))
+            .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
+    }
+
+    fn param(&self, name: &str) -> Option<String> {
+        self.query.split('&').find_map(|pair| {
+            let (k, v) = pair.split_once('=')?;
+            (k == name).then(|| percent_decode(v))
+        })
+    }
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let decoded = bytes
+                    .get(i + 1..i + 3)
+                    .and_then(|h| std::str::from_utf8(h).ok())
+                    .and_then(|h| u8::from_str_radix(h, 16).ok());
+                match decoded {
+                    Some(byte) => {
+                        out.push(byte);
+                        i += 3;
+                    }
+                    None => {
+                        out.push(b'%');
+                        i += 1;
+                    }
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn read_request(stream: &TcpStream) -> Result<Request, u16> {
+    let mut reader = BufReader::with_capacity(8 * 1024, stream.take((MAX_HEADER + MAX_BODY + 64 * 1024) as u64));
+    let mut line = String::new();
+    let mut header_bytes = 0;
+    reader.read_line(&mut line).map_err(|_| 400u16)?;
+    header_bytes += line.len();
+    let mut parts = line.split_whitespace();
+    let method = parts.next().ok_or(400u16)?.to_owned();
+    let target = parts.next().ok_or(400u16)?.to_owned();
+    if !parts.next().is_some_and(|v| v.starts_with("HTTP/1.")) {
+        return Err(400);
+    }
+    let mut headers = Vec::new();
+    loop {
+        line.clear();
+        reader.read_line(&mut line).map_err(|_| 400u16)?;
+        header_bytes += line.len();
+        if header_bytes > MAX_HEADER {
+            return Err(431);
+        }
+        let trimmed = line.trim_end();
+        if trimmed.is_empty() {
+            break;
+        }
+        let (name, value) = trimmed.split_once(':').ok_or(400u16)?;
+        headers.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
+        if headers.len() > 100 {
+            return Err(431);
+        }
+    }
+    let (path, query) = match target.split_once('?') {
+        Some((p, q)) => (p.to_owned(), q.to_owned()),
+        None => (target, String::new()),
+    };
+    let mut request = Request { method, path, query, headers, body: Vec::new() };
+    let chunked = request.header("transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
+    if chunked {
+        loop {
+            line.clear();
+            reader.read_line(&mut line).map_err(|_| 400u16)?;
+            let size = usize::from_str_radix(line.trim().split(';').next().unwrap_or(""), 16).map_err(|_| 400u16)?;
+            if size == 0 {
+                // Trailers end with an empty line.
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).map_err(|_| 400u16)? == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                break;
+            }
+            if request.body.len() + size > MAX_BODY {
+                return Err(413);
+            }
+            let start = request.body.len();
+            request.body.resize(start + size, 0);
+            reader.read_exact(&mut request.body[start..]).map_err(|_| 400u16)?;
+            let mut crlf = [0u8; 2];
+            reader.read_exact(&mut crlf).map_err(|_| 400u16)?;
+        }
+    } else if let Some(length) = request.header("content-length") {
+        let length: usize = length.parse().map_err(|_| 400u16)?;
+        if length > MAX_BODY {
+            return Err(413);
+        }
+        request.body.resize(length, 0);
+        reader.read_exact(&mut request.body).map_err(|_| 400u16)?;
+    }
+    Ok(request)
+}
+
+fn status_text(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        421 => "Misdirected Request",
+        423 => "Locked",
+        429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        _ => "Service Unavailable",
+    }
+}
+
+fn respond(mut stream: &TcpStream, status: u16, kind: &str, body: &[u8], extra: &str) -> std::io::Result<()> {
+    let cache = if kind.starts_with("application/json") || kind.starts_with("text/html") {
+        "no-store"
+    } else {
+        "private, max-age=3600"
+    };
+    let head = format!(
+        "HTTP/1.1 {status} {}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nConnection: close\r\n{SECURITY_HEADERS}{extra}\r\n",
+        status_text(status),
+        body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
+}
+
+fn serve(stream: &TcpStream, kind: &str, body: &[u8]) {
+    let _ = respond(stream, 200, kind, body, "");
+}
+
+fn json_reply(stream: &TcpStream, status: u16, value: &Value, extra: &str) {
+    let _ = respond(stream, status, "application/json; charset=utf-8", value.to_string().as_bytes(), extra);
+}
+
+fn error(stream: &TcpStream, status: u16, message: &str) {
+    json_reply(stream, status, &json!({ "error": message }), "");
+}
+
+/// Accept only the tunnel's host name or this computer, so a page on another
+/// site cannot reach the server through DNS rebinding.
+fn host_allowed(shared: &Shared, host: &str) -> bool {
+    let local = [format!("127.0.0.1:{}", shared.port), format!("localhost:{}", shared.port)];
+    if local.iter().any(|h| h.eq_ignore_ascii_case(host)) {
+        return true;
+    }
+    shared.public_host.lock().unwrap().as_deref().is_some_and(|h| h.eq_ignore_ascii_case(host))
+}
+
+fn handle(shared: &Shared, stream: TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(20)));
+    let _ = stream.set_nodelay(true);
+    let request = match read_request(&stream) {
+        Ok(request) => request,
+        Err(status) => return error(&stream, status, status_text(status)),
+    };
+    let host = request.header("host").unwrap_or_default().to_owned();
+    if !host_allowed(shared, &host) {
+        return error(&stream, 421, "Unknown host");
+    }
+    let tunneled = !host.starts_with("127.0.0.1:") && !host.starts_with("localhost:");
+    // Behind the tunnel every request comes from cloudflared, which names the real client.
+    let client = if tunneled {
+        request.header("cf-connecting-ip").unwrap_or("tunnel").chars().take(64).collect::<String>()
+    } else {
+        "local".to_owned()
+    };
+
+    if request.method == "GET" {
+        match request.path.as_str() {
+            "/" | "/index.html" => return serve(&stream, "text/html; charset=utf-8", INDEX.as_bytes()),
+            "/app.js" => return serve(&stream, "text/javascript; charset=utf-8", SCRIPT.as_bytes()),
+            "/app.css" => return serve(&stream, "text/css; charset=utf-8", STYLE.as_bytes()),
+            "/logo.png" => return serve(&stream, "image/png", LOGO),
+            "/icon.png" | "/favicon.ico" => return serve(&stream, "image/png", ICON),
+            "/manifest.webmanifest" => {
+                let manifest = json!({
+                    "name": "Programming with anything",
+                    "short_name": "PwA Mobile",
+                    "start_url": "/",
+                    "display": "standalone",
+                    "background_color": "#111112",
+                    "theme_color": "#111112",
+                    "icons": [{ "src": "/icon.png", "sizes": "192x192", "type": "image/png" }]
+                });
+                return serve(&stream, "application/manifest+json", manifest.to_string().as_bytes());
+            }
+            _ => {}
+        }
+    }
+    if !request.path.starts_with("/api/") {
+        return error(&stream, 404, "Not found");
+    }
+    if request.method == "POST" {
+        // Cross-site requests are refused: the cookie is SameSite=Strict and the
+        // site always sends this header and a same-origin Origin.
+        if request.header("x-pwa").is_none() {
+            return error(&stream, 403, "Missing request header");
+        }
+        if let Some(origin) = request.header("origin") {
+            let expected_https = format!("https://{host}");
+            let expected_http = format!("http://{host}");
+            if !origin.eq_ignore_ascii_case(&expected_https) && !(!tunneled && origin.eq_ignore_ascii_case(&expected_http)) {
+                return error(&stream, 403, "Cross-origin request");
+            }
+        }
+    } else if request.method != "GET" {
+        return error(&stream, 405, "Method not allowed");
+    }
+
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/api/challenge") => {
+            let result = shared.auth.lock().unwrap().challenge(&client);
+            match result {
+                Ok((salt, nonce)) => json_reply(&stream, 200, &json!({ "salt": salt, "nonce": nonce }), ""),
+                Err(e) => login_error(&stream, e),
+            }
+            return;
+        }
+        ("POST", "/api/login") => {
+            #[derive(Deserialize)]
+            struct Login {
+                nonce: String,
+                proof: String,
+            }
+            let Ok(login) = serde_json::from_slice::<Login>(&request.body) else {
+                return error(&stream, 400, "Bad login");
+            };
+            // A short pause on every attempt slows guessing further.
+            std::thread::sleep(Duration::from_millis(250));
+            let result = shared.auth.lock().unwrap().login(&client, &login.nonce, &login.proof);
+            match result {
+                Ok(token) => {
+                    let secure = if tunneled { "; Secure" } else { "" };
+                    let cookie = format!("Set-Cookie: {COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200{secure}\r\n");
+                    json_reply(&stream, 200, &json!({ "ok": true }), &cookie);
+                }
+                Err(e) => login_error(&stream, e),
+            }
+            return;
+        }
+        _ => {}
+    }
+
+    let token = request.cookie(COOKIE).unwrap_or_default().to_owned();
+    if !shared.auth.lock().unwrap().check(&token) {
+        return error(&stream, 401, "Sign in again");
+    }
+    if request.path == "/api/logout" && request.method == "POST" {
+        shared.auth.lock().unwrap().logout(&token);
+        let clear = format!("Set-Cookie: {COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0\r\n");
+        return json_reply(&stream, 200, &json!({ "ok": true }), &clear);
+    }
+    if request.path == "/api/session" {
+        return json_reply(&stream, 200, &json!({ "ok": true }), "");
+    }
+    let command = match command_for(&request) {
+        Ok(command) => command,
+        Err(status) => return error(&stream, status, status_text(status)),
+    };
+    let (tx, rx) = mpsc::channel();
+    if shared.bridge.send(Call { command, reply: tx }).is_err() {
+        return error(&stream, 503, "The app is closing");
+    }
+    shared.ctx.request_repaint();
+    match rx.recv_timeout(Duration::from_secs(20)) {
+        Ok(Ok(value)) => json_reply(&stream, 200, &value, ""),
+        Ok(Err(message)) => error(&stream, 400, &message),
+        Err(_) => error(&stream, 503, "The desktop app did not answer. Keep it open."),
+    }
+}
+
+fn login_error(stream: &TcpStream, error: LoginError) {
+    match error {
+        LoginError::Denied => self::error(stream, 401, "Wrong key"),
+        LoginError::Slow(seconds) => json_reply(
+            stream,
+            429,
+            &json!({ "error": "Too many attempts", "retry": seconds }),
+            &format!("Retry-After: {seconds}\r\n"),
+        ),
+        LoginError::Locked => self::error(stream, 423, "Login closed. Generate a new key on the computer."),
+    }
+}
+
+#[derive(Deserialize)]
+struct Target {
+    project: String,
+    #[serde(default)]
+    chat: Option<String>,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    index: usize,
+    #[serde(default)]
+    approve: bool,
+    #[serde(default)]
+    access: String,
+}
+
+fn command_for(request: &Request) -> Result<Command, u16> {
+    let body = || serde_json::from_slice::<Target>(&request.body).map_err(|_| 400u16);
+    let chat = |t: &Target| t.chat.clone().filter(|c| !c.is_empty()).ok_or(400u16);
+    Ok(match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/api/state") => Command::State,
+        ("GET", "/api/skills") => Command::Skills,
+        ("GET", "/api/chat") => Command::Chat {
+            project: request.param("project").ok_or(400u16)?,
+            chat: request.param("chat").ok_or(400u16)?,
+            since: request.param("v").and_then(|v| v.parse().ok()).unwrap_or(0),
+        },
+        ("POST", "/api/send") => {
+            let t = body()?;
+            if t.text.trim().is_empty() {
+                return Err(400);
+            }
+            Command::Send { chat: t.chat.clone().filter(|c| !c.is_empty()), project: t.project, text: t.text }
+        }
+        ("POST", "/api/reply") => {
+            let t = body()?;
+            Command::Reply { chat: chat(&t)?, project: t.project, text: t.text }
+        }
+        ("POST", "/api/decide") => {
+            let t = body()?;
+            Command::Decide { chat: chat(&t)?, project: t.project, index: t.index, approve: t.approve }
+        }
+        ("POST", "/api/approve-all") => {
+            let t = body()?;
+            Command::ApproveAll { chat: chat(&t)?, project: t.project }
+        }
+        ("POST", "/api/cancel") => {
+            let t = body()?;
+            Command::Cancel { chat: chat(&t)?, project: t.project }
+        }
+        ("POST", "/api/new-chat") => Command::NewChat { project: body()?.project },
+        ("POST", "/api/access") => {
+            let t = body()?;
+            Command::Access(t.access)
+        }
+        _ => return Err(404),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::mobile::auth::{hex, hmac_sha256, normalize_key, sha256};
+
+    fn send(port: u16, raw: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(raw.as_bytes()).unwrap();
+        let mut out = String::new();
+        stream.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    fn body(response: &str) -> Value {
+        serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn login_challenge_session_and_guards_work_end_to_end() {
+        let key = crate::mobile::auth::new_key();
+        let (tx, rx) = mpsc::channel::<Call>();
+        let server = Server::start(&key, tx, egui::Context::default()).unwrap();
+        // Stand-in for the window: answers every call.
+        std::thread::spawn(move || {
+            for call in rx {
+                let _ = call.reply.send(Ok(json!({ "projects": [] })));
+            }
+        });
+        let port = server.port;
+        let host = format!("127.0.0.1:{port}");
+
+        let page = send(port, &format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n"));
+        assert!(page.starts_with("HTTP/1.1 200"));
+        assert!(page.contains("Content-Security-Policy: default-src 'none'"));
+        assert!(page.contains("X-Frame-Options: DENY"));
+
+        // DNS rebinding: an unknown Host is refused.
+        assert!(send(port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n").starts_with("HTTP/1.1 421"));
+        // No session, no data.
+        assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\n\r\n")).starts_with("HTTP/1.1 401"));
+
+        let challenge = body(&send(port, &format!("GET /api/challenge HTTP/1.1\r\nHost: {host}\r\n\r\n")));
+        let salt = challenge["salt"].as_str().unwrap();
+        let nonce = challenge["nonce"].as_str().unwrap();
+        let unhex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+        let verifier = sha256(&[&unhex(salt), normalize_key(&key).as_bytes()]);
+        let proof = hex(&hmac_sha256(&verifier, &unhex(nonce)));
+        let login_body = json!({ "nonce": nonce, "proof": proof }).to_string();
+
+        // A cross-site POST without the app header is refused before the key is checked.
+        let forged = send(port, &format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nContent-Length: {}\r\n\r\n{login_body}", login_body.len()));
+        assert!(forged.starts_with("HTTP/1.1 403"), "{forged}");
+        let evil_origin = send(port, &format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nOrigin: https://evil.example\r\nContent-Length: {}\r\n\r\n{login_body}", login_body.len()));
+        assert!(evil_origin.starts_with("HTTP/1.1 403"), "{evil_origin}");
+
+        let login = send(port, &format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nOrigin: http://{host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{login_body}", login_body.len()));
+        assert!(login.starts_with("HTTP/1.1 200"), "{login}");
+        let cookie = login.lines().find_map(|l| l.strip_prefix("Set-Cookie: ")).unwrap();
+        assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+        let token = cookie.split(';').next().unwrap();
+
+        // The same proof cannot be replayed.
+        let replay = send(port, &format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nContent-Length: {}\r\n\r\n{login_body}", login_body.len()));
+        assert!(replay.starts_with("HTTP/1.1 401"), "{replay}");
+
+        let state = send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n"));
+        assert!(state.starts_with("HTTP/1.1 200"), "{state}");
+        assert_eq!(body(&state)["projects"], json!([]));
+
+        // Bodies over the limit are refused.
+        let big = send(port, &format!("POST /api/send HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1));
+        assert!(big.starts_with("HTTP/1.1 413"), "{big}");
+
+        let logout = send(port, &format!("POST /api/logout HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: 2\r\n\r\n{{}}"));
+        assert!(logout.starts_with("HTTP/1.1 200"));
+        assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n")).starts_with("HTTP/1.1 401"));
+    }
+
+    /// Manual check with the network: installs cloudflared if needed, opens a real
+    /// quick tunnel and keeps it up for `PWA_TUNNEL_SECONDS` (default 120) with
+    /// sample data. Run with `cargo test live_tunnel -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs the internet and opens a public tunnel"]
+    fn live_tunnel() {
+        let key = crate::mobile::auth::new_key();
+        let (tx, rx) = mpsc::channel::<Call>();
+        let server = Server::start(&key, tx, egui::Context::default()).unwrap();
+        std::thread::spawn(move || {
+            for call in rx {
+                let answer = match call.command {
+                    Command::State => json!({ "projects": [{ "id": "p", "name": "demo-project", "chats": [{ "id": "c", "title": "Landing page", "updated": crate::history::timestamp(), "phase": "awaiting_response" }] }], "selected_project": "p", "selected_chat": "c", "access": "approval" }),
+                    Command::Skills => json!({ "skills": [{ "name": "frontend-design", "description": "Distinctive, production-grade interfaces" }, { "name": "code-review", "description": "Review the current diff" }] }),
+                    Command::Chat { .. } => json!({ "v": 1, "title": "Landing page", "phase": "awaiting_response", "messages": [
+                        { "role": "user", "content": "Crea una landing page en index.html" },
+                        { "role": "assistant", "content": "Voy a crear **index.html** con:\n\n- Hero\n- Precios\n\n```html\n<h1>Hola</h1>\n```" },
+                        { "role": "tool", "name": "read", "content": "index.html not found", "failed": false }
+                    ], "pending_prompt": "PROMPT DEMO\n".repeat(40), "review": null }),
+                    _ => json!({ "ok": true, "chat": "c", "prompt": "PROMPT DEMO" }),
+                };
+                let _ = call.reply.send(Ok(answer));
+            }
+        });
+        let dir = crate::history::data_dir().unwrap().join("Programming-with-anything").join("tools");
+        let program = super::super::tunnel::ensure(&dir, &|stage| println!("stage: {stage:?}")).unwrap();
+        println!("cloudflared: {}", program.display());
+        let tunnel = super::super::tunnel::Tunnel::open(&program, server.port).unwrap();
+        server.set_public_url(&tunnel.url);
+        println!("URL: {}\nKEY: {key}\nLOCAL: http://127.0.0.1:{}", tunnel.url, server.port);
+        let seconds = std::env::var("PWA_TUNNEL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
+        std::thread::sleep(Duration::from_secs(seconds));
+        drop(tunnel);
+    }
+
+    #[test]
+    fn percent_decoding_handles_utf8_and_bad_escapes() {
+        assert_eq!(percent_decode("a%20b+c"), "a b c");
+        assert_eq!(percent_decode("%C3%B1"), "ñ");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("%zz"), "%zz");
+    }
+}
