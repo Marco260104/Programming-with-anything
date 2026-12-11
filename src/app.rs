@@ -363,7 +363,7 @@ impl App {
             ReplyOutcome::Final => {
                 self.review = None;
             }
-            ReplyOutcome::Incomplete(_) => {
+            ReplyOutcome::Incomplete => {
                 self.review = None;
                 self.notify(self.t(
                     "La respuesta tenía un bloque de herramienta incompleto. Copia el aviso y envíalo al agente.",
@@ -1585,7 +1585,7 @@ impl App {
                     .max_height(ui.available_height() - preview_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        if let Some(file) = file_tree(ui, &p, &root, &root, 0) {
+                        if let Some(file) = file_tree(ui, &p, &root, 0) {
                             let text = std::fs::read(&file)
                                 .map(|bytes| {
                                     if bytes.contains(&0) {
@@ -1873,7 +1873,7 @@ fn patch_view(ui: &mut Ui, p: &Palette, text: &str) {
 }
 
 /// A lazily expanded folder tree. Returns a file the person clicked.
-fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) -> Option<PathBuf> {
+fn file_tree(ui: &mut Ui, p: &Palette, dir: &Path, depth: usize) -> Option<PathBuf> {
     const SKIP: &[&str] = &[".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "out"];
     let mut entries: Vec<_> = std::fs::read_dir(dir).ok()?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().to_lowercase()));
@@ -1891,7 +1891,7 @@ fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) ->
                 .default_open(false)
                 .show(ui, |ui| {
                     if depth < 12
-                        && let Some(file) = file_tree(ui, p, root, &path, depth + 1)
+                        && let Some(file) = file_tree(ui, p, &path, depth + 1)
                     {
                         clicked = Some(file);
                     }

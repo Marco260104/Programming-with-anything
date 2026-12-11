@@ -2,7 +2,7 @@
 //! easing of the original CSS keyframes, then the overlay fades into the workspace.
 
 use crate::theme::Palette;
-use eframe::egui::{self, Color32, Id, Pos2, Rect, Vec2};
+use eframe::egui::{self, Id, Pos2, Rect, Vec2};
 use std::time::Instant;
 
 const SOURCE: &str = include_str!("../brand/intro.svg");
@@ -140,10 +140,6 @@ pub struct Splash {
 impl Splash {
     pub fn new() -> Self {
         Self { started: Instant::now(), parts: Vec::new(), raster_width: 0.0, done: false }
-    }
-
-    pub fn finished(&self) -> bool {
-        self.done
     }
 
     fn path_of(id: &str) -> Option<&'static str> {

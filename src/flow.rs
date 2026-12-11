@@ -30,7 +30,7 @@ pub enum ReplyOutcome {
     /// Tool calls to run, in order.
     Steps(Vec<Step>),
     /// A tool block was cut off; ask the agent to send it again.
-    Incomplete(String),
+    Incomplete,
 }
 
 fn history_turns(chat: &Chat) -> Vec<HistoryTurn<'_>> {
@@ -126,9 +126,9 @@ apply_patch: {{\"name\":\"apply_patch\",\"arguments\":{{\"patch\":\"*** Begin Pa
 exec_command arguments are cmd and workdir. read argument is paths (an array).",
                 parsed.diagnostics.join("; ")
             );
-            chat.pending_prompt = Some(notice.clone());
+            chat.pending_prompt = Some(notice);
             chat.phase = Phase::AwaitingResponse;
-            return ReplyOutcome::Incomplete(notice);
+            return ReplyOutcome::Incomplete;
         }
         chat.pending_prompt = None;
         chat.phase = Phase::Draft;

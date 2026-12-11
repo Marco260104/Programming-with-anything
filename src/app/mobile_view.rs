@@ -32,6 +32,7 @@ fn access_name(access: Access) -> &'static str {
 impl App {
     /// Answer every phone request that arrived since the last frame.
     pub(super) fn serve_mobile(&mut self, ctx: &egui::Context) {
+        self.mobile.set_spanish(self.spanish());
         for call in self.mobile.take_calls() {
             let answer = self.mobile_command(call.command);
             let _ = call.reply.send(answer);
@@ -115,6 +116,7 @@ impl App {
                     "selected_project": self.ws.selected_project,
                     "selected_chat": self.ws.selected_chat,
                     "access": access_name(self.ws.settings.access),
+                    "lang": if self.spanish() { "es" } else { "en" },
                 }))
             }
             Command::Skills => {

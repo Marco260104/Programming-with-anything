@@ -16,7 +16,7 @@ Programming with anything is a single native Rust binary built with [eframe/egui
 | `skills.rs` | Discovers `SKILL.md` skills on the computer and in the project. |
 | `history.rs` | Persistent workspace (projects → chats → messages, settings, imported skills), atomic saves, single-instance lock, legacy import. |
 | `terminal.rs` | A simple piped shell for the terminal panel. |
-| `mobile/` | Mobile access: `auth.rs` (access key, SHA-256 verifier, HMAC challenge, sessions, attempt limits), `e2e.rs` (AES-256-GCM end-to-end encryption of API calls), `server.rs` (HTTP/1.1 server on 127.0.0.1 with the embedded `web/` site and JSON API), `tunnel.rs` (finds or installs a SHA-256-verified `cloudflared` and opens a quick tunnel). |
+| `mobile/` | Mobile access: `auth.rs` (access key, SHA-256 verifier, HMAC challenge, sessions, attempt limits), `e2e.rs` (AES-256-GCM end-to-end encryption of API calls), `server.rs` (HTTP/1.1 server on 127.0.0.1 with the embedded `web/` site and JSON API), `tunnel.rs` (finds or installs a SHA-256-verified `cloudflared` and opens a quick tunnel). The site is served in the desktop app's language. |
 | `app/mobile_view.rs` | The "Mobile access" top-bar button and dialog (QR, link, key), and the answers to phone requests on the window's update loop. |
 | `splash.rs` | Launch animation: rasterizes each glyph of `brand/intro.svg` with resvg and replays the original CSS keyframes. |
 
