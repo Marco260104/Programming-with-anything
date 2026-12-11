@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const i18n = globalThis.NEURAFLOK_I18N;
+const i18n = globalThis.PROGRAMMING_WITH_ANYTHING_I18N;
 const t = (key, values = []) => i18n?.t(key, values) || key;
 const PROVIDERS = {
   deepseek: { name: 'DeepSeek', key: 'DeepSeek', mark: 'DS', patterns: ['https://chat.deepseek.com/*'], url: 'https://chat.deepseek.com/' },
@@ -163,7 +163,7 @@ void i18n?.ready?.then(() => {
   i18n.localizeDocument();
   void refresh();
 });
-globalThis.addEventListener?.('neuraflok-language-changed', () => {
+globalThis.addEventListener?.('programming-with-anything-language-changed', () => {
   i18n?.localizeDocument();
   void refresh();
 });

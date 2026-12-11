@@ -29,7 +29,7 @@ export function registerSettingsIpc({ handle, getWindow, buildState }: Pick<IpcR
       if (request.patch.ui.browserBridgePort !== undefined &&
           request.patch.ui.browserBridgePort !== (request.base.ui.browserBridgePort ?? 'auto') &&
           bridgePortSelection().overridden) {
-        throw new Error('Browser bridge port is controlled by NEURAFLOK_BRIDGE_PORTS.');
+        throw new Error('Browser bridge port is controlled by PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS.');
       }
       const proposed = { ...config, ...mergeSettings(config, request.base, request.patch) };
       // If an earlier Off retirement failed, On must retry it before admission.

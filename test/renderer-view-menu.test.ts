@@ -41,7 +41,7 @@ async function mount(options: { integrated: boolean }) {
   return { doc, menu, button, open, items, item, calls, settle, zoom: () => zoom };
 }
 
-it('opens one menu with each action, its icon and its shortcut, the NEURAFLOK browser only when it is selected', async () => {
+it('opens one menu with each action, its icon and its shortcut, the Programming with anything browser only when it is selected', async () => {
   const view = await mount({ integrated: false });
   expect(view.button.getAttribute('aria-haspopup')).toBe('menu');
   view.button.click();

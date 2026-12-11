@@ -4,7 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { logInfo } from '../../infrastructure/settings/logger.js';
 
 const subscribers = new Set<(topic: 'wake' | 'browser-control') => void>();
-/** The NEURAFLOK browser's own copy of the extension, or the one in the person's browser. */
+/** The Programming with anything browser's own copy of the extension, or the one in the person's browser. */
 export type WakeHost = 'integrated' | 'browser';
 
 function wakeHost(value: string | null): WakeHost | null {

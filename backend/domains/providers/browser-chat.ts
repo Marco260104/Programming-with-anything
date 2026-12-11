@@ -285,7 +285,7 @@ function validBootstrapReply(text: string): boolean {
 
 function confirmsContextReply(text: string, expectedWords: readonly string[]): boolean {
   // Remove unsupported provider-internal markup before reading the proof. Supported
-  // NeuraFlok calls still invalidate readiness and are never executed here.
+  // Programming with anything calls still invalidate readiness and are never executed here.
   return parseWebChatTools(text).length === 0 &&
     confirmsWebProviderContext(stripWebChatTools(text), expectedWords);
 }
@@ -380,7 +380,7 @@ function webProviderIdleRecovery(entry: InputEntry, historySummary: string, remi
 function webInternalAckFinalRecovery(entry: InputEntry, projectPlanReadOnly: boolean, reminder: string): string {
   const activeRequest = boundedText(entry.text.trim(), MAX_ACTIVE_REQUEST_CHARS);
   return [
-    'FINAL ANSWER RECOVERY: The previous assistant output was only an internal setup acknowledgement, not a response to the user. Never output NEURAFLOK_READY or NEURAL_JAM_READY as the answer.',
+    'FINAL ANSWER RECOVERY: The previous assistant output was only an internal setup acknowledgement, not a response to the user. Never output PROGRAMMING_WITH_ANYTHING_READY or NEURAL_JAM_READY as the answer.',
     `ACTIVE REQUEST: ${activeRequest}`,
     projectPlanReadOnly
       ? 'Finish the current read-only planning request. Read relevant project files if needed, do not edit files or run commands, and present the plan naturally in the configured language.'
@@ -627,7 +627,7 @@ export async function runWebProviderInput(entry: InputEntry, provider: WebProvid
     !deepseekProviderAttachments.every(file => wasProviderAttachmentPreuploaded(ownedConversation, file.id));
   try {
     acceptedInput = (await listInputs()).find(row => row.id === entry.id && row.state === 'sent');
-    if (!acceptedInput) throw new Error(`NEURAFLOK could not verify the accepted ${WEB_PROVIDERS[provider].label} message.`);
+    if (!acceptedInput) throw new Error(`Programming with anything could not verify the accepted ${WEB_PROVIDERS[provider].label} message.`);
     if (!entry.warmup) {
       await recordDeliveredInput(acceptedInput, undefined, { turnId, attachmentUpload: attachmentUploadTracked });
     }
@@ -666,7 +666,7 @@ export async function runWebProviderInput(entry: InputEntry, provider: WebProvid
         { fresh: true }
       );
       if (!validBootstrapReply(ready.text)) {
-        throw new Error('The provider did not acknowledge NEURAFLOK setup. Your task was not sent to the page.');
+        throw new Error('The provider did not acknowledge Programming with anything setup. Your task was not sent to the page.');
       }
       if (provider === 'deepseek') rememberDeepseekContext(sessionId, ownedConversation);
       thread.messages = trimWebProviderThread([...thread.messages, { role: 'user', content: bootstrap }, { role: 'assistant', content: ready.text }]);
@@ -808,7 +808,7 @@ export async function runWebProviderInput(entry: InputEntry, provider: WebProvid
               // attachment bytes before sending the same request.
               const restoredAttachments = await providerPageAttachments(acceptedInput ?? entry, provider, true, ownedConversation);
               if (!restoredAttachments.length) {
-                throw new Error('DeepSeek lost the staged attachment and NeuraFlok could not restore its local file. No message was sent.');
+                throw new Error('DeepSeek lost the staged attachment and Programming with anything could not restore its local file. No message was sent.');
               }
               contextRecoveryAttempted = true;
               preparedFreshAttachmentPage = false;
@@ -819,7 +819,7 @@ export async function runWebProviderInput(entry: InputEntry, provider: WebProvid
                 !isDeepseekContextUnavailable(error)) throw error;
             const replay = replayWebProviderTranscript(priorMessages, requestText, 96_000, entry.text);
             if (!replay) {
-              throw new Error('DeepSeek perdió el historial remoto y NeuraFlok no tiene suficiente transcripción local para reconstruir el contexto. No se envió el mensaje.');
+              throw new Error('DeepSeek perdió el historial remoto y Programming with anything no tiene suficiente transcripción local para reconstruir el contexto. No se envió el mensaje.');
             }
             abort.signal.throwIfAborted();
             const setup = await prepareWebProviderBootstrap(entry, sessionId, system);
@@ -958,13 +958,13 @@ export async function runWebProviderInput(entry: InputEntry, provider: WebProvid
             // current project before trying the remaining work again.
             const previous = thread.messages.at(-1);
             if (previous?.role === 'assistant' && previous.content === assistantContent) {
-              previous.content = '[NeuraFlok suppressed an unwrapped patch response; no changes from that text were applied.]';
+              previous.content = '[Programming with anything suppressed an unwrapped patch response; no changes from that text were applied.]';
             }
             if (unwrappedPatchRetries < 2) {
               unwrappedPatchRetries++;
               pageText = projectPlanReadOnly
                 ? 'RECOVERY: The previous assistant response exposed raw apply_patch diff text. That text was not executed. Do not change files while the plan is read-only. Inspect the project with read/find if needed, then provide only a concise, natural plan in the configured reply language. Do not print a patch or tool transcript.'
-                : 'RECOVERY: The previous assistant response exposed raw apply_patch diff text instead of an executable tool call. That text was not executed. Inspect the current project state first; do not repeat changes that are already present. If work remains, use complete neuraflok-tool calls for read/apply_patch/commands as required. When finished, answer naturally and directly in the configured reply language; never print raw patch syntax.';
+                : 'RECOVERY: The previous assistant response exposed raw apply_patch diff text instead of an executable tool call. That text was not executed. Inspect the current project state first; do not repeat changes that are already present. If work remains, use complete programming-with-anything-tool calls for read/apply_patch/commands as required. When finished, answer naturally and directly in the configured reply language; never print raw patch syntax.';
               thread.messages = trimWebProviderThread([...thread.messages, { role: 'user', content: pageText }]);
               await persistWebProviderThread(thread, provider);
               if (lastObservedClean) {

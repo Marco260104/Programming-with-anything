@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 NEURAFLOK contributors
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Programming with anything contributors
 #include <node_api.h>
 #include <dlfcn.h>
 #include <string>
@@ -45,8 +45,8 @@ napi_value Initialize(napi_env env, napi_callback_info info) {
     Throw(env, std::string("could not load macOS Desktop library: ") + dlerror());
     return nullptr;
   }
-  handle_json = reinterpret_cast<HandleJSON>(dlsym(library, "neuraflok_desktop_handle_json"));
-  free_json = reinterpret_cast<FreeJSON>(dlsym(library, "neuraflok_desktop_free_json"));
+  handle_json = reinterpret_cast<HandleJSON>(dlsym(library, "programming_with_anything_desktop_handle_json"));
+  free_json = reinterpret_cast<FreeJSON>(dlsym(library, "programming_with_anything_desktop_free_json"));
   if (handle_json == nullptr || free_json == nullptr) {
     Throw(env, "macOS Desktop library is missing its JSON ABI");
     return nullptr;

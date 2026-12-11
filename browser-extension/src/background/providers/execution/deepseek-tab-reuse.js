@@ -13,9 +13,9 @@ export function createDeepseekTabReuse({
       const current = await chrome.tabs.get(candidate.id).catch(() => null);
       if (!current || current.pendingUrl || current.status !== 'complete' || !isDeepseekUrl(current.url)) continue;
       if (await restoreDeepseekTab(candidate.id) === false) continue;
-      const status = await tabReply(candidate.id, { type: 'neuraflok-deepseek-status' }).catch(() => null);
+      const status = await tabReply(candidate.id, { type: 'programming-with-anything-deepseek-status' }).catch(() => null);
       if (!status || status.signedIn !== true || status.generating === true) continue;
-      const snapshot = await tabReply(candidate.id, { type: 'neuraflok-deepseek-snapshot' }, undefined, 8_000).catch(() => null);
+      const snapshot = await tabReply(candidate.id, { type: 'programming-with-anything-deepseek-snapshot' }, undefined, 8_000).catch(() => null);
       if (!snapshot || snapshot.signedIn !== true || snapshot.generating === true) continue;
       const boundConversation = status.conversationId || snapshot.conversationId || null;
       if (!boundConversation) {

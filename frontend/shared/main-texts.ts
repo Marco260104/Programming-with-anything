@@ -1,7 +1,7 @@
 import { onLanguageChange, t } from './i18n.js';
 import type { MainText } from '../../contracts/main-texts.js';
 
-/** Translates tray menus, Session finish controls, and the NEURAFLOK tray notice for the main process. Literal `t()` calls keep the catalog audit able to see each key. */
+/** Translates tray menus, Session finish controls, and the Programming with anything tray notice for the main process. Literal `t()` calls keep the catalog audit able to see each key. */
 export function mainTexts(): Record<MainText, string> {
   return {
     'Open': t('Open'),
@@ -17,7 +17,7 @@ export function mainTexts(): Record<MainText, string> {
     'Send an automatic Goal or write your next instruction.': t('Send an automatic Goal or write your next instruction.'),
     'Send Automatic Goal': t('Send Automatic Goal'),
     'Write Directly': t('Write Directly'),
-    'The NEURAFLOK browser is still running': t('The NEURAFLOK browser is still running'),
+    'The Programming with anything browser is still running': t('The Programming with anything browser is still running'),
     'Your chats keep going. Choose Show browser in the tray icon’s menu to bring it back.':
       t('Your chats keep going. Choose Show browser in the tray icon’s menu to bring it back.'),
     'Your chats keep going. Choose Show browser in the menu bar icon’s menu to bring it back.':

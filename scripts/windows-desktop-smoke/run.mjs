@@ -29,7 +29,7 @@ async function createElectronRunner({ supervisor, executable, probe, directory }
 export async function runWindowsDesktopSmoke({ args = process.argv.slice(2), platform = process.platform } = {}) {
   if (platform !== 'win32') throw new Error('This smoke requires an unlocked Windows desktop.');
 
-  const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-desktop-smoke-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-desktop-smoke-'));
   const supervisor = createProcessSupervisor();
   const softwareFixture = args.includes('--software-fixture');
 

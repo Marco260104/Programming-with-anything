@@ -17,7 +17,7 @@ export async function listRecommendedSkills(): Promise<RecommendedSkillEntry[]> 
 export async function installRecommendedSkill(id: string): Promise<ManagedSkill[]> {
   const skill = RECOMMENDED_SKILLS.find(entry => entry.id === id);
   if (!skill) throw new Error('Unknown recommended skill');
-  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-recommended-skill-'));
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-recommended-skill-'));
   try {
     const folder = path.join(temporary, skill.id);
     await fs.mkdir(folder);

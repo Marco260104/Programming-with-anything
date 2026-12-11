@@ -1,5 +1,5 @@
 // Detect DeepSeek composer, conversation, answer, and send controls.
-var NEURAFLOK_DEEPSEEK = (() => {
+var PROGRAMMING_WITH_ANYTHING_DEEPSEEK = (() => {
   const SEND_PATH = 'M8.3125 0.98';
   const STOP_PATH = 'M2 4.88';
   const ATTACH_PATH = 'M5.5498';
@@ -351,7 +351,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
     return node ? serializeAnswer(node) : '';
   };
 
-  const ACK = /^(NEURAFLOK_READY|NEURAL_JAM_READY)$/;
+  const ACK = /^(PROGRAMMING_WITH_ANYTHING_READY|NEURAL_JAM_READY)$/;
   const titleAck = () => {
     const header = nodeText(document.querySelector('.the-header')).replace(/\s+/g, ' ').trim();
     if (ACK.test(header)) return header;
@@ -521,7 +521,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
     .filter(input => input.disabled !== true && input.getAttribute?.('aria-disabled') !== 'true');
 
   const selectedAttachmentId = file => {
-    try { return typeof file?.__neuraflokAttachmentId === 'string' ? file.__neuraflokAttachmentId : ''; }
+    try { return typeof file?.__programmingWithAnythingAttachmentId === 'string' ? file.__programmingWithAnythingAttachmentId : ''; }
     catch { return ''; }
   };
   const selectedFileMatches = (selected, requested) => {
@@ -533,7 +533,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
 
   const attachmentReceiptKey = conversationId => {
     const id = typeof conversationId === 'string' ? conversationId.trim() : '';
-    return /^[a-z0-9-]{8,128}$/i.test(id) ? `neuraflok.deepseekAttachmentReceipts.${id}` : '';
+    return /^[a-z0-9-]{8,128}$/i.test(id) ? `programming-with-anything.deepseekAttachmentReceipts.${id}` : '';
   };
   const confirmedAttachmentIds = conversationId => {
     const key = attachmentReceiptKey(conversationId);
@@ -625,7 +625,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
     const nodes = [container, ...safe(() => [...container.querySelectorAll('*')], [])]
       .filter(node => visible(node, true));
     const tagged = typeof file.id === 'string'
-      ? nodes.find(node => node.__neuraflokAttachmentId === file.id)
+      ? nodes.find(node => node.__programmingWithAnythingAttachmentId === file.id)
       : null;
     if (tagged) return tagged;
     const name = file.name.toLocaleLowerCase();
@@ -772,8 +772,8 @@ var NEURAFLOK_DEEPSEEK = (() => {
         if (hasRemoveControl) { card = scope; break; }
         if (scope === container) break;
       }
-      try { Object.defineProperty(card, '__neuraflokAttachmentId', { value: file.id, configurable: true }); }
-      catch { try { card.__neuraflokAttachmentId = file.id; } catch {} }
+      try { Object.defineProperty(card, '__programmingWithAnythingAttachmentId', { value: file.id, configurable: true }); }
+      catch { try { card.__programmingWithAnythingAttachmentId = file.id; } catch {} }
     }
   };
   const imageUploadInProgress = (container, files) => {
@@ -953,7 +953,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
         });
         const created = new File(parts, file.name, { type: file.mimeType });
         if (typeof file.id === 'string') {
-          try { Object.defineProperty(created, '__neuraflokAttachmentId', { value: file.id, configurable: true }); }
+          try { Object.defineProperty(created, '__programmingWithAnythingAttachmentId', { value: file.id, configurable: true }); }
           catch {}
         }
         addOnce(created);
@@ -1026,7 +1026,7 @@ var NEURAFLOK_DEEPSEEK = (() => {
   // the chat route changes while the delivery listener still holds this API
   // object, so refresh its methods in place instead of stranding that listener
   // on a stale adapter instance.
-  const current = globalThis.NEURAFLOK_DEEPSEEK;
+  const current = globalThis.PROGRAMMING_WITH_ANYTHING_DEEPSEEK;
   if (current && typeof current === 'object') {
     Object.assign(current, api);
     return current;

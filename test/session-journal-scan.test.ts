@@ -8,7 +8,7 @@ import { makeTempDir, removeTempDir } from './helpers.js';
 
 let directory: string;
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-journal-scan-');
+  directory = await makeTempDir('programming-with-anything-journal-scan-');
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory);
   await saveConfig(defaultConfig());
 });

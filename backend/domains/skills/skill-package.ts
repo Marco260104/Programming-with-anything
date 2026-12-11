@@ -65,7 +65,7 @@ export async function publishSkillPackage(source: string, root: string, id: stri
     for await (const entry of directory) {
       if (++entries > MAX_ENTRIES) throw new Error('Skill package exceeds 4096 entries');
       if (depth === 0 && entry.name === 'SKILL.md') continue;
-      if (depth === 0 && SKILL_ORIGIN_FILENAMES.has(entry.name)) throw new Error('Skill packages cannot supply NEURAFLOK origin metadata');
+      if (depth === 0 && SKILL_ORIGIN_FILENAMES.has(entry.name)) throw new Error('Skill packages cannot supply Programming with anything origin metadata');
       const current = path.join(from, entry.name), destination = path.join(to, entry.name);
       const stat = await fs.lstat(current);
       if (stat.isSymbolicLink()) throw new Error('Skill packages cannot contain symbolic links or junctions');

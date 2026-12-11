@@ -40,7 +40,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1400, height: 900,
     webPreferences: { sandbox: true, backgroundThrottling: false } });
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-  assert.equal(await win.webContents.executeJavaScript(`Promise.all(['NEURAFLOK Phosphor','NEURAFLOK Phosphor Fill']
+  assert.equal(await win.webContents.executeJavaScript(`Promise.all(['Programming with anything Phosphor','Programming with anything Phosphor Fill']
     .map(name=>document.fonts.load('16px "'+name+'"'))).then(faces=>faces.every(face=>face.length>0))`), true,
     'The actual bundled icon faces must load before capturing visual evidence');
   await win.webContents.executeJavaScript(`(() => {

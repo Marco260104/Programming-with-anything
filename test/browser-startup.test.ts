@@ -11,71 +11,71 @@ import { resetBrowserStartupForTests, wakeBrowserUrl } from '../backend/domains/
 beforeEach(() => { resetBrowserStartupForTests(); config.ui.chatBrowser = 'chrome'; browser.connected = false; browser.present = false; browser.lastSeenAt = null; open.mockReset().mockResolvedValue('chrome'); running.mockReset().mockResolvedValue(false); });
 
 it('starts the newly selected family without reusing the old attempt or overriding a connected companion', async () => {
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=old');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=old');
   config.ui.chatBrowser = 'edge';
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=new');
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=repeat');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=new');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=repeat');
   expect(open).toHaveBeenCalledTimes(2);
   browser.connected = true;
   config.ui.chatBrowser = 'chrome';
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=connected');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=connected');
   expect(open).toHaveBeenCalledTimes(2);
 });
 
 it('discards absence evidence when the selected browser changes during its probe', async () => {
   browser.present = true;
   running.mockImplementationOnce(async () => { config.ui.chatBrowser = 'edge'; return false; });
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=old', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=old', true);
   expect(open).not.toHaveBeenCalled();
   running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=new', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=new', true);
   expect(open).toHaveBeenCalledTimes(1);
 });
 
 it('admits a new explicit refresh after the previous browser process exited', async () => {
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=old', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=old', true);
   running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=new', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=new', true);
   expect(open).toHaveBeenCalledTimes(2);
 });
 it('uses confirmed process absence to supersede stale HTTP presence, never socket suspension alone', async () => {
   browser.present = true; browser.lastSeenAt = Date.now();
   running.mockResolvedValue(true);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=one', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=one', true);
   expect(open).not.toHaveBeenCalled();
   running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=one', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=one', true);
   expect(open).toHaveBeenCalledTimes(1);
 });
 it('shares concurrent absence probes and never opens after the wake socket reconnects during a probe', async () => {
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=old', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=old', true);
   let release!: (value: boolean) => void;
   const probe = new Promise<boolean>(resolve => { release = resolve; });
   running.mockReturnValue(probe);
-  const first = wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=new', true);
-  const second = wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=other', true);
+  const first = wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=new', true);
+  const second = wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=other', true);
   await Promise.resolve(); release(false);
   await Promise.all([first, second]);
   expect(open).toHaveBeenCalledTimes(2);
   running.mockImplementation(async () => { browser.connected = true; return false; });
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=third', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=third', true);
   expect(open).toHaveBeenCalledTimes(2);
 });
 it('also opens for a first authored send when Chrome exited inside the HTTP presence window', async () => {
   browser.present = true; browser.lastSeenAt = Date.now(); running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=first');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=first');
   expect(open).toHaveBeenCalledTimes(1);
 });
 
 it('shares one successful absence episode across input and discovery retries', async () => {
-  await Promise.all([wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=one'), wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=two', true)]);
+  await Promise.all([wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=one'), wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=two', true)]);
   running.mockResolvedValue(true);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=three', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=three', true);
   expect(open).toHaveBeenCalledTimes(1);
   browser.connected = true; browser.present = true; browser.lastSeenAt = 100;
   await wakeBrowserUrl('https://chat.deepseek.com/');
   browser.connected = false; browser.present = false; running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=four', true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=four', true);
   expect(open).toHaveBeenCalledTimes(2);
 });
 it('retries a rejected launch only after explicit retry and keeps successful retry shared', async () => {
@@ -90,20 +90,20 @@ it('retries a rejected launch only after explicit retry and keeps successful ret
 });
 it('waits for real absence after the wake channel closes with recent HTTP presence', async () => {
   browser.present = true; browser.lastSeenAt = Date.now(); browser.connected = true;
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=discovery');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=discovery');
   expect(open).not.toHaveBeenCalled();
   running.mockResolvedValue(true);
   browser.connected = false; // MV3 suspension or reconnect is not proof of browser absence
-  await Promise.all([wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=first'), wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=second')]);
+  await Promise.all([wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=first'), wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=second')]);
   expect(open).not.toHaveBeenCalled();
   browser.present = false; running.mockResolvedValue(false);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=first');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=first');
   expect(open).toHaveBeenCalledTimes(1);
-  expect(open).toHaveBeenCalledWith('https://chat.deepseek.com/?neuraflok-input=first');
+  expect(open).toHaveBeenCalledWith('https://chat.deepseek.com/?programming-with-anything-input=first');
 });
 it('starts model discovery without asking the OS to open its URL in a foreground window', async () => {
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=one', true, true);
-  expect(open).toHaveBeenCalledWith('https://chat.deepseek.com/?neuraflok-model-catalog=one', { backgroundStartup: true });
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=one', true, true);
+  expect(open).toHaveBeenCalledWith('https://chat.deepseek.com/?programming-with-anything-model-catalog=one', { backgroundStartup: true });
 });
 
 it('opens an authorized recovery only after proving process absence, including stale HTTP absence', async () => {
@@ -117,7 +117,7 @@ it('opens an authorized recovery only after proving process absence, including s
   running.mockResolvedValue(false);
   await Promise.all([
     wakeBrowserUrl('https://chat.deepseek.com/c/recovery', true, true, authority),
-    wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=concurrent')
+    wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=concurrent')
   ]);
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -136,7 +136,7 @@ it('cannot open a recovery revoked while its process probe is pending', async ()
 
 it.each([true, null])('never forwards an initial discovery or authored URL to an existing or unknown process (%s)', async state => {
   running.mockResolvedValue(state);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-model-catalog=first', true, true);
-  await wakeBrowserUrl('https://chat.deepseek.com/?neuraflok-input=first');
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-model-catalog=first', true, true);
+  await wakeBrowserUrl('https://chat.deepseek.com/?programming-with-anything-input=first');
   expect(open).not.toHaveBeenCalled();
 });

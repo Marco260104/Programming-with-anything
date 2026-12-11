@@ -3,8 +3,8 @@ set -euo pipefail
 
 arch="${1:?Expected x64 or arm64}"
 case "$arch" in x64|arm64) ;; *) echo "Unsupported macOS smoke architecture: $arch" >&2; exit 2 ;; esac
-dmg="release/NEURAFLOK-macOS-${arch}.dmg"
-zip="release/NEURAFLOK-macOS-${arch}.zip"
+dmg="release/Programming-with-anything-macOS-${arch}.dmg"
+zip="release/Programming-with-anything-macOS-${arch}.zip"
 mount_dir="$(mktemp -d)"
 zip_dir="$(mktemp -d)"
 codesign_log="$(mktemp)"
@@ -29,8 +29,8 @@ hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_dir"
 test -L "$mount_dir/Applications"
 test "$(readlink "$mount_dir/Applications")" = /Applications
 ditto -x -k "$zip" "$zip_dir"
-node scripts/smoke-macos-bundle.mjs "$arch" "$mount_dir/NEURAFLOK.app"
-node scripts/smoke-macos-bundle.mjs "$arch" "$zip_dir/NEURAFLOK.app"
+node scripts/smoke-macos-bundle.mjs "$arch" "$mount_dir/Programming-with-anything.app"
+node scripts/smoke-macos-bundle.mjs "$arch" "$zip_dir/Programming-with-anything.app"
 node scripts/smoke-macos-bundle.mjs "$arch"
 node scripts/smoke-macos-gui.mjs "$arch"
 echo "macOS $arch DMG, ZIP, bundle metadata, executable modes, architecture checks, and app launch smoke passed."

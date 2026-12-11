@@ -4,21 +4,21 @@ Effective date: 30 October 2026
 
 ## Scope
 
-This policy covers the NEURAFLOK desktop app and its bundled browser companion. The app runs locally and does not require a NEURAFLOK account.
+This policy covers the Programming with anything desktop app and its bundled browser companion. The app runs locally and does not require a Programming with anything account.
 
 ## Data stored on your device
 
-NEURAFLOK does not collect, sell, share, or receive your personal data through its own services. Conversation and project content is sent to a provider only when you choose to use that provider; the provider's own policies then apply.
+Programming with anything does not collect, sell, share, or receive your personal data through its own services. Conversation and project content is sent to a provider only when you choose to use that provider; the provider's own policies then apply.
 
-NEURAFLOK stores conversation history, settings, workspace references, approved folders, task state, and recovery data on your computer. API credentials are stored through the operating system's secure credential storage when it is available. Local diagnostics and recovery files can contain paths, provider status, or conversation-related details; review them before sharing.
+Programming with anything stores conversation history, settings, workspace references, approved folders, task state, and recovery data on your computer. API credentials are stored through the operating system's secure credential storage when it is available. Local diagnostics and recovery files can contain paths, provider status, or conversation-related details; review them before sharing.
 
-The maintainers do not receive local chats, files, credentials, or diagnostics through a NEURAFLOK telemetry or analytics service. Local data remains until you delete it or remove the app's data directory; uninstalling may not remove that directory automatically.
+The maintainers do not receive local chats, files, credentials, or diagnostics through a Programming with anything telemetry or analytics service. Local data remains until you delete it or remove the app's data directory; uninstalling may not remove that directory automatically.
 
 ## Information sent to services you choose
 
 When you send a prompt, conversation context, attachment, or project excerpt through a signed-in provider session or API, that provider receives the content needed to answer. If you enable tools or automation, tool results and follow-up instructions may also be sent to the selected model. The provider's own privacy policy, retention settings, terms, and account plan apply.
 
-For API chats, the desktop process sends the stored API credential to the configured API endpoint. Credentials are not placed in the renderer or sent to NEURAFLOK maintainers. A custom endpoint is controlled by whoever operates that endpoint.
+For API chats, the desktop process sends the stored API credential to the configured API endpoint. Credentials are not placed in the renderer or sent to Programming with anything maintainers. A custom endpoint is controlled by whoever operates that endpoint.
 
 ## Network requests
 
@@ -26,7 +26,7 @@ The app checks GitHub Releases for updates and downloads a verified update when 
 
 ## Browser companion
 
-The companion reads supported provider pages in the integrated browser so the app can verify a session and deliver the work you submit. The provider page handles the conversation. The companion does not send your browsing history to NEURAFLOK maintainers and does not grant itself local file access.
+The companion reads supported provider pages in the integrated browser so the app can verify a session and deliver the work you submit. The provider page handles the conversation. The companion does not send your browsing history to Programming with anything maintainers and does not grant itself local file access.
 
 ## Your choices
 
@@ -34,7 +34,7 @@ Use only providers and endpoints you trust. Do not submit confidential, regulate
 
 ## Children
 
-NEURAFLOK is not designed for children under 13.
+Programming with anything is not designed for children under 13.
 
 ## Changes and contact
 

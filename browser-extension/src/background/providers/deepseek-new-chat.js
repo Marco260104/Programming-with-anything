@@ -9,7 +9,7 @@ export async function openFreshDeepseekChat({
   pollMs = 250
 }) {
   if (!chrome?.debugger?.attach || !chrome?.debugger?.sendCommand || !chrome?.debugger?.detach || !Number.isInteger(tabId)) {
-    throw new Error('DeepSeek has an existing chat open, but NeuraFlok could not use its New chat shortcut. No message was sent.');
+    throw new Error('DeepSeek has an existing chat open, but Programming with anything could not use its New chat shortcut. No message was sent.');
   }
 
   let attachedHere = false;
@@ -41,7 +41,7 @@ export async function openFreshDeepseekChat({
     });
   } catch (error) {
     const detail = error instanceof Error ? ` ${error.message}` : '';
-    throw new Error(`NeuraFlok could not open a new DeepSeek chat.${detail} No message was sent.`);
+    throw new Error(`Programming with anything could not open a new DeepSeek chat.${detail} No message was sent.`);
   } finally {
     if (attachedHere) {
       if (modifier) await sendKey('keyUp', { ...modifier, modifiers: 0 }).catch(() => undefined);
@@ -66,7 +66,7 @@ export async function openFreshDeepseekChat({
   const deadline = Date.now() + readyTimeoutMs;
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, pollMs));
-    const snapshot = await tabReply(tabId, { type: 'neuraflok-deepseek-snapshot' }, undefined,
+    const snapshot = await tabReply(tabId, { type: 'programming-with-anything-deepseek-snapshot' }, undefined,
       Math.min(readTimeoutMs, 2_000)).catch(() => null);
     const currentTab = await chrome.tabs.get(tabId).catch(() => null);
     const currentPageUrl = normalizePageUrl(currentTab?.url || currentTab?.pendingUrl);
@@ -85,5 +85,5 @@ export async function openFreshDeepseekChat({
       consecutiveBlankSnapshots = 0;
     }
   }
-  throw new Error('NeuraFlok could not detect the new DeepSeek chat after using its New chat shortcut. No message was sent.');
+  throw new Error('Programming with anything could not detect the new DeepSeek chat after using its New chat shortcut. No message was sent.');
 }

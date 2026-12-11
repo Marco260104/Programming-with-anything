@@ -19,7 +19,7 @@ const releaseDir = path.resolve('release');
 const unpackedDir = arch === 'arm64' ? 'mac-arm64' : 'mac';
 const app = process.argv[3]
   ? path.resolve(process.argv[3])
-  : path.join(releaseDir, unpackedDir, 'NEURAFLOK.app');
+  : path.join(releaseDir, unpackedDir, 'Programming-with-anything.app');
 const contents = path.join(app, 'Contents');
 const resources = path.join(contents, 'Resources');
 const plist = path.join(contents, 'Info.plist');
@@ -41,17 +41,17 @@ function plistValue(key) {
 }
 
 const expectedPlist = {
-  CFBundleIdentifier: 'com.neuraflok.desktop',
-  CFBundleExecutable: 'NEURAFLOK',
-  CFBundleName: 'NEURAFLOK',
-  CFBundleDisplayName: 'NEURAFLOK',
+  CFBundleIdentifier: 'com.programmingwithanything.desktop',
+  CFBundleExecutable: 'Programming with anything',
+  CFBundleName: 'Programming with anything',
+  CFBundleDisplayName: 'Programming with anything',
   CFBundleIconFile: 'icon.icns',
   CFBundleShortVersionString: packageVersion,
   CFBundleVersion: packageVersion,
   LSApplicationCategoryType: 'public.app-category.developer-tools',
   LSMinimumSystemVersion: '13.0',
   NSScreenCaptureUsageDescription:
-    'NEURAFLOK captures a display or window only when an enabled desktop tool asks it to observe it.'
+    'Programming with anything captures a display or window only when an enabled desktop tool asks it to observe it.'
 };
 for (const [key, expected] of Object.entries(expectedPlist)) {
   const actual = plistValue(key);
@@ -102,16 +102,16 @@ function isLaunchedMachO(file) {
     normalized.includes('.app/Contents/MacOS/') ||
     path.basename(file) === 'chrome_crashpad_handler' ||
     path.basename(file) === 'macos-desktop-addon.node' ||
-    path.basename(file) === 'libneuraflok-desktop.dylib'
+    path.basename(file) === 'libprogramming-with-anything-desktop.dylib'
   );
 }
 
 const nativeDir = `darwin-${arch}`;
 const nodeModules = path.join(resources, 'app.asar.unpacked', 'node_modules');
-const mainExecutable = path.join(contents, 'MacOS', 'NEURAFLOK');
+const mainExecutable = path.join(contents, 'MacOS', 'Programming with anything');
 const appIcon = requireFile(path.join(resources, 'icon.icns'));
 const desktopAddon = path.join(resources, 'desktop', 'macos-desktop-addon.node');
-const desktopLibrary = path.join(resources, 'desktop', 'libneuraflok-desktop.dylib');
+const desktopLibrary = path.join(resources, 'desktop', 'libprogramming-with-anything-desktop.dylib');
 const ptyDir = path.join(nodeModules, 'node-pty', 'prebuilds', nativeDir);
 const sharpLib = path.join(nodeModules, '@img', `sharp-darwin-${arch}`, 'lib');
 const vipsLib = path.join(nodeModules, '@img', `sharp-libvips-darwin-${arch}`, 'lib');

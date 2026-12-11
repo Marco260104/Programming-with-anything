@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const previousReleaseRepository = process.env.NEURAFLOK_RELEASE_REPOSITORY;
-process.env.NEURAFLOK_RELEASE_REPOSITORY = 'neuraflok/test-releases';
+const previousReleaseRepository = process.env.PROGRAMMING_WITH_ANYTHING_RELEASE_REPOSITORY;
+process.env.PROGRAMMING_WITH_ANYTHING_RELEASE_REPOSITORY = 'programming-with-anything/test-releases';
 
 const spawned: Array<{ file: string; args: string[] }> = [];
 vi.mock('node:child_process', () => ({
@@ -48,8 +48,8 @@ const {
 } = await import('../backend/infrastructure/desktop-shell/update.js');
 
 const NEXT = '99.0.0';
-const WINDOWS_ASSET = `NEURAFLOK-Setup-${process.arch}.exe`;
-const APPIMAGE_ASSET = `NEURAFLOK-Linux-${process.arch}.AppImage`;
+const WINDOWS_ASSET = `Programming-with-anything-Setup-${process.arch}.exe`;
+const APPIMAGE_ASSET = `Programming-with-anything-Linux-${process.arch}.AppImage`;
 
 const sha256 = (body: string): string => createHash('sha256').update(body).digest('hex');
 
@@ -101,7 +101,7 @@ async function asPlatform(platform: string, appImage: string | undefined, run: (
 }
 
 beforeEach(() => {
-  userData = mkdtempSync(path.join(tmpdir(), 'neuraflok-update-'));
+  userData = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-update-'));
   packaged = true;
   spawned.length = 0;
   relaunched.length = 0;
@@ -114,37 +114,37 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  if (previousReleaseRepository === undefined) delete process.env.NEURAFLOK_RELEASE_REPOSITORY;
-  else process.env.NEURAFLOK_RELEASE_REPOSITORY = previousReleaseRepository;
+  if (previousReleaseRepository === undefined) delete process.env.PROGRAMMING_WITH_ANYTHING_RELEASE_REPOSITORY;
+  else process.env.PROGRAMMING_WITH_ANYTHING_RELEASE_REPOSITORY = previousReleaseRepository;
 });
 
 describe('the file Get update opens for an installation that cannot update itself', () => {
   it('names the exact macOS disk image or Linux package for this machine', () => {
-    expect(manualDownloadName('darwin', 'arm64', undefined, true)).toBe('NEURAFLOK-macOS-arm64.dmg');
-    expect(manualDownloadName('darwin', 'x64', undefined, true)).toBe('NEURAFLOK-macOS-x64.dmg');
-    expect(manualDownloadName('linux', 'x64', undefined, true)).toBe('NEURAFLOK-Linux-x64.deb');
+    expect(manualDownloadName('darwin', 'arm64', undefined, true)).toBe('Programming-with-anything-macOS-arm64.dmg');
+    expect(manualDownloadName('darwin', 'x64', undefined, true)).toBe('Programming-with-anything-macOS-x64.dmg');
+    expect(manualDownloadName('linux', 'x64', undefined, true)).toBe('Programming-with-anything-Linux-x64.deb');
     // Installations that update themselves, a dev tree and an unpublished architecture get none.
-    expect(manualDownloadName('linux', 'x64', '/opt/NEURAFLOK-Linux.AppImage', true)).toBeNull();
+    expect(manualDownloadName('linux', 'x64', '/opt/Programming-with-anything-Linux.AppImage', true)).toBeNull();
     expect(manualDownloadName('win32', 'x64', undefined, true)).toBeNull();
     expect(manualDownloadName('darwin', 'arm64', undefined, false)).toBeNull();
     expect(manualDownloadName('darwin', 'ia32', undefined, true)).toBeNull();
   });
   it('links that file for the announced version, and the release page otherwise', () => {
-    expect(manualDownloadUrl('2.1.17', 'NEURAFLOK-macOS-arm64.dmg'))
-      .toBe('https://github.com/neuraflok/test-releases/releases/download/v2.1.17/NEURAFLOK-macOS-arm64.dmg');
-    expect(manualDownloadUrl(null, 'NEURAFLOK-macOS-arm64.dmg')).toBe('https://github.com/neuraflok/test-releases/releases/latest');
-    expect(manualDownloadUrl('2.1.17', null)).toBe('https://github.com/neuraflok/test-releases/releases/latest');
-    expect(manualDownloadUrl('../evil', 'x.dmg')).toBe('https://github.com/neuraflok/test-releases/releases/latest');
+    expect(manualDownloadUrl('2.1.17', 'Programming-with-anything-macOS-arm64.dmg'))
+      .toBe('https://github.com/programming-with-anything/test-releases/releases/download/v2.1.17/Programming-with-anything-macOS-arm64.dmg');
+    expect(manualDownloadUrl(null, 'Programming-with-anything-macOS-arm64.dmg')).toBe('https://github.com/programming-with-anything/test-releases/releases/latest');
+    expect(manualDownloadUrl('2.1.17', null)).toBe('https://github.com/programming-with-anything/test-releases/releases/latest');
+    expect(manualDownloadUrl('../evil', 'x.dmg')).toBe('https://github.com/programming-with-anything/test-releases/releases/latest');
   });
 });
 
 describe('which installations update themselves', () => {
   it('takes the Windows installer and the Linux AppImage, and nothing else', () => {
-    expect(stagedArtifact('win32', 'x64')).toMatchObject({ name: 'NEURAFLOK-Setup-x64.exe', kind: 'installer' });
-    expect(stagedArtifact('linux', 'arm64', '/opt/NEURAFLOK-Linux.AppImage')).toMatchObject({
-      name: 'NEURAFLOK-Linux-arm64.AppImage',
+    expect(stagedArtifact('win32', 'x64')).toMatchObject({ name: 'Programming-with-anything-Setup-x64.exe', kind: 'installer' });
+    expect(stagedArtifact('linux', 'arm64', '/opt/Programming-with-anything-Linux.AppImage')).toMatchObject({
+      name: 'Programming-with-anything-Linux-arm64.AppImage',
       kind: 'appimage',
-      target: '/opt/NEURAFLOK-Linux.AppImage'
+      target: '/opt/Programming-with-anything-Linux.AppImage'
     });
   });
 
@@ -181,7 +181,7 @@ describe('which installations update themselves', () => {
 
 describe('finding a newer release', () => {
   it('uses the public repository by default and keeps the maintainer override validated', () => {
-    expect(releaseRepository(undefined)).toBe('Marco260104/neuraflok');
+    expect(releaseRepository(undefined)).toBe('Marco260104/programming-with-anything');
     expect(releaseRepository('  custom/release-repo  ')).toBe('custom/release-repo');
     expect(releaseRepository('not a repository')).toBeNull();
   });
@@ -271,7 +271,7 @@ describe('staging the new version', () => {
   });
 
   it('stages nothing when the release does not publish an artifact for this installation', async () => {
-    github({ checksums: `${sha256('x')}  NEURAFLOK-Provider-Extension.zip\n` });
+    github({ checksums: `${sha256('x')}  Programming-with-anything-Provider-Extension.zip\n` });
     await asPlatform('win32', undefined, () => checkForUpdates());
     expect(updateStatus().stage).toBe('failed');
     expect(updateStatus().error).toContain(`publishes no ${WINDOWS_ASSET}`);
@@ -280,7 +280,7 @@ describe('staging the new version', () => {
 
   /** An AppImage has no installer: the running file is the whole application, so the update is that file being replaced. By rename, never by writing through it - the old build is still executing out of that path while this runs. */
   it('replaces the running AppImage with the staged one', async () => {
-    const live = path.join(userData, 'NEURAFLOK.AppImage');
+    const live = path.join(userData, 'Programming-with-anything.AppImage');
     writeFileSync(live, 'the old build');
     const { body } = github();
 
@@ -414,7 +414,7 @@ describe('installing on request', () => {
   });
 
   it('relaunches an AppImage install itself, having no installer to ask', async () => {
-    const live = path.join(userData, 'NEURAFLOK.AppImage');
+    const live = path.join(userData, 'Programming-with-anything.AppImage');
     writeFileSync(live, 'the old build');
     const { body } = github();
 

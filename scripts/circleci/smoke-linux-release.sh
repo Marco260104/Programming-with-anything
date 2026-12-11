@@ -3,8 +3,8 @@ set -euo pipefail
 
 arch="${1:?Expected x64 or arm64}"
 case "$arch" in x64|arm64) ;; *) echo "Unsupported Linux smoke architecture: $arch" >&2; exit 2 ;; esac
-deb="release/NEURAFLOK-Linux-${arch}.deb"
-appimage="release/NEURAFLOK-Linux-${arch}.AppImage"
+deb="release/Programming-with-anything-Linux-${arch}.deb"
+appimage="release/Programming-with-anything-Linux-${arch}.AppImage"
 expected_deb_arch=amd64
 [ "$arch" = arm64 ] && expected_deb_arch=arm64
 
@@ -44,18 +44,18 @@ assert_gui_stays_ready() {
 
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends xvfb xauth
-assert_equals "$(dpkg-deb --field "$deb" Package)" neuraflok 'DEB package name'
+assert_equals "$(dpkg-deb --field "$deb" Package)" programming-with-anything 'DEB package name'
 assert_equals "$(dpkg-deb --field "$deb" Version)" "$(node -p "require('./package.json').version")" 'DEB version'
 assert_equals "$(dpkg-deb --field "$deb" Architecture)" "$expected_deb_arch" 'DEB architecture'
 sudo dpkg -i "$deb" || sudo apt-get install -f -y
-desktop=/usr/share/applications/com.neuraflok.desktop
-assert_file_contains "$desktop" 'Name=NEURAFLOK' 'desktop entry'
-assert_file_contains "$desktop" 'Icon=neuraflok' 'desktop icon'
-if [ ! -L /usr/bin/neuraflok ]; then
-  echo "Linux $arch smoke failed: /usr/bin/neuraflok is not a symbolic link." >&2
+desktop=/usr/share/applications/com.programmingwithanything.desktop
+assert_file_contains "$desktop" 'Name=Programming with anything' 'desktop entry'
+assert_file_contains "$desktop" 'Icon=programming-with-anything' 'desktop icon'
+if [ ! -L /usr/bin/programming-with-anything ]; then
+  echo "Linux $arch smoke failed: /usr/bin/programming-with-anything is not a symbolic link." >&2
   exit 1
 fi
-installed_executable="$(readlink -f /usr/bin/neuraflok)"
+installed_executable="$(readlink -f /usr/bin/programming-with-anything)"
 if [ ! -x "$installed_executable" ]; then
   echo "Linux $arch smoke failed: installed executable is missing or not executable: $installed_executable" >&2
   exit 1
@@ -73,14 +73,14 @@ export XDG_CACHE_HOME="$smoke_root/cache"
 export XDG_DATA_HOME="$smoke_root/data"
 export XDG_STATE_HOME="$smoke_root/state"
 set +e
-NEURAFLOK_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a /usr/bin/neuraflok > "$smoke_root/deb-gui.log" 2>&1
+PROGRAMMING_WITH_ANYTHING_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a /usr/bin/programming-with-anything > "$smoke_root/deb-gui.log" 2>&1
 deb_status=$?
 set -e
 assert_gui_stays_ready 'DEB app launch' "$smoke_root/deb-gui.log" "$deb_status"
 
 chmod +x "$appimage"
 set +e
-NEURAFLOK_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a "$appimage" > "$smoke_root/appimage-normal-gui.log" 2>&1
+PROGRAMMING_WITH_ANYTHING_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a "$appimage" > "$smoke_root/appimage-normal-gui.log" 2>&1
 appimage_status=$?
 set -e
 assert_gui_stays_ready 'AppImage launch' "$smoke_root/appimage-normal-gui.log" "$appimage_status"
@@ -89,7 +89,7 @@ printf '#!/bin/sh\nexit 1\n' > "$fake_bin/unshare"
 chmod +x "$fake_bin/unshare"
 export PATH="$fake_bin:$PATH"
 set +e
-NEURAFLOK_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a "$appimage" > "$smoke_root/appimage-gui.log" 2>&1
+PROGRAMMING_WITH_ANYTHING_DEBUG=1 timeout --signal=TERM --kill-after=5s 12s xvfb-run -a "$appimage" > "$smoke_root/appimage-gui.log" 2>&1
 fallback_status=$?
 set -e
 assert_gui_stays_ready 'AppImage no-sandbox fallback launch' "$smoke_root/appimage-gui.log" "$fallback_status"

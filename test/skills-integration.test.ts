@@ -21,7 +21,7 @@ import { addProject } from '../backend/domains/workspace/projects.js';
 
 let directory: string, endpoint: McpEndpoint, ctx: ToolContext;
 beforeAll(async () => {
-  directory = await makeTempDir('neuraflok-skills-integration-');
+  directory = await makeTempDir('programming-with-anything-skills-integration-');
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory); await initSkillsPath(directory);
   const config = defaultConfig();
   await saveConfig({ ...config, multiAgent: { ...config.multiAgent, enabled: false, allowUnattributedCalls: true } });

@@ -11,7 +11,7 @@ describe('desktop helper overhaul contract', () => {
 
   it('keeps observation coalesced and window capture background-first', () => {
     expect(HELPER_SCRIPT).toContain("'snapshot'");
-    expect(HELPER_SCRIPT).toContain('[NeuraflokWindowsCapture]::Capture');
+    expect(HELPER_SCRIPT).toContain('[ProgrammingWithAnythingWindowsCapture]::Capture');
     expect(HELPER_SCRIPT).not.toContain('PrintWindow');
     expect(HELPER_SCRIPT).not.toContain("$mode = 'screen_fallback'");
     expect(HELPER_SCRIPT).toContain("$mode = 'window'");

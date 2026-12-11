@@ -18,7 +18,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); dom.window.close(); });
 
 it('publishes every notice text in the selected language, and again after a language change', async () => {
-  window.localStorage.setItem('neuraflok.ui.language', 'de');
+  window.localStorage.setItem('programming-with-anything.ui.language', 'de');
   const { initLanguage, setLanguage } = await import('../frontend/shared/i18n.js');
   const { publishStopNoticeTexts } = await import('../frontend/features/chat/stop-notices.js');
   initLanguage();

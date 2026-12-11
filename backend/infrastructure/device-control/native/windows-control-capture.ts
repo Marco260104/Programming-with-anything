@@ -1,5 +1,5 @@
 export const WINDOWS_CONTROL_CAPTURE_SOURCE = String.raw`
-public static partial class NeuraflokWindowsControl {
+public static partial class ProgrammingWithAnythingWindowsControl {
   static string SavePng(Bitmap shot, int maxW, string file) {
     int w = shot.Width, h = shot.Height;
     int outW = w, outH = h;

@@ -1,7 +1,7 @@
 import { BROWSER_BRIDGE_PORTS, type BrowserBridgePort } from '../../../contracts/browser/bridge.js';
 
 /** Keep the environment override, including OS-assigned port 0. */
-export function bridgePortSelection(choice: BrowserBridgePort = 'auto', raw = process.env.NEURAFLOK_BRIDGE_PORTS): {
+export function bridgePortSelection(choice: BrowserBridgePort = 'auto', raw = process.env.PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS): {
   candidates: readonly number[]; overridden: boolean;
 } {
   const parsed = (raw ?? '').split(',').map(part => Number.parseInt(part.trim(), 10))

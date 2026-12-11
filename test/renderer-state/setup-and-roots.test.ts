@@ -167,7 +167,7 @@ it('asks what the selected provider can do, and read-only explains its limits', 
   expect(doc.getElementById('accessRecovered')!.hidden).toBe(false);
   expect(doc.getElementById('accessNote')!.classList.contains('is-warn')).toBe(true);
   expect(doc.getElementById('readyLimited')!.hidden).toBe(false);
-  expect(doc.querySelector('#readyChecks .ready-check.is-passed.is-limited')!.textContent).toBe('NEURAFLOK can only read files');
+  expect(doc.querySelector('#readyChecks .ready-check.is-passed.is-limited')!.textContent).toBe('Programming with anything can only read files');
   doc.getElementById('readyChangeAccess')!.click();
   expect(access.classList.contains('is-open')).toBe(true);
 

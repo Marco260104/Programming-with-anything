@@ -1,13 +1,13 @@
 export type ContinuationKind = 'HANDOFF' | 'RESUME';
 
 // New markers use the product namespace; the previous prefix remains readable for saved sessions.
-export const CONTINUATION_MARKER = /^\s*\[\[(?:NEURAFLOK|CLF)-(HANDOFF|RESUME):([A-Za-z0-9_-]{16,64})\]\](?:\s|$)/;
+export const CONTINUATION_MARKER = /^\s*\[\[(?:PROGRAMMING-WITH-ANYTHING|CLF)-(HANDOFF|RESUME):([A-Za-z0-9_-]{16,64})\]\](?:\s|$)/;
 
-const ESCAPED_MARKER = /^\s*(?:\\?\[){2}(?:NEURAFLOK|CLF)\\?-(HANDOFF|RESUME)\\?:((?:[A-Za-z0-9]|\\?[_-]){16,64})(?:\\?\]){2}\\?(?:\s|$)/;
-const MESSAGE_IDENTITY = /^\[\[(?:NEURAFLOK|CLF)-(?:HANDOFF|RESUME):[A-Za-z0-9_-]{16,64}\]\]\n\n/;
+const ESCAPED_MARKER = /^\s*(?:\\?\[){2}(?:PROGRAMMING\\?-WITH\\?-ANYTHING|CLF)\\?-(HANDOFF|RESUME)\\?:((?:[A-Za-z0-9]|\\?[_-]){16,64})(?:\\?\]){2}\\?(?:\s|$)/;
+const MESSAGE_IDENTITY = /^\[\[(?:PROGRAMMING-WITH-ANYTHING|CLF)-(?:HANDOFF|RESUME):[A-Za-z0-9_-]{16,64}\]\]\n\n/;
 
 export function formatContinuationMarker(kind: ContinuationKind, token: string): string {
-  return token ? `[[NEURAFLOK-${kind}:${token}]]` : '';
+  return token ? `[[PROGRAMMING-WITH-ANYTHING-${kind}:${token}]]` : '';
 }
 
 export function continuationIdentityPrefix(text: string): string {

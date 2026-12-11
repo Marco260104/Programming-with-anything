@@ -1,6 +1,6 @@
-appId: com.neuraflok.desktop
-productName: NEURAFLOK
-copyright: Copyright © 2026 Marco Torres and contributors
+appId: com.programmingwithanything.desktop
+productName: Programming-with-anything
+copyright: Copyright © 2026 Programming with anything contributors
 
 directories:
   output: release
@@ -83,12 +83,12 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: NEURAFLOK
+  shortcutName: Programming with anything
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
-  artifactName: NEURAFLOK-Setup-${arch}.${ext}
-  uninstallDisplayName: NEURAFLOK
+  artifactName: Programming-with-anything-Setup-${arch}.${ext}
+  uninstallDisplayName: Programming with anything
   deleteAppDataOnUninstall: false
 
 mac:
@@ -100,11 +100,11 @@ mac:
   minimumSystemVersion: "13.0"
   extendInfo:
     NSUserNotificationAlertStyle: alert
-    NSScreenCaptureUsageDescription: NEURAFLOK captures a display or window only when an enabled desktop tool asks it to observe it.
+    NSScreenCaptureUsageDescription: Programming with anything captures a display or window only when an enabled desktop tool asks it to observe it.
   # Keep macOS unsigned and unnotarized until release credentials exist; afterPack ad-hoc seals and verifies the bundle.
   identity: null
   notarize: false
-  artifactName: NEURAFLOK-macOS-${arch}.${ext}
+  artifactName: Programming-with-anything-macOS-${arch}.${ext}
   files:
     - from: resources/packaging/native/darwin/${arch}/node_modules
       to: node_modules
@@ -112,7 +112,7 @@ mac:
   extraResources:
     - from: resources/packaging/desktop/darwin/${arch}
       to: desktop
-      filter: ['macos-desktop-addon.node', 'libneuraflok-desktop.dylib']
+      filter: ['macos-desktop-addon.node', 'libprogramming-with-anything-desktop.dylib']
     - from: resources/packaging/native/darwin/${arch}/node_modules/@img/sharp-libvips-darwin-${arch}/README.md
       to: THIRD-PARTY-NOTICES-sharp-libvips-darwin-${arch}.md
     - from: resources/packaging/rg/darwin/${arch}
@@ -125,10 +125,10 @@ linux:
     - deb
   icon: build/icon.png
   category: Development
-  executableName: neuraflok
+  executableName: programming-with-anything
   syncDesktopName: true
   # Preserve one public architecture label because electron-builder rewrites x64 by package format.
-  artifactName: NEURAFLOK-Linux-${env.NEURAFLOK_PACKAGE_ARCH}.${ext}
+  artifactName: Programming-with-anything-Linux-${env.PROGRAMMING_WITH_ANYTHING_PACKAGE_ARCH}.${ext}
   files:
     - from: resources/packaging/native/linux/${arch}/node_modules
       to: node_modules

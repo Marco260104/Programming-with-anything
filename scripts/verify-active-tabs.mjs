@@ -8,8 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
 
-const browserCandidates = process.env.NEURAFLOK_TEST_CHROMIUM
-  ? [process.env.NEURAFLOK_TEST_CHROMIUM]
+const browserCandidates = process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM
+  ? [process.env.PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM]
   : [
     ...(process.env['ProgramFiles(x86)'] ? [path.join(process.env['ProgramFiles(x86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe')] : []),
     ...(process.env.ProgramFiles ? [path.join(process.env.ProgramFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe')] : []),
@@ -17,7 +17,7 @@ const browserCandidates = process.env.NEURAFLOK_TEST_CHROMIUM
     ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'ms-playwright', 'chromium-1243', 'chrome-win64', 'chrome.exe')] : [])
   ];
 const executable = browserCandidates.find(candidate => existsSync(candidate));
-if (!executable) throw new Error('No Chromium browser found; set NEURAFLOK_TEST_CHROMIUM to its executable path.');
+if (!executable) throw new Error('No Chromium browser found; set PROGRAMMING_WITH_ANYTHING_TEST_CHROMIUM to its executable path.');
 
 const output = path.resolve('outputs/active-tabs'), run = path.join(output, randomUUID());
 const extension = path.join(run, 'extension'), profile = path.join(run, 'profile');
@@ -59,7 +59,7 @@ chrome.tabs.onUpdated.addListener((id,change,tab)=>{
   void sameDocument.then(same=>activity.navigation(id,same?tab:null));
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{(async()=>{
-  if(message.inspect){reply({events,leases:(await chrome.storage.session.get('neuraflokActiveTabs')).neuraflokActiveTabs});return;}
+  if(message.inspect){reply({events,leases:(await chrome.storage.session.get('programmingWithAnythingActiveTabs')).programmingWithAnythingActiveTabs});return;}
   const tabs=message.tabId?[await chrome.tabs.get(message.tabId)]:[];
   for(const tab of tabs){const [proof]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>null});documents.set(tab.id,proof.documentId);}
   const routes=message.routes||tabs.map(tab=>tab.url);

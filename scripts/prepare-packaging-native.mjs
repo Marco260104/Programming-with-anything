@@ -23,7 +23,7 @@ function sha512FromIntegrity(integrity) {
 
 async function download(url, target) {
   if (existsSync(target)) return;
-  const response = await fetch(url, { headers: { 'user-agent': 'neuraflok-build' } });
+  const response = await fetch(url, { headers: { 'user-agent': 'programming-with-anything-build' } });
   if (!response.ok) throw new Error(`${url} -> HTTP ${response.status}`);
   await writeFile(target, Buffer.from(await response.arrayBuffer()));
 }

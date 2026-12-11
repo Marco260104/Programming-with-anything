@@ -16,15 +16,15 @@ export async function locations(scope: SkillLibraryScope): Promise<{
   projectReal: string | null;
 }> {
   const home = path.resolve((process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME) || os.homedir());
-  const neuraflok = path.resolve(process.env.NEURAFLOK_HOME?.trim() || path.join(home, '.neuraflok'));
+  const programmingWithAnythingHome = path.resolve(process.env.PROGRAMMING_WITH_ANYTHING_HOME?.trim() || path.join(home, '.programming-with-anything'));
   const legacyNeuralJam = path.resolve(path.join(home, '.neural-jam'));
   const claude = path.resolve(process.env.CLAUDE_CONFIG_DIR?.trim() || path.join(home, '.claude'));
   let projectReal: string | null = null;
-  const admin = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'Neuraflok') : '/etc/neuraflok';
+  const admin = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'Programming-with-anything') : '/etc/programming-with-anything';
   const legacyAdmin = process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'NeuralJam') : '/etc/neural-jam';
   const distinct = (values: string[]) => values.filter((value, index) => values.findIndex(candidate => process.platform === 'win32'
     ? candidate.toLowerCase() === value.toLowerCase() : candidate === value) === index);
-  const userHomes = distinct([legacyNeuralJam, neuraflok]);
+  const userHomes = distinct([legacyNeuralJam, programmingWithAnythingHome]);
   const adminHomes = distinct([legacyAdmin, admin]);
   const roots: SkillCandidate[] = [];
   const configs = [...adminHomes.map(directory => path.join(directory, 'config.toml')), ...userHomes.map(directory => path.join(directory, 'config.toml'))];
@@ -47,15 +47,15 @@ export async function locations(scope: SkillLibraryScope): Promise<{
     const scoped = repository ? ancestors.reverse() : [project.real];
     for (const folder of scoped) {
       roots.push({ file: path.join(folder, '.agents', 'skills'), scope: 'repo', source: 'repo-agents' });
-      configs.push(path.join(folder, '.neural-jam', 'config.toml'), path.join(folder, '.neuraflok', 'config.toml'));
+      configs.push(path.join(folder, '.neural-jam', 'config.toml'), path.join(folder, '.programming-with-anything', 'config.toml'));
     }
-    roots.push({ file: path.join(project.real, '.neural-jam', 'skills'), scope: 'repo', source: 'project-neuraflok' });
-    roots.push({ file: path.join(project.real, '.neuraflok', 'skills'), scope: 'repo', source: 'project-neuraflok' });
+    roots.push({ file: path.join(project.real, '.neural-jam', 'skills'), scope: 'repo', source: 'project-programming-with-anything' });
+    roots.push({ file: path.join(project.real, '.programming-with-anything', 'skills'), scope: 'repo', source: 'project-programming-with-anything' });
     roots.push({ file: path.join(project.real, '.claude', 'skills'), scope: 'repo', source: 'project-claude' });
   }
   roots.push(
     { file: path.join(home, '.agents', 'skills'), scope: 'user', source: 'user-agents' },
-    ...userHomes.map(directory => ({ file: path.join(directory, 'skills'), scope: 'user' as const, source: 'neuraflok-home' as const })),
+    ...userHomes.map(directory => ({ file: path.join(directory, 'skills'), scope: 'user' as const, source: 'programming-with-anything-home' as const })),
     { file: path.join(claude, 'skills'), scope: 'user', source: 'claude-home', skipTop: 'synced' },
     ...userHomes.map(directory => ({ file: path.join(directory, 'skills', '.system'), scope: 'system' as const, source: 'bundled' as const })),
     ...adminHomes.map(directory => ({ file: path.join(directory, 'skills'), scope: 'admin' as const, source: 'admin' as const }))

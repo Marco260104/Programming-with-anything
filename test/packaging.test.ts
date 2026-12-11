@@ -193,9 +193,9 @@ describe('cross-platform packaging targets', () => {
 
   it('keeps common and stable release targets defined independently of CI', () => {
     expect(releaseTargets('common').include.map((target: { name: string }) => target.name)).toEqual(['Windows x64', 'macOS arm64', 'Linux x64']);
-    expect(releaseTargets('common').files).toEqual(['NEURAFLOK-Setup-x64.exe', 'NEURAFLOK-macOS-arm64.dmg',
-      'NEURAFLOK-macOS-arm64.zip', 'NEURAFLOK-Linux-x64.AppImage', 'NEURAFLOK-Linux-x64.deb',
-      'NEURAFLOK-Provider-Extension.zip', 'NEURAFLOK-Native-Sources.tar.gz']);
+    expect(releaseTargets('common').files).toEqual(['Programming-with-anything-Setup-x64.exe', 'Programming-with-anything-macOS-arm64.dmg',
+      'Programming-with-anything-macOS-arm64.zip', 'Programming-with-anything-Linux-x64.AppImage', 'Programming-with-anything-Linux-x64.deb',
+      'Programming-with-anything-Provider-Extension.zip', 'Programming-with-anything-Native-Sources.tar.gz']);
     expect(releaseTargets('all').include).toHaveLength(6);
     expect(() => releaseTargets('some')).toThrow();
   });
@@ -233,7 +233,7 @@ describe('cross-platform packaging targets', () => {
     ]));
     const validateJob = jobs.find(job => typeof job !== 'string' && Object.hasOwn(job, 'validate-release')) as Record<string, any>;
     expect(String(validateJob['validate-release'].filters.tags.only)).toMatch(/v\\d\+\\\./);
-    expect(JSON.stringify(workflow)).toContain('neuraflok-release');
+    expect(JSON.stringify(workflow)).toContain('programming-with-anything-release');
     expect(source).toContain('releaseTargets(scope)');
     expect(source).toContain('verifyReleaseAssets');
     expect(publisher).toContain('refusing to replace it');
@@ -246,7 +246,7 @@ describe('cross-platform packaging targets', () => {
     const assemble = readFileSync(path.join(root, 'scripts/circleci/assemble-release.mjs'), 'utf8');
     expect(assemble).toContain("path.join(root, 'browser-extension')");
     expect(assemble).toContain("'-x', '*.map', '**/*.map'");
-    expect(assemble).toContain('NEURAFLOK-Provider-Extension.zip');
+    expect(assemble).toContain('Programming-with-anything-Provider-Extension.zip');
   });
   it('only reports renderer readiness after the initial state snapshot has completed', () => {
     const ipc = readFileSync(path.join(root, 'backend/application/ipc', 'system.ts'), 'utf8');
@@ -323,16 +323,16 @@ describe('cross-platform packaging targets', () => {
     const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
     const iconScript = readFileSync(path.join(root, 'scripts', 'make-icon.mjs'), 'utf8');
     expect(builder.toolsets.appimage).toBe('1.0.3');
-    expect(builder.linux.artifactName).toBe('NEURAFLOK-Linux-${env.NEURAFLOK_PACKAGE_ARCH}.${ext}');
+    expect(builder.linux.artifactName).toBe('Programming-with-anything-Linux-${env.PROGRAMMING_WITH_ANYTHING_PACKAGE_ARCH}.${ext}');
     expect(builder.deb.depends).toContain('libgtk-3-0 | libgtk-3-0t64');
     expect(builder.deb.depends).toContain('libatspi2.0-0 | libatspi2.0-0t64');
     expect(builder.linux.syncDesktopName).toBe(true);
-    expect(pkg.license).toBe('MIT');
+    expect(pkg.license).toBe('Apache-2.0');
     expect(pkg.author).toEqual({
       name: 'Marco Torres',
       email: 'noreply@github.com',
     });
-    expect(pkg.desktopName).toBe('com.neuraflok.desktop');
+    expect(pkg.desktopName).toBe('com.programmingwithanything.desktop');
     expect(pkg.homepage).toBeUndefined();
     expect(iconScript).toContain("build', 'icon.png'), pngFor(1024)");
     expect(iconScript).toContain('colourType !== 2 && colourType !== 6');
@@ -342,7 +342,7 @@ describe('cross-platform packaging targets', () => {
     const stampScript = readFileSync(path.join(root, 'scripts', 'stamp-dev-icon.mjs'), 'utf8');
     expect(stampScript).toContain('process.env.ELECTRON_EXEC_PATH = brandedExe');
     expect(stampScript).toContain('replaceIconsForResource');
-    expect(stampScript).toContain("brandedDist, 'NEURAFLOK.exe'");
+    expect(stampScript).toContain("brandedDist, 'Programming-with-anything.exe'");
     expect(iconScript).toContain("size >= 256 ? pngFor(size) : encodeBmpIcon(size, pixelsFor(size))");
     expect(builder.nsis.installerIcon).toBe('build/icon.ico');
     expect(builder.nsis.uninstallerIcon).toBe('build/icon.ico');
@@ -371,7 +371,7 @@ describe('cross-platform packaging targets', () => {
       path.join('node_modules', 'electron-builder', 'out', 'cli', 'cli.js'),
       '--mac', '--arm64', '--publish', 'never', '--dir'
     ]);
-    expect(builderStep.environment).toMatchObject({ PATH: 'release-path', NEURAFLOK_PACKAGE_ARCH: 'arm64' });
+    expect(builderStep.environment).toMatchObject({ PATH: 'release-path', PROGRAMMING_WITH_ANYTHING_PACKAGE_ARCH: 'arm64' });
     expect(plan.at(-1)?.args).toEqual([
       'scripts/smoke-packaged-runtime.mjs', '--platform', 'darwin', '--arch', 'arm64'
     ]);
@@ -379,7 +379,7 @@ describe('cross-platform packaging targets', () => {
     const macSmoke = readFileSync(path.join(root, 'scripts/circleci/smoke-macos-release.sh'), 'utf8');
     const linuxDesktopName = (JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { desktopName: string }).desktopName.replace(/\.desktop$/, '') + '.desktop';
     expect(linuxSmoke).toContain('XDG_CONFIG_HOME="$smoke_root/config"');
-    expect(linuxSmoke).toContain('xvfb-run -a /usr/bin/neuraflok');
+    expect(linuxSmoke).toContain('xvfb-run -a /usr/bin/programming-with-anything');
     expect(linuxSmoke).toContain('dpkg-deb --field "$deb" Architecture');
     expect(linuxSmoke).toContain('dpkg-query -S "$installed_executable"');
     expect(linuxSmoke).toContain(`desktop=/usr/share/applications/${linuxDesktopName}`);
@@ -445,15 +445,15 @@ describe('cross-platform packaging targets', () => {
     expect(builder.mac.notarize).toBe(false);
     expect(builder.mac.category).toBe('public.app-category.developer-tools');
     expect(builder.mac.minimumSystemVersion).toBe('13.0');
-    expect(builder.mac.artifactName).toBe('NEURAFLOK-macOS-${arch}.${ext}');
+    expect(builder.mac.artifactName).toBe('Programming-with-anything-macOS-${arch}.${ext}');
     expect(builder.mac.extendInfo.NSUserNotificationAlertStyle).toBe('alert');
     const nativePrep = readFileSync(path.join(root, 'scripts', 'prepare-packaging-native.mjs'), 'utf8');
     expect(nativePrep).toContain("await chmod(path.join(payloadRoot, 'node-pty', 'prebuilds', prebuildDir, 'spawn-helper'), 0o755)");
     for (const marker of [
-      "CFBundleIdentifier: 'com.neuraflok.desktop'",
-      "CFBundleExecutable: 'NEURAFLOK'",
-      "CFBundleName: 'NEURAFLOK'",
-      "CFBundleDisplayName: 'NEURAFLOK'",
+      "CFBundleIdentifier: 'com.programmingwithanything.desktop'",
+      "CFBundleExecutable: 'Programming with anything'",
+      "CFBundleName: 'Programming with anything'",
+      "CFBundleDisplayName: 'Programming with anything'",
       "CFBundleIconFile: 'icon.icns'",
       'CFBundleShortVersionString: packageVersion',
       'CFBundleVersion: packageVersion',
@@ -461,7 +461,7 @@ describe('cross-platform packaging targets', () => {
       "LSMinimumSystemVersion: '13.0'",
       'NSScreenCaptureUsageDescription:',
       "path.join(resources, 'desktop', 'macos-desktop-addon.node')",
-      "path.join(resources, 'desktop', 'libneuraflok-desktop.dylib')",
+      "path.join(resources, 'desktop', 'libprogramming-with-anything-desktop.dylib')",
       "path.join(ptyDir, 'spawn-helper')",
       "run('lipo', ['-archs', file])",
       "withOtoolSafePath(file, (otoolPath) => run('otool', ['-l', otoolPath]).stdout)",
@@ -488,7 +488,7 @@ describe('cross-platform packaging targets', () => {
     expect(packagedRuntime).not.toContain('tree-sitter');
     expect(packagedRuntime).toContain('directories.length !== 1 || directories[0] !== nativeDir');
     expect(packagedRuntime).toContain("required('desktop/macos-desktop-addon.node')");
-    expect(packagedRuntime).toContain("required('desktop/libneuraflok-desktop.dylib')");
+    expect(packagedRuntime).toContain("required('desktop/libprogramming-with-anything-desktop.dylib')");
     expect(packagedRuntime).toContain("node_modules/pdfjs-dist/legacy/build/pdf.mjs");
     expect(packagedRuntime).toContain("addon.handle('{\"op\":\"warm\"}')");
 
@@ -497,7 +497,7 @@ describe('cross-platform packaging targets', () => {
   });
 
   it('hides Electron helper parentheses from otool-classic without changing the inspected file', () => {
-    const file = '/Applications/NEURAFLOK.app/Contents/Frameworks/NEURAFLOK Helper (GPU).app/Contents/MacOS/NEURAFLOK Helper (GPU)';
+    const file = '/Applications/Programming-with-anything.app/Contents/Frameworks/Programming-with-anything Helper (GPU).app/Contents/MacOS/Programming-with-anything Helper (GPU)';
     const calls: Array<{ kind: string; args: unknown[] }> = [];
     const result = withOtoolSafePath(
       file,
@@ -511,7 +511,7 @@ describe('cross-platform packaging targets', () => {
         tmpdir: '/tmp',
         mkdtempSync: (prefix: string) => {
           calls.push({ kind: 'mkdtemp', args: [prefix] });
-          return '/tmp/neuraflok-otool-safe';
+          return '/tmp/programming-with-anything-otool-safe';
         },
         symlinkSync: (target: string, alias: string) => {
           calls.push({ kind: 'symlink', args: [target, alias] });
@@ -523,8 +523,8 @@ describe('cross-platform packaging targets', () => {
     );
 
     expect(result).toBe('otool-output');
-    const safePrefix = path.join('/tmp', 'neuraflok-otool-');
-    const safeDirectory = '/tmp/neuraflok-otool-safe';
+    const safePrefix = path.join('/tmp', 'programming-with-anything-otool-');
+    const safeDirectory = '/tmp/programming-with-anything-otool-safe';
     const safePayload = path.join(safeDirectory, 'payload');
     expect(calls).toEqual([
       { kind: 'mkdtemp', args: [safePrefix] },
@@ -627,7 +627,7 @@ Load command 11
         Accept: 'application/vnd.github+json',
         Authorization: 'Bearer test-token',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'neuraflok-release-preflight'
+        'User-Agent': 'programming-with-anything-release-preflight'
       }
     });
     await expect(assertReleaseAbsent({
@@ -676,7 +676,7 @@ Load command 11
     let lookup: Record<string, string | undefined> | null = null;
     await expect(validateRelease({
       root,
-      environment: { CIRCLE_TAG: `v${pkg.version}`, NEURAFLOK_REPOSITORY: 'owner/repo', GH_TOKEN: 'test-token' },
+      environment: { CIRCLE_TAG: `v${pkg.version}`, PROGRAMMING_WITH_ANYTHING_REPOSITORY: 'owner/repo', GH_TOKEN: 'test-token' },
       checkReleaseAbsent: async (request: Record<string, string | undefined>) => { lookup = request; }
     })).resolves.toMatchObject({ tag: `v${pkg.version}`, version: pkg.version });
     expect(lookup).toEqual({ repository: 'owner/repo', tag: `v${pkg.version}`, token: 'test-token' });
@@ -684,7 +684,7 @@ Load command 11
   });
 
   it('publishes only verified stable assets and never overwrites an existing release', async () => {
-    const releaseDir = mkdtempSync(path.join(tmpdir(), 'neuraflok-circleci-release-'));
+    const releaseDir = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-circleci-release-'));
     const assetNames = [...releaseTargets('all').files, 'SHA256SUMS.txt'];
     try {
       for (const name of assetNames) writeFileSync(path.join(releaseDir, name), `fixture:${name}`);
@@ -745,18 +745,18 @@ Load command 11
     expect(notes).toMatch(/^## .+$/m);
 
     const artifacts = [
-      'NEURAFLOK-Setup-x64.exe',
-      'NEURAFLOK-Setup-arm64.exe',
-      'NEURAFLOK-macOS-x64.dmg',
-      'NEURAFLOK-macOS-x64.zip',
-      'NEURAFLOK-macOS-arm64.dmg',
-      'NEURAFLOK-macOS-arm64.zip',
-      'NEURAFLOK-Linux-x64.AppImage',
-      'NEURAFLOK-Linux-x64.deb',
-      'NEURAFLOK-Linux-arm64.AppImage',
-      'NEURAFLOK-Linux-arm64.deb',
-      'NEURAFLOK-Provider-Extension.zip',
-      'NEURAFLOK-Native-Sources.tar.gz',
+      'Programming-with-anything-Setup-x64.exe',
+      'Programming-with-anything-Setup-arm64.exe',
+      'Programming-with-anything-macOS-x64.dmg',
+      'Programming-with-anything-macOS-x64.zip',
+      'Programming-with-anything-macOS-arm64.dmg',
+      'Programming-with-anything-macOS-arm64.zip',
+      'Programming-with-anything-Linux-x64.AppImage',
+      'Programming-with-anything-Linux-x64.deb',
+      'Programming-with-anything-Linux-arm64.AppImage',
+      'Programming-with-anything-Linux-arm64.deb',
+      'Programming-with-anything-Provider-Extension.zip',
+      'Programming-with-anything-Native-Sources.tar.gz',
       'SHA256SUMS.txt'
     ];
     // A stable release contains all six platform targets, the provider extension, source archive and checksum manifest.
@@ -767,6 +767,6 @@ Load command 11
     expect(publish).toContain("releaseTargets('all').files");
     expect(publish).toContain('verifyReleaseAssets');
     expect(release).toContain("node scripts/circleci/publish-release.mjs");
-    expect(release).toContain('neuraflok-release');
+    expect(release).toContain('programming-with-anything-release');
   });
 });

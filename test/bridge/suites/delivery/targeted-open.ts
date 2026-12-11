@@ -18,7 +18,7 @@ describe('targeted open', () => {
 
     await waitForOpened(1);
     expect(opened).toEqual([commandUrl(command.id, 'deepseek')]);
-    expect(commandUrl(command.id, 'deepseek')).toContain(`neuraflok-command=${command.id}`);
+    expect(commandUrl(command.id, 'deepseek')).toContain(`programming-with-anything-command=${command.id}`);
     expect(resumeJobFor(sessionId)).toMatchObject({ busy: true });
   });
 

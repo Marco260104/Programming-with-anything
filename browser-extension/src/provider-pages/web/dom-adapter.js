@@ -155,7 +155,7 @@
   };
   // Re-injection happens on SPA route changes. Keep the adapter identity that
   // the already-installed delivery listener captured, and update its methods.
-  const current = globalThis.NEURAFLOK_PROVIDER;
+  const current = globalThis.PROGRAMMING_WITH_ANYTHING_PROVIDER;
   if (current && current.provider === provider) Object.assign(current, api);
-  else globalThis.NEURAFLOK_PROVIDER = api;
+  else globalThis.PROGRAMMING_WITH_ANYTHING_PROVIDER = api;
 })();

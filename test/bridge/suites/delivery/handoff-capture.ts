@@ -12,7 +12,7 @@ describe('capturing a sent handoff from the recorder', () => {
     expect((await request('POST', '/compact', { body: { conversationId, token, sourceDispatch: true } })).body.armed).toBe(true);
     const anchor = `handoff-${conversationId}`;
     await request('POST', '/events', {
-      body: { conversationId, events: [{ kind: 'user_message', time: Date.now(), text: `[[NEURAFLOK-HANDOFF:${token}]]\n\nwrite the brief`, messageId: anchor }] }
+      body: { conversationId, events: [{ kind: 'user_message', time: Date.now(), text: `[[PROGRAMMING-WITH-ANYTHING-HANDOFF:${token}]]\n\nwrite the brief`, messageId: anchor }] }
     });
     return { token, sessionId: continuationByToken(token)!.sessionId, anchor };
   }

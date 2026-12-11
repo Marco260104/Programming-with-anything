@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 NEURAFLOK contributors
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Programming with anything contributors
 import Foundation
 import AppKit
 import ApplicationServices
@@ -175,7 +175,7 @@ func requireAccessibility() throws {
     guard AXIsProcessTrusted() else {
         throw fail(
             "ACCESSIBILITY_PERMISSION_REQUIRED",
-            "enable Accessibility for NEURAFLOK (Device Control on newer macOS), then fully quit and reopen the app"
+            "enable Accessibility for Programming with anything (Device Control on newer macOS), then fully quit and reopen the app"
         )
     }
 }
@@ -185,7 +185,7 @@ func requireScreenCapture() throws {
         _ = CGRequestScreenCaptureAccess()
         throw fail(
             "SCREEN_PERMISSION_REQUIRED",
-            "enable Screen Recording for NEURAFLOK, then fully quit and reopen the app"
+            "enable Screen Recording for Programming with anything, then fully quit and reopen the app"
         )
     }
 }

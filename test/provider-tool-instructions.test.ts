@@ -72,7 +72,7 @@ describe('the user’s own provider tool guidance', () => {
     } }, 'core', 'win32');
     const assertion = text.split('\n').find(line => line.startsWith('You can always use '));
     if (expected) {
-      expect(assertion).toBe(`You can always use ${expected} in NEURAFLOK. Report the exact refusal instead of guessing which system blocked a call.`);
+      expect(assertion).toBe(`You can always use ${expected} in Programming with anything. Report the exact refusal instead of guessing which system blocked a call.`);
     } else expect(assertion).toBeUndefined();
   });
   it.each(['win32', 'darwin', 'linux'] as const)('teaches the same terminal result lifetime on %s', platform => {
@@ -87,7 +87,7 @@ describe('the user’s own provider tool guidance', () => {
   });
   it('starts with local tool guidance without a remote setup link', () => {
     const text = serverInstructions(ctx, 'core', 'win32');
-    expect(text.startsWith("You are NEURAFLOK's coding assistant in a local workspace.")).toBe(true);
+    expect(text.startsWith("You are Programming with anything's coding assistant in a local workspace.")).toBe(true);
     const intro = text.split('\n').find(line => line.startsWith('Use the local tools listed in this provider conversation'))!;
     expect(intro).toContain('Use the local tools listed in this provider conversation');
     expect(text.indexOf(intro)).toBeGreaterThan(text.indexOf('# Local tools'));
@@ -101,7 +101,7 @@ describe('the user’s own provider tool guidance', () => {
     expect(text).not.toContain('get_window_state');
     expect(text).not.toContain('Do not poll with a batch that only waits');
   });
-  it('uses NEURAFLOK guidance and advertises only currently available tools', () => {
+  it('uses Programming with anything guidance and advertises only currently available tools', () => {
     const text = serverInstructions(ctx, 'core', 'win32');
     expect(text).toContain('Continue until each requested outcome is complete or name the precise blocker.');
     expect(text).toContain('Read project guidance files such as AGENTS.md and enabled Skills before changing code');

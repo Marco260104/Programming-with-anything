@@ -1,5 +1,5 @@
 export const WINDOWS_CONTROL_INTEROP_SOURCE = String.raw`
-public static partial class NeuraflokWindowsControl {
+public static partial class ProgrammingWithAnythingWindowsControl {
   // The app's own process. Its windows stay out of every window lookup, as on macOS, where the backend runs inside the app and skips its own process id.
   public static uint OwnPid = 0;
   [StructLayout(LayoutKind.Sequential)]

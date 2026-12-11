@@ -114,7 +114,7 @@ describe('provider rendering leases', () => {
     await control.set('policy', []);
     expect([...attached]).toEqual([]);
     expect(chrome.debugger.attach).not.toHaveBeenCalled();
-    expect(data.neuraflokActiveTabs).toEqual([]);
+    expect(data.programmingWithAnythingActiveTabs).toEqual([]);
     expect(data.neuralJamActiveTabs).toBeUndefined();
   });
 
@@ -143,7 +143,7 @@ describe('provider rendering leases', () => {
 
   it('keeps rendering through an approved same-document route without a detach gap', async () => {
     const { control, chrome, attached, tabs } = setup();
-    const home = { ...A, url: 'https://chat.deepseek.com/?neuraflok-input=owned' };
+    const home = { ...A, url: 'https://chat.deepseek.com/?programming-with-anything-input=owned' };
     await control.set('policy', [A], (tab: typeof A) => tab.url === A.url || tab.url === home.url);
     tabs.set(1, home);
     await control.navigation(1, home);
@@ -167,7 +167,7 @@ describe('provider rendering leases', () => {
 
   it('preserves a cancelled debugger lease across an approved route change and reconstruction', async () => {
     const { control, attached, chrome, make, tabs } = setup();
-    const home = { ...A, url: 'https://chat.deepseek.com/?neuraflok-input=owned' };
+    const home = { ...A, url: 'https://chat.deepseek.com/?programming-with-anything-input=owned' };
     await control.set('policy', [A], () => true);
     attached.delete(1);
     await control.detached({ tabId: 1 });

@@ -25,7 +25,7 @@ let releaseWrites: Array<() => void>;
 let operations: Promise<unknown>[];
 
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-goal-control-');
+  directory = await makeTempDir('programming-with-anything-goal-control-');
   releaseWrites = []; operations = [];
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory);
   goal.resetGoalStateForTests();

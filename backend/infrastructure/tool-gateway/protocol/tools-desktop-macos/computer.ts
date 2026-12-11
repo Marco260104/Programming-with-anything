@@ -27,7 +27,7 @@ export function registerMacOSComputerTool(reg: SurfaceRegistrar): void {
           // Not reg.guarded: this tool covers two permissions. Pointer and keyboard steps need "control", the clipboard steps need their own, and one blanket refusal would hide which of them the user actually has to switch on.
           if (!caps.control && actions.some((a) => a.type !== 'wait' && !a.type.endsWith('_clipboard'))) {
             return fail(
-              'TOOL_DISABLED: mouse and keyboard control is disabled by the current NEURAFLOK permissions. ' +
+              'TOOL_DISABLED: mouse and keyboard control is disabled by the current Programming with anything permissions. ' +
                 'Ask the user to enable "Control mouse and keyboard" in the app, then retry.'
             );
           }

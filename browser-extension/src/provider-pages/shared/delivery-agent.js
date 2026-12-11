@@ -1,6 +1,6 @@
 (() => {
-  if (globalThis.__neuraflokDeliveryAgent) return;
-  globalThis.__neuraflokDeliveryAgent = true;
+  if (globalThis.__programmingWithAnythingDeliveryAgent) return;
+  globalThis.__programmingWithAnythingDeliveryAgent = true;
 
   const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -77,7 +77,7 @@
     }
 
     function isAck(text) {
-      return /^(NEURAFLOK_READY|NEURAL_JAM_READY)$/.test(String(text || '').trim());
+      return /^(PROGRAMMING_WITH_ANYTHING_READY|NEURAL_JAM_READY)$/.test(String(text || '').trim());
     }
 
     function identityProvesNewAnswer(beforeIdentity, answerIdentity) {
@@ -89,7 +89,7 @@
     }
 
     function hasToolCall(text) {
-      return /```(?:neuraflok-tool|json)\b/i.test(text) || /<(?:exec_command|read|apply_patch)\b/i.test(text) || /<[|｜]{2}DSML[|｜]{2}\s*invoke\s+name=/i.test(text);
+      return /```(?:programming-with-anything-tool|json)\b/i.test(text) || /<(?:exec_command|read|apply_patch)\b/i.test(text) || /<[|｜]{2}DSML[|｜]{2}\s*invoke\s+name=/i.test(text);
     }
 
     function looksLikeThink(text) {
@@ -102,7 +102,7 @@
       const think = lastThink();
       const answerNorm = normalized(answer);
       const thinkNorm = normalized(think);
-      // After bootstrap, the chat title and first ACK bubble stay NEURAFLOK_READY.
+      // After bootstrap, the chat title and first ACK bubble stay PROGRAMMING_WITH_ANYTHING_READY.
       // That is not a new answer, and posting it ends the turn before tools finish.
       if (isAck(answer) && normalized(before) && !identityProvesNewAnswer(beforeIdentity, currentIdentity)) return '';
       if (looksLikeThink(answer) && !hasToolCall(answer)) return '';
@@ -181,7 +181,7 @@
     }
 
     function sessionError(conversationId) {
-      return `${provider.toUpperCase()} page is not bound to session ${conversationId}. Start a new NEURAFLOK chat to reconnect safely.`;
+      return `${provider.toUpperCase()} page is not bound to session ${conversationId}. Start a new Programming with anything chat to reconnect safely.`;
     }
 
     async function beginFreshConversation(message, bound) {
@@ -189,7 +189,7 @@
       // persisted the old chat's exact URL. In that case the old conversation
       // remains recoverable by navigating back to that URL later.
       if (options.rejectBoundFresh && bound && bound !== message.conversationId && message.rebindSavedConversation !== true) {
-        return 'This provider page already belongs to another NEURAFLOK session.';
+        return 'This provider page already belongs to another Programming with anything session.';
       }
       const hadConversation = hasConversation();
       const previousPageIdentity = pageIdentity();
@@ -233,10 +233,10 @@
       }
       const conversationPattern = new RegExp(`^${prefix}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, 'i');
       if (typeof message.conversationId !== 'string' || !conversationPattern.test(message.conversationId)) {
-        return { error: 'The provider session id is invalid. Start a new chat from NEURAFLOK.' };
+        return { error: 'The provider session id is invalid. Start a new chat from Programming with anything.' };
       }
       if (typeof message.id !== 'string' || !REQUEST_ID.test(message.id)) {
-        return { error: 'The provider send request id is invalid. Retry from NEURAFLOK.' };
+        return { error: 'The provider send request id is invalid. Retry from Programming with anything.' };
       }
 
       let bound = stored(keys.session);
@@ -246,7 +246,7 @@
         if (error) return { error };
         freshPagePrepared = true;
         // Attachment receipts belong to a provider page, not the durable
-        // NEURAFLOK conversation id. A freshly opened DeepSeek chat cannot
+        // Programming with anything conversation id. A freshly opened DeepSeek chat cannot
         // reuse the previous page's receipt or it may skip the actual upload.
         try { api.clearAttachmentReceipt?.(message.conversationId); } catch {}
         if (keys.preparedAttachmentPage) {
@@ -299,7 +299,7 @@
       if (message.uploadOnly === true && api.attachmentsConfirmed?.(attachments, message.conversationId) === true) {
         if (freshPagePrepared && options.allowPreparedAttachmentPage === true && keys.preparedAttachmentPage &&
             !save(keys.preparedAttachmentPage, message.conversationId)) {
-          return { error: 'DeepSeek uploaded the file, but NeuraFlok could not keep the prepared chat binding.' };
+          return { error: 'DeepSeek uploaded the file, but Programming with anything could not keep the prepared chat binding.' };
         }
         return { uploaded: true, ...(freshPagePrepared ? { freshPagePrepared: true } : {}) };
       }
@@ -335,7 +335,7 @@
         if (!uploadReady) return { error: `${provider.toUpperCase()} did not confirm that the selected files finished uploading.` };
         if (freshPagePrepared && options.allowPreparedAttachmentPage === true && keys.preparedAttachmentPage) {
           if (!save(keys.preparedAttachmentPage, message.conversationId)) {
-            return { error: 'DeepSeek uploaded the file, but NeuraFlok could not keep the prepared chat binding.' };
+            return { error: 'DeepSeek uploaded the file, but Programming with anything could not keep the prepared chat binding.' };
           }
         }
         try { api.confirmAttachmentsUploaded?.(attachments, message.conversationId); } catch {}
@@ -544,5 +544,5 @@
     return true;
   }
 
-  globalThis.NEURAFLOK_PAGE_AGENT = Object.freeze({ install });
+  globalThis.PROGRAMMING_WITH_ANYTHING_PAGE_AGENT = Object.freeze({ install });
 })();

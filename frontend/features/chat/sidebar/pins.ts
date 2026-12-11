@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'neuraflok.sidebar-pins';
+const STORAGE_KEY = 'programming-with-anything.sidebar-pins';
 const MAX_PINS = 500;
 const PINNED_SCOPE = 'pinned:';
 

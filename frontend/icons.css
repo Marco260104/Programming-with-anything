@@ -1,7 +1,7 @@
 /* Phosphor Icons 2.1.2 are MIT licensed; see docs/licenses/phosphor/LICENSE and test/icon-font.test.ts. */
 
 @font-face {
-  font-family: 'NEURAFLOK Phosphor';
+  font-family: 'Programming with anything Phosphor';
   src: url('@phosphor-icons/web/regular/Phosphor.woff2') format('woff2');
   font-display: block;
   font-style: normal;
@@ -9,7 +9,7 @@
 }
 
 @font-face {
-  font-family: 'NEURAFLOK Phosphor Fill';
+  font-family: 'Programming with anything Phosphor Fill';
   src: url('@phosphor-icons/web/fill/Phosphor-Fill.woff2') format('woff2');
   font-display: block;
   font-style: normal;
@@ -28,8 +28,8 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.ph { font-family: 'NEURAFLOK Phosphor' !important; }
-.ph-fill { font-family: 'NEURAFLOK Phosphor Fill' !important; }
+.ph { font-family: 'Programming with anything Phosphor' !important; }
+.ph-fill { font-family: 'Programming with anything Phosphor Fill' !important; }
 
 
 .ph.ph-activity::before { content: '\e000'; }

@@ -48,12 +48,12 @@ const nativeDir = `${targetPlatform}-${targetArch}`;
 let resourcesDir;
 let appExecutable;
 if (targetPlatform === 'darwin') {
-  const appBundle = path.join(packageRoot, 'NEURAFLOK.app');
+  const appBundle = path.join(packageRoot, 'Programming-with-anything.app');
   resourcesDir = path.join(appBundle, 'Contents', 'Resources');
-  appExecutable = path.join(appBundle, 'Contents', 'MacOS', 'NEURAFLOK');
+  appExecutable = path.join(appBundle, 'Contents', 'MacOS', 'Programming with anything');
 } else {
   resourcesDir = path.join(packageRoot, 'resources');
-  appExecutable = path.join(packageRoot, targetPlatform === 'win32' ? 'NEURAFLOK.exe' : 'neuraflok');
+  appExecutable = path.join(packageRoot, targetPlatform === 'win32' ? 'Programming-with-anything.exe' : 'programming-with-anything');
 }
 
 function required(relative) {
@@ -135,7 +135,7 @@ if (targetPlatform === 'win32') {
   if (targetPlatform === 'darwin') required(`app.asar.unpacked/node_modules/node-pty/prebuilds/${nativeDir}/spawn-helper`);
   if (targetPlatform === 'darwin') {
     required('desktop/macos-desktop-addon.node');
-    required('desktop/libneuraflok-desktop.dylib');
+    required('desktop/libprogramming-with-anything-desktop.dylib');
   }
 }
 
@@ -190,7 +190,7 @@ if (process.platform !== targetPlatform || process.arch !== targetArch) {
 runExecutable(path.join(resourcesDir, 'rg', `rg${suffix}`), ['--version'], RIPGREP.version);
 const probe = String.raw`
 (async () => {
-  const base = process.env.NEURAFLOK_RESOURCES_DIR;
+  const base = process.env.PROGRAMMING_WITH_ANYTHING_RESOURCES_DIR;
   const sharp = require(base + '/app.asar/node_modules/sharp');
   const pty = require(base + '/app.asar/node_modules/node-pty');
   const pdfjs = require(base + '/app.asar/node_modules/pdfjs-dist/legacy/build/pdf.mjs');
@@ -200,7 +200,7 @@ const probe = String.raw`
   let desktop = null;
   if (process.platform === 'darwin') {
     const addon = require(base + '/desktop/macos-desktop-addon.node');
-    addon.initialize(base + '/desktop/libneuraflok-desktop.dylib');
+    addon.initialize(base + '/desktop/libprogramming-with-anything-desktop.dylib');
     desktop = JSON.parse(addon.handle('{"op":"warm"}')).ready === true;
   }
   const win = process.platform === 'win32';
@@ -219,7 +219,7 @@ const probe = String.raw`
 
 const result = spawnSync(appExecutable, ['-e', probe], {
   cwd: packageRoot,
-  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NEURAFLOK_RESOURCES_DIR: resourcesDir },
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PROGRAMMING_WITH_ANYTHING_RESOURCES_DIR: resourcesDir },
   encoding: 'utf8',
   timeout: 30_000
 });

@@ -44,11 +44,11 @@ export function createBridgeBrowserOpening(runtime: Runtime) {
     model?: string | null,
     reasoningEffort?: ReasoningEffort | null
   ): string {
-    const marker = `neuraflok-command=${encodeURIComponent(id)}`;
+    const marker = `programming-with-anything-command=${encodeURIComponent(id)}`;
     const url = new URL(WEB_PROVIDERS[provider].chatUrl);
-    url.searchParams.set('neuraflok-command', id);
-    if (model) url.searchParams.set('neuraflok-model', model);
-    if (reasoningEffort) url.searchParams.set('neuraflok-reasoning', reasoningEffort);
+    url.searchParams.set('programming-with-anything-command', id);
+    if (model) url.searchParams.set('programming-with-anything-model', model);
+    if (reasoningEffort) url.searchParams.set('programming-with-anything-reasoning', reasoningEffort);
     url.hash = marker;
     return url.toString();
   }

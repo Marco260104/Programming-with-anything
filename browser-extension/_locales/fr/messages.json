@@ -1,11 +1,11 @@
 {
   "extension_name": {
-    "message": "Compagnon NEURAFLOK"
+    "message": "Compagnon Programming with anything"
   },
   "extension_description": {
-    "message": "Connecte NEURAFLOK aux sessions navigateur ouvertes de DeepSeek, Kimi, Qwen et Z AI."
+    "message": "Connecte Programming with anything aux sessions navigateur ouvertes de DeepSeek, Kimi, Qwen et Z AI."
   },
   "extension_action_title": {
-    "message": "NEURAFLOK"
+    "message": "Programming with anything"
   }
 }

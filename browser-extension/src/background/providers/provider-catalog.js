@@ -126,8 +126,8 @@ export function createProviderTabs(chrome) {
     matches,
     conversationId,
     pageType: (provider, action) => provider === 'deepseek'
-      ? `neuraflok-deepseek-${action}`
-      : `neuraflok-provider-${action}`,
+      ? `programming-with-anything-deepseek-${action}`
+      : `programming-with-anything-provider-${action}`,
     list,
     open,
     restore,

@@ -24,7 +24,7 @@ function showTrayHint(): void {
     .then(() => {
       if (!Notification.isSupported()) return;
       new Notification({
-        title: mainText('The NEURAFLOK browser is still running'),
+        title: mainText('The Programming with anything browser is still running'),
         body: mainText(process.platform === 'darwin'
           ? 'Your chats keep going. Choose Show browser in the menu bar icon’s menu to bring it back.'
           : 'Your chats keep going. Choose Show browser in the tray icon’s menu to bring it back.')

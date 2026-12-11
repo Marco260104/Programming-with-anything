@@ -27,48 +27,48 @@ describe.runIf(process.platform === 'win32')('compiled Windows input failure rec
       .replace('[DllImport("user32.dll")] static extern int GetSystemMetrics(int index);',
         'static int GetSystemMetrics(int index) { return index == 78 || index == 79 ? 1000 : 0; }');
     const assertions = String.raw`
-[NeuraflokWindowsControl]::TestReset(3)
-try { [NeuraflokWindowsControl]::Drag([int[]]@(1,2), [int[]]@(1,2), 'left'); throw 'drag unexpectedly succeeded' } catch {
+[ProgrammingWithAnythingWindowsControl]::TestReset(3)
+try { [ProgrammingWithAnythingWindowsControl]::Drag([int[]]@(1,2), [int[]]@(1,2), 'left'); throw 'drag unexpectedly succeeded' } catch {
   if ($_.Exception.Message -notmatch 'SendInput was blocked') { throw }
 }
-if ([NeuraflokWindowsControl]::TestEvents[[NeuraflokWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'drag did not release after move failure' }
-[NeuraflokWindowsControl]::TestReset(0)
-[NeuraflokWindowsControl]::Drag([int[]]@(0,999), [int[]]@(0,999), 'left', 50)
-if ([NeuraflokWindowsControl]::TestMoves.Count -le 2 -or [NeuraflokWindowsControl]::TestMoves[0] -ne '0,0' -or [NeuraflokWindowsControl]::TestMoves[[NeuraflokWindowsControl]::TestMoves.Count - 1] -ne '65535,65535' -or [NeuraflokWindowsControl]::TestEvents[[NeuraflokWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'two-point drag did not interpolate to exact endpoint and release' }
-[NeuraflokWindowsControl]::TestReset(0)
-[NeuraflokWindowsControl]::Click(1,1,'left',3)
-if (@([NeuraflokWindowsControl]::TestEvents | Where-Object { $_ -eq 'mouse:2' }).Count -ne 3 -or @([NeuraflokWindowsControl]::TestEvents | Where-Object { $_ -eq 'mouse:4' }).Count -ne 3) { throw 'triple click did not emit three pairs' }
-[NeuraflokWindowsControl]::TestReset(1)
-try { [NeuraflokWindowsControl]::Press([int[]]@(17,83)); throw 'chord unexpectedly succeeded' } catch {
+if ([ProgrammingWithAnythingWindowsControl]::TestEvents[[ProgrammingWithAnythingWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'drag did not release after move failure' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::Drag([int[]]@(0,999), [int[]]@(0,999), 'left', 50)
+if ([ProgrammingWithAnythingWindowsControl]::TestMoves.Count -le 2 -or [ProgrammingWithAnythingWindowsControl]::TestMoves[0] -ne '0,0' -or [ProgrammingWithAnythingWindowsControl]::TestMoves[[ProgrammingWithAnythingWindowsControl]::TestMoves.Count - 1] -ne '65535,65535' -or [ProgrammingWithAnythingWindowsControl]::TestEvents[[ProgrammingWithAnythingWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'two-point drag did not interpolate to exact endpoint and release' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::Click(1,1,'left',3)
+if (@([ProgrammingWithAnythingWindowsControl]::TestEvents | Where-Object { $_ -eq 'mouse:2' }).Count -ne 3 -or @([ProgrammingWithAnythingWindowsControl]::TestEvents | Where-Object { $_ -eq 'mouse:4' }).Count -ne 3) { throw 'triple click did not emit three pairs' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(1)
+try { [ProgrammingWithAnythingWindowsControl]::Press([int[]]@(17,83)); throw 'chord unexpectedly succeeded' } catch {
   if ($_.Exception.Message -notmatch 'SendInput was blocked') { throw }
 }
-if (([NeuraflokWindowsControl]::TestEvents -join ',') -ne 'key:17:0,key:83:0,key:83:2,key:17:2') { throw 'partial chord not released in reverse order' }
-[NeuraflokWindowsControl]::TestReset(2)
-try { [NeuraflokWindowsControl]::Click(1,1,'left',1); throw 'click unexpectedly succeeded' } catch {
+if (([ProgrammingWithAnythingWindowsControl]::TestEvents -join ',') -ne 'key:17:0,key:83:0,key:83:2,key:17:2') { throw 'partial chord not released in reverse order' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(2)
+try { [ProgrammingWithAnythingWindowsControl]::Click(1,1,'left',1); throw 'click unexpectedly succeeded' } catch {
   if ($_.Exception.Message -notmatch 'SendInput was blocked') { throw }
 }
-if ([NeuraflokWindowsControl]::TestEvents[[NeuraflokWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'partial click not released' }
-[NeuraflokWindowsControl]::TestReset(0)
-[NeuraflokWindowsControl]::Press([int[]]@(17,65573))
-if (([NeuraflokWindowsControl]::TestEvents -join ',') -ne 'key:17:0,key:37:1,key:37:3,key:17:2') { throw 'extended key flags wrong' }
-[NeuraflokWindowsControl]::TestReset(0)
-[NeuraflokWindowsControl]::Scroll(1,1,2,-3,$true)
-if (([NeuraflokWindowsControl]::TestWheels -join ',') -ne '3,2') { throw 'raw wheel units changed' }
-[NeuraflokWindowsControl]::TestReset(0)
-[NeuraflokWindowsControl]::Scroll(1,1,2,-3)
-if (([NeuraflokWindowsControl]::TestWheels -join ',') -ne '360,240') { throw 'detent wheel units changed' }
-[NeuraflokWindowsControl]::TestReset(0)
-try { [NeuraflokWindowsControl]::Type("a\nb\r\nc".Replace('\r', [string][char]13).Replace('\n', [string][char]10)); throw 'multiline unexpectedly accepted' } catch {
+if ([ProgrammingWithAnythingWindowsControl]::TestEvents[[ProgrammingWithAnythingWindowsControl]::TestEvents.Count - 1] -ne 'mouse:4') { throw 'partial click not released' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::Press([int[]]@(17,65573))
+if (([ProgrammingWithAnythingWindowsControl]::TestEvents -join ',') -ne 'key:17:0,key:37:1,key:37:3,key:17:2') { throw 'extended key flags wrong' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::Scroll(1,1,2,-3,$true)
+if (([ProgrammingWithAnythingWindowsControl]::TestWheels -join ',') -ne '3,2') { throw 'raw wheel units changed' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::Scroll(1,1,2,-3)
+if (([ProgrammingWithAnythingWindowsControl]::TestWheels -join ',') -ne '360,240') { throw 'detent wheel units changed' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
+try { [ProgrammingWithAnythingWindowsControl]::Type("a\nb\r\nc".Replace('\r', [string][char]13).Replace('\n', [string][char]10)); throw 'multiline unexpectedly accepted' } catch {
   if ($_.Exception.Message -notmatch 'MULTILINE_REQUIRES_PASTE') { throw }
 }
-if ([NeuraflokWindowsControl]::TestCalls -ne 0) { throw 'multiline rejection applied partial text' }
-[NeuraflokWindowsControl]::Type('ab')
-if (([NeuraflokWindowsControl]::TestEvents -join ',') -ne 'text:97:4,text:97:6,text:98:4,text:98:6') { throw 'single line Unicode typing failed' }
-[NeuraflokWindowsControl]::TestReset(1)
-try { [NeuraflokWindowsControl]::Type('ab'); throw 'partial text unexpectedly succeeded' } catch {
+if ([ProgrammingWithAnythingWindowsControl]::TestCalls -ne 0) { throw 'multiline rejection applied partial text' }
+[ProgrammingWithAnythingWindowsControl]::Type('ab')
+if (([ProgrammingWithAnythingWindowsControl]::TestEvents -join ',') -ne 'text:97:4,text:97:6,text:98:4,text:98:6') { throw 'single line Unicode typing failed' }
+[ProgrammingWithAnythingWindowsControl]::TestReset(1)
+try { [ProgrammingWithAnythingWindowsControl]::Type('ab'); throw 'partial text unexpectedly succeeded' } catch {
   if ($_.Exception.Message -notmatch 'SendInput was blocked') { throw }
 }
-if (([NeuraflokWindowsControl]::TestEvents -join ',') -ne 'text:97:4,text:97:6,text:98:4,text:98:6,text:97:6,text:98:6') { throw 'partial Unicode packets not released' }
+if (([ProgrammingWithAnythingWindowsControl]::TestEvents -join ',') -ne 'text:97:4,text:97:6,text:98:4,text:98:6,text:97:6,text:98:6') { throw 'partial Unicode packets not released' }
 $script:checks = 0
 $script:focuses = @()
 function Assert-Focused([int64]$id) { $script:focuses += $id }
@@ -77,20 +77,20 @@ function Assert-CoordinateFrame($frame) {
   $script:checks++
   if ($script:checks -eq 2) { throw 'STALE_FRAME: changed after first action' }
 }
-[NeuraflokWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
 $request = '{"op":"act","targetWindow":42,"frame":{"id":1},"actions":[{"type":"move","x":1,"y":1},{"type":"move","x":2,"y":2}]}' | ConvertFrom-Json
 $result = Handle-Request $request
-if ($result.ok -ne $false -or $result.completed_count -ne 1 -or $result.failed_index -ne 1 -or $result.error_code -ne 'STALE_FRAME' -or [NeuraflokWindowsControl]::TestCalls -ne 1) {
+if ($result.ok -ne $false -or $result.completed_count -ne 1 -or $result.failed_index -ne 1 -or $result.error_code -ne 'STALE_FRAME' -or [ProgrammingWithAnythingWindowsControl]::TestCalls -ne 1) {
   throw 'per-action stale frame did not preserve exact partial result'
 }
 if (($script:focuses -join ',') -ne '42,42') { throw 'target not focused before every physical action' }
-[NeuraflokWindowsControl]::TestReset(0)
+[ProgrammingWithAnythingWindowsControl]::TestReset(0)
 $request = '{"op":"act","frame":{"id":1},"actions":[{"type":"move","x":1,"y":1},{"type":"keypress","keys":["not-a-key"]}]}' | ConvertFrom-Json
 try { $null = Handle-Request $request; throw 'invalid key unexpectedly accepted' } catch {
   if ($_.Exception.Message -notmatch 'BAD_KEY') { throw }
 }
-if ([NeuraflokWindowsControl]::TestCalls -ne 0) { throw 'invalid key applied earlier actions' }
-$aliases = [NeuraflokWindowsKeys]::ResolveForLayout([string[]]@('Control_L','Control_R','Prior','KP_5'), [IntPtr]::Zero, [Func[char,IntPtr,int16]]{ param($char, $layout) return 0 })
+if ([ProgrammingWithAnythingWindowsControl]::TestCalls -ne 0) { throw 'invalid key applied earlier actions' }
+$aliases = [ProgrammingWithAnythingWindowsKeys]::ResolveForLayout([string[]]@('Control_L','Control_R','Prior','KP_5'), [IntPtr]::Zero, [Func[char,IntPtr,int16]]{ param($char, $layout) return 0 })
 if (($aliases -join ',') -ne '162,65699,65569,101') { throw ('keysym normalization failed: ' + ($aliases -join ',')) }
 function Get-WindowRow([int64]$id) { return @{ id = $id; title = 'Owned fixture' } }
 function Capture-Target($request, $forcedWindow) { return @{ width = 10; height = 10; captureMode = 'window' } }
@@ -118,7 +118,7 @@ try { $null = Handle-Request $request; throw 'two unavailable channels were pres
 }
 Write-Output 'WINDOWS_INPUT_PROBE_OK'
 `;
-    const dir = mkdtempSync(path.join(tmpdir(), 'neuraflok-input-test-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-input-test-'));
     try {
       const file = path.join(dir, 'probe.ps1');
       writeFileSync(file, script + assertions, 'utf8');

@@ -89,7 +89,7 @@ function fakeToolRegistrar(name: string, invoke: (...args: [string, unknown, str
 // Most executor tests focus on the task/tool loop after the separately tested setup exchange.
 function configureDeepseekForTests(options: Parameters<typeof configurePageForTests>[0]): void {
   configurePageForTests({ complete: async (text, signal, pageOptions) => {
-    if (pageOptions?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (pageOptions?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     return options.complete!(text, signal, pageOptions);
   } });
 }
@@ -110,7 +110,7 @@ it('does not advertise image reading when a browser session cannot pass image by
 it('advertises browser chat agents with schema-valid spawn and status examples', () => {
   const declarations = [{
     name: 'agents',
-    description: 'Run NEURAFLOK worker chats.',
+    description: 'Run Programming with anything worker chats.',
     inputSchema: {
       type: 'object',
       properties: { action: { type: 'string', enum: ['spawn', 'message', 'status', 'finish'] } },
@@ -218,8 +218,8 @@ let appDataDirectory: string;
 let projectId: string;
 
 beforeAll(async () => {
-  directory = await makeTempDir('neuraflok-deepseek-');
-  appDataDirectory = await makeTempDir('neuraflok-deepseek-data-');
+  directory = await makeTempDir('programming-with-anything-deepseek-');
+  appDataDirectory = await makeTempDir('programming-with-anything-deepseek-data-');
   initConfigPath(appDataDirectory);
   initDurableStore(appDataDirectory);
   initSessionStore(appDataDirectory);
@@ -260,7 +260,7 @@ it('bootstraps a new DeepSeek worker chat before sending its assigned task', asy
   const pages: Array<{ text: string; fresh: boolean }> = [];
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    return { text: options?.fresh ? 'NEURAFLOK_READY' : 'Worker completed the read-only check.' };
+    return { text: options?.fresh ? 'PROGRAMMING_WITH_ANYTHING_READY' : 'Worker completed the read-only check.' };
   } });
   const input = await enqueueInput({
     id: randomUUID(), sessionId: worker.id, text: 'Read notes.md and report the Estado value.', mode: 'auto', dueAt: 0,
@@ -271,7 +271,7 @@ it('bootstraps a new DeepSeek worker chat before sending its assigned task', asy
 
   expect(pages).toHaveLength(2);
   expect(pages[0]?.fresh).toBe(true);
-  expect(pages[0]?.text).toContain('Initialize this NEURAFLOK conversation');
+  expect(pages[0]?.text).toContain('Initialize this Programming with anything conversation');
   expect(pages[1]?.fresh).toBe(false);
   expect(pages[1]?.text).toContain('Read notes.md and report the Estado value.');
   await flushRecorder();
@@ -288,7 +288,7 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   });
   const guide = webToolGuide([{ name: 'read', description: 'Read files', inputSchema: { $schema: 'x', type: 'object', properties: {} } }]);
   expect(guide).toContain('"name":"read"');
-  expect(guide).toContain('```neuraflok-tool');
+  expect(guide).toContain('```programming-with-anything-tool');
   expect(guide).toContain('Only these listed Core tools exist');
   expect(guide).toContain('"paths":["/workspace/example.txt"]');
   expect(guide).toContain('*** Begin Patch');
@@ -300,13 +300,13 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   expect(guide).toContain('Do not pipe to head, wc, cat, or ls');
   expect(guide).toContain('Do not write PowerShell with $ in cmd');
   expect(guide).toContain('Do not run rg');
-  expect(guide).toContain('On the user task, first output must be a complete neuraflok-tool fence');
+  expect(guide).toContain('On the user task, first output must be a complete programming-with-anything-tool fence');
   expect(guide).toContain('An application-generated setup acknowledgement is the only response exempt');
   expect(guide).toContain('If the user asked a question, answer after tools with no fence');
   expect(guide).not.toContain('After listing a folder, the next reply must be apply_patch');
   expect(parseWebChatTools(guide).map(call => call.function.name)).toEqual(['read', 'exec_command', 'apply_patch']);
-  expect(incompleteWebChatTool('```neuraflok-tool\n{"name":"read","arguments":{"paths":\n```')).toBe(true);
-  expect(incompleteWebChatTool('```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```')).toBe(false);
+  expect(incompleteWebChatTool('```programming-with-anything-tool\n{"name":"read","arguments":{"paths":\n```')).toBe(true);
+  expect(incompleteWebChatTool('```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```')).toBe(false);
   expect(incompleteWebChatTool('```unbranded-tool\n{"name":"read","arguments":{"paths":\n```')).toBe(false);
   expect(containsUnwrappedApplyPatch('*** Begin Patch\n*** Add File: /workspace/a.txt\n+content\n*** End Patch')).toBe(true);
   expect(containsUnwrappedApplyPatch('A regular answer mentioning apply_patch is not a diff.')).toBe(false);
@@ -326,7 +326,7 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   );
   expect(spanish).toContain('Reply in Spanish');
   expect(webPlainChatInstructions('es')).toContain('Application-generated setup acknowledgements and hidden context checks');
-  expect(webPlainChatInstructions('es')).not.toContain('NEURAFLOK_READY');
+  expect(webPlainChatInstructions('es')).not.toContain('PROGRAMMING_WITH_ANYTHING_READY');
   expect(webPlainChatInstructions('es')).toContain('Reply in Spanish');
   expect(webPlainChatInstructions('es')).toContain('Markdown is required: begin with a real Markdown heading using ##');
   expect(webPlainChatInstructions('es')).toContain('Never leave a plan title as plain text');
@@ -342,8 +342,8 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   expect(webProjectPlanToolGuide(
     [{ name: 'read', description: 'Read files', inputSchema: { type: 'object', properties: {} } }],
     { project: '/c', language: 'es' }
-  )).not.toContain('NEURAFLOK_READY');
-  const text = 'Working.\n```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```\n';
+  )).not.toContain('PROGRAMMING_WITH_ANYTHING_READY');
+  const text = 'Working.\n```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```\n';
   expect(parseWebChatTools(text)).toEqual([{
     id: 'call_1',
     type: 'function',
@@ -355,7 +355,7 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
     type: 'function',
     function: { name: 'apply_patch', arguments: '{"patch":"x"}' }
   }]);
-  expect(parseWebChatTools('```neuraflok-tool\n{"name":"approve_project_plan","arguments":{}}\n```')).toEqual([{
+  expect(parseWebChatTools('```programming-with-anything-tool\n{"name":"approve_project_plan","arguments":{}}\n```')).toEqual([{
     id: 'call_1', type: 'function', function: { name: 'approve_project_plan', arguments: '{}' }
   }]);
   const bareRead = '{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}';
@@ -367,7 +367,7 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   expect(stripWebChatTools(bareRead)).toBe('');
   expect(parseWebChatTools(`Example only: ${bareRead}`)).toEqual([]);
   expect(parseWebChatTools('{"name":"session_finish","arguments":{}}')).toEqual([]);
-  const wrappedRead = `<neuraflok-tool> ${bareRead} </neuraflok-tool>`;
+  const wrappedRead = `<programming-with-anything-tool> ${bareRead} </programming-with-anything-tool>`;
   expect(parseWebChatTools(wrappedRead)).toEqual([{
     id: 'call_1',
     type: 'function',
@@ -378,7 +378,7 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   expect(parseWebChatTools(providerInternalCall)).toEqual([]);
   expect(stripWebChatTools(providerInternalCall)).toBe('Working.');
   expect(incompleteWebChatTool(providerInternalCall)).toBe(true);
-  expect(incompleteWebChatTool('<neuraflok-tool>{"name":"read","arguments":')).toBe(true);
+  expect(incompleteWebChatTool('<programming-with-anything-tool>{"name":"read","arguments":')).toBe(true);
   expect(parseWebChatTools('<exec_command>\n{"cmd":"rg --files","workdir":"/commander"}\n</exec_command>')).toEqual([{
     id: 'call_1',
     type: 'function',
@@ -416,8 +416,8 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
   expect(incompleteWebChatTool('<exec_command>\n{"cmd":"rg --files"\n')).toBe(true);
   expect(incompleteWebChatTool('<exec_command>\n{"cmd":"rg --files","workdir":"/commander"}\n</exec_command>')).toBe(false);
   expect(stripWebChatTools(text)).toBe('Working.');
-  expect(formatWebChatResult('read', 'ok')).toContain('neuraflok-result');
-  expect(formatWebChatResult('read', 'ok')).toContain('neuraflok-result');
+  expect(formatWebChatResult('read', 'ok')).toContain('programming-with-anything-result');
+  expect(formatWebChatResult('read', 'ok')).toContain('programming-with-anything-result');
   expect(isWebProviderConversationId(`ds-${randomUUID()}`)).toBe(true);
   expect(isWebProviderConversationId(randomUUID())).toBe(false);
   expect(usesBrowserProvider('web')).toBe(true);
@@ -429,8 +429,8 @@ it('parses branded tool blocks, strips them from prose, and mints local conversa
 it('keeps application setup acknowledgements and context checks out of normal chat history', () => {
   expect(textOnlyWebMessages([
     { role: 'user', content: 'What did we discuss yesterday?' },
-    { role: 'assistant', content: '**NEURAFLOK_READY**.' },
-    { role: 'user', content: 'NEURAFLOK_CONTEXT_CHECK\nCopy the last request.' },
+    { role: 'assistant', content: '**PROGRAMMING_WITH_ANYTHING_READY**.' },
+    { role: 'user', content: 'PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK\nCopy the last request.' },
     { role: 'assistant', content: 'We discussed the inventory import.' }
   ])).toEqual([
     { role: 'user', content: 'What did we discuss yesterday?' },
@@ -823,14 +823,14 @@ it('does not expose an old project chat preparation flight as a stoppable user t
   let markReadinessStarted!: () => void;
   const readinessStarted = new Promise<void>(resolve => { markReadinessStarted = resolve; });
   configurePageForTests({ complete: async (_text, _signal, options) => {
-    if (!options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (!options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     markReadinessStarted();
     return await new Promise<{ text: string }>(resolve => { releaseReadiness = resolve; });
   } });
   const session = await createSession({ conversationId: `ds-${randomUUID()}` });
   await assignSessionProject(session.id, projectId);
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: session.id, projectId, text: 'NEURAFLOK_WARMUP', warmup: true,
+    id: randomUUID(), sessionId: session.id, projectId, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true,
     authoredSource: 'none', mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null
   });
 
@@ -844,7 +844,7 @@ it('does not expose an old project chat preparation flight as a stoppable user t
   expect(activeSession?.activeTurnId).toBeTruthy();
   expect(sessionActivityExpiresAt(activeSession!)).toBeNull();
 
-  releaseReadiness({ text: 'NEURAFLOK_READY' });
+  releaseReadiness({ text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   await expect(preparing).resolves.toBeTruthy();
   await flushRecorder();
   expect((await getSession(session.id))?.activeTurnId).toBeNull();
@@ -859,7 +859,7 @@ it('invokes real Core apply_patch from a mocked DeepSeek web turn and records th
     complete: async (text) => {
       pages.push(text);
       if (round++ === 0) {
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
       }
       return { text: 'Created /workspace/hello.txt.' };
     }
@@ -887,7 +887,7 @@ it('invokes real Core apply_patch from a mocked DeepSeek web turn and records th
   expect(pages[0]).not.toContain('"name":"agents"');
   expect(pages[0]).not.toContain('"name":"session_finish"');
   expect(pages[0]).toContain('Add hello.txt with that greeting.');
-  expect(pages[1]).toContain('neuraflok-result');
+  expect(pages[1]).toContain('programming-with-anything-result');
   expect(pages[1]).toContain('apply_patch');
   expect(pages[1]).toContain('Pasting source in the chat does not write files');
   expect(pages[1]).toContain('ACTIVE REQUEST: Add hello.txt with that greeting.');
@@ -906,13 +906,13 @@ it('reviews tool-assisted work and keeps going when the requested project is sti
     pages.push(text);
     switch (reply++) {
       case 0:
-        return { text: `<neuraflok-tool> ${JSON.stringify({ name: 'apply_patch', arguments: { patch: corePatch } })} </neuraflok-tool>` };
+        return { text: `<programming-with-anything-tool> ${JSON.stringify({ name: 'apply_patch', arguments: { patch: corePatch } })} </programming-with-anything-tool>` };
       case 1:
         return { text: 'core.js is ready. The project is complete.' };
       case 2:
         expect(text).toContain('COMPLETION REVIEW');
         expect(text).toContain(request);
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch: appPatch } })}\n\`\`\`` };
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch: appPatch } })}\n\`\`\`` };
       case 3:
         return { text: 'app.js is ready too.' };
       case 4:
@@ -936,9 +936,9 @@ it('reviews tool-assisted work and keeps going when the requested project is sti
     throw new Error(`Tool-assisted completion review failed: ${errors.map(event => event.kind === 'chat_error' ? event.message.text : '').join('; ')}`);
   }
   expect(pages).toHaveLength(5);
-  expect(pages[1]).toContain('neuraflok-result');
+  expect(pages[1]).toContain('programming-with-anything-result');
   expect(pages[1]).toContain('ACTIVE REQUEST: ' + request);
-  expect(pages[3]).toContain('neuraflok-result');
+  expect(pages[3]).toContain('programming-with-anything-result');
   expect(pages[3]).toContain('ACTIVE REQUEST: ' + request);
   expect(await fs.readFile(path.join(directory, 'core.js'), 'utf8')).toBe('export const ready = true;\n');
   expect(await fs.readFile(path.join(directory, 'app.js'), 'utf8')).toBe('import { ready } from "./core.js";\nexport const appReady = ready;\n');
@@ -962,7 +962,7 @@ it('recovers from a raw patch response without exposing it or treating it as an 
       case 1:
         expect(text).toContain('RECOVERY:');
         expect(text).toContain('That text was not executed');
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch: appliedPatch } })}\n\`\`\`` };
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch: appliedPatch } })}\n\`\`\`` };
       case 2:
         return { text: 'recovered-output.txt was created.' };
       case 3:
@@ -997,8 +997,8 @@ it('keeps later tool results and the original request when earlier output must b
   configureDeepseekForTests({ complete: async (text) => {
     pages.push(text);
     if (round++ === 0) return { text: [
-      '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/large-quotes.txt"]}}\n```',
-      '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/large-second.txt"]}}\n```'
+      '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/large-quotes.txt"]}}\n```',
+      '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/large-second.txt"]}}\n```'
     ].join('\n') };
     return { text: 'Both files were inspected.' };
   } });
@@ -1022,8 +1022,8 @@ it('retries an incomplete branded tool fence and then apply_patch writes the fil
     complete: async (text) => {
       pages.push(text);
       const n = round++;
-      if (n === 0) return { text: '```neuraflok-tool\n{"name":"read","arguments":{"paths":\n```' };
-      if (n === 1) return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
+      if (n === 0) return { text: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":\n```' };
+      if (n === 1) return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
       return { text: 'Created after-repair.txt.' };
     }
   });
@@ -1041,7 +1041,7 @@ it('invokes apply_patch from a DeepSeek tool banner without backticks', async ()
   configureDeepseekForTests({
     complete: async () => {
       if (round++ === 0) {
-        return { text: `neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n` };
+        return { text: `programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n` };
       }
       return { text: 'Created from-banner.txt.' };
     }
@@ -1143,7 +1143,7 @@ it('rebuilds a lost DeepSeek page from the saved local transcript', async () => 
   let loseNextFollowup = false;
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     if (loseNextFollowup) {
       loseNextFollowup = false;
       throw new Error('DEEPSEEK_CONTEXT_UNAVAILABLE: saved DeepSeek page is unavailable');
@@ -1177,8 +1177,8 @@ it('does not reopen an existing provider chat when its local transcript is unava
   const pages: Array<{ text: string; fresh: boolean }> = [];
   const configure = () => configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
-    if (text.includes('NEURAFLOK_CONTEXT_CHECK')) return { text: 'NEURAFLOK_READY\nfirst job' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
+    if (text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK')) return { text: 'PROGRAMMING_WITH_ANYTHING_READY\nfirst job' };
     return { text: 'continued' };
   } });
   configure();
@@ -1199,7 +1199,7 @@ it('does not reopen an existing provider chat when its local transcript is unava
 
   expect((await getSession(first.id))?.conversationId).toBe(originalConversation);
   expect(pages).toHaveLength(4);
-  expect(pages[2]).toMatchObject({ fresh: false, text: expect.stringContaining('NEURAFLOK_CONTEXT_CHECK') });
+  expect(pages[2]).toMatchObject({ fresh: false, text: expect.stringContaining('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK') });
   expect(pages[3]).toMatchObject({ fresh: false, text: expect.stringContaining('continue the same task') });
   expect(pages[3]!.text).toContain('RECENT CONVERSATION SUMMARY');
   expect(pages[3]!.text).toContain('first job');
@@ -1221,7 +1221,7 @@ it('sends setup once, waits for its acknowledgement, then sends authored message
   expect(pages[0]!.text).not.toContain('Available tools');
   expect(pages[0]!.text).toContain('Do not run tools or execute examples');
   expect(pages[0]!.text).not.toContain('MY_ACTUAL_REQUEST');
-  acknowledge({ text: 'NEURAFLOK_READY' });
+  acknowledge({ text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   await running;
   expect(pages[1]).toMatchObject({ fresh: false, text: expect.stringContaining('MY_ACTUAL_REQUEST') });
   expect(pages[1]!.text).toContain('ASSISTANT_INSTRUCTIONS');
@@ -1239,7 +1239,7 @@ it('holds the first user message until a stalled new-chat setup is resumed and c
     pages.push({ text, fresh: options?.fresh === true });
     if (pages.length === 1)
       throw Object.assign(new Error('DeepSeek stopped before confirming setup.'), { providerIdle: true });
-    if (text.includes('Continue the preparation request already present')) return { text: 'NEURAFLOK_READY' };
+    if (text.includes('Continue the preparation request already present')) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     return { text: 'The user task is complete.' };
   } });
   const input = await enqueueInput({
@@ -1265,22 +1265,22 @@ it('warms a new web chat with setup only, then sends the first user task as a fo
   const pages: Array<{ text: string; fresh: boolean }> = [];
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     return { text: 'Task received.' };
   } });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: null, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: null, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   await runDeepseekInput(warmup);
   expect(pages).toHaveLength(1);
   expect(pages[0]).toMatchObject({ fresh: true });
   expect(pages[0]!.text).toContain('Do not run tools or execute examples');
-  expect(pages[0]!.text).not.toContain('NEURAFLOK_WARMUP');
+  expect(pages[0]!.text).not.toContain('PROGRAMMING_WITH_ANYTHING_WARMUP');
   await flushRecorder();
   const warmed = await readEvents(warmup.id);
   expect(warmed.some(event => event.kind === 'user_message')).toBe(false);
-  expect(warmed.some(event => event.kind === 'assistant_message' && event.message.text === 'NEURAFLOK_READY')).toBe(true);
+  expect(warmed.some(event => event.kind === 'assistant_message' && event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   const first = await enqueueInput({
     id: randomUUID(), sessionId: warmup.id, text: 'MY_ACTUAL_REQUEST', mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
@@ -1297,11 +1297,11 @@ it('sends the first authored request after an aged warmup without repeating read
   const pages: Array<{ text: string; fresh: boolean }> = [];
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     return { text: 'The first request is complete.' };
   } });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: null, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: null, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   await runDeepseekInput(warmup);
@@ -1318,8 +1318,8 @@ it('sends the first authored request after an aged warmup without repeating read
     expect(pages).toHaveLength(2);
     expect(pages[0]).toMatchObject({ fresh: true });
     expect(pages[1]).toMatchObject({ fresh: false, text: expect.stringContaining('DELAYED_FIRST_REQUEST') });
-    expect(pages[1]!.text).not.toContain('NEURAFLOK_CONTEXT_CHECK');
-    expect(pages[1]!.text).not.toContain('Initialize this NEURAFLOK conversation');
+    expect(pages[1]!.text).not.toContain('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK');
+    expect(pages[1]!.text).not.toContain('Initialize this Programming with anything conversation');
   } finally {
     dateNow.mockRestore();
   }
@@ -1331,11 +1331,11 @@ it('bootstraps a new project chat even when its local session already reserved a
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
     return options?.fresh
-      ? { text: 'NEURAFLOK_READY' }
+      ? { text: 'PROGRAMMING_WITH_ANYTHING_READY' }
       : { text: 'CONTEXT_MISSING' };
   } });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: projectChat.id, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: projectChat.id, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
 
@@ -1343,7 +1343,7 @@ it('bootstraps a new project chat even when its local session already reserved a
 
   expect(pages).toHaveLength(1);
   expect(pages[0]).toMatchObject({ fresh: true });
-  expect(pages[0]!.text).toContain('Initialize this NEURAFLOK conversation');
+  expect(pages[0]!.text).toContain('Initialize this Programming with anything conversation');
   await flushRecorder();
   const first = await enqueueInput({
     id: randomUUID(), sessionId: projectChat.id, text: 'PROJECT_FIRST_REQUEST', mode: 'auto', dueAt: 0,
@@ -1360,7 +1360,7 @@ it('bootstraps a new project chat even when its local session already reserved a
   await flushRecorder();
   const events = await readEvents(projectChat.id);
   expect(events.some(event => event.kind === 'assistant_message' && event.inputId === warmup.id &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(true);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(events.some(event => event.kind === 'chat_error' && event.inputId === warmup.id)).toBe(false);
 });
 
@@ -1369,10 +1369,10 @@ it('resumes project preparation in the same provider chat after a confirmed idle
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
     if (pages.length === 1) throw Object.assign(new Error('DeepSeek stopped before confirming readiness.'), { providerIdle: true });
-    return { text: 'NEURAFLOK_READY' };
+    return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
   } });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: null, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: null, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
 
@@ -1385,7 +1385,7 @@ it('resumes project preparation in the same provider chat after a confirmed idle
   expect(pages[1]!.text).toContain('Do not start the user’s queued request yet');
   await flushRecorder();
   const events = await readEvents(warmup.id);
-  expect(events.some(event => event.kind === 'assistant_message' && event.message.text === 'NEURAFLOK_READY')).toBe(true);
+  expect(events.some(event => event.kind === 'assistant_message' && event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(events.some(event => event.kind === 'user_message')).toBe(false);
 });
 
@@ -1398,7 +1398,7 @@ it('releases a message queued during project preparation after the model confirm
     return await new Promise<{ text: string }>(resolve => { releaseReadiness = resolve; });
   } });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: null, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: null, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   const preparing = runDeepseekInput(warmup);
@@ -1416,7 +1416,7 @@ it('releases a message queued during project preparation after the model confirm
     model: null, reasoningEffort: null
   });
 
-  releaseReadiness({ text: 'NEURAFLOK_READY' });
+  releaseReadiness({ text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const completedTurn = await preparing;
   expect(completedTurn).toBe(turnStart.turnId);
   await flushRecorder();
@@ -1435,8 +1435,8 @@ it('continues an older project chat after context preparation and answers its hi
   const previousRequest = 'Yesterday I finished the catalog import flow.';
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push(text);
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
-    if (text.includes('NEURAFLOK_CONTEXT_CHECK')) {
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
+    if (text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK')) {
       noteStarted();
       return await new Promise<{ text: string }>(resolve => { releaseReadiness = resolve; });
     }
@@ -1449,7 +1449,7 @@ it('continues an older project chat after context preparation and answers its hi
   });
   await runDeepseekProjectInput(first);
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, projectId, text: 'NEURAFLOK_WARMUP', warmup: true,
+    id: randomUUID(), sessionId: first.id, projectId, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true,
     authoredSource: 'none', mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null
   });
   const preparing = runDeepseekInput(warmup);
@@ -1464,7 +1464,7 @@ it('continues an older project chat after context preparation and answers its hi
     warmupDeferred: { selectionGeneration: 11 }
   });
 
-  releaseReadiness({ text: `NEURAFLOK_READY\n${previousRequest}` });
+  releaseReadiness({ text: `PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}` });
   const completedTurn = await preparing;
   expect(completedTurn).toBeTruthy();
   const { nextAfterTurnLocalInput } = await import('../backend/domains/sessions/input/input.js');
@@ -1476,7 +1476,7 @@ it('continues an older project chat after context preparation and answers its hi
   await runDeepseekProjectInput(released!);
   await flushRecorder();
   const events = await readEvents(first.id);
-  expect(pages.some(page => page.includes('NEURAFLOK_CONTEXT_CHECK'))).toBe(true);
+  expect(pages.some(page => page.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK'))).toBe(true);
   expect(events.filter(event => event.kind === 'user_message' && event.inputId === queued.id)).toHaveLength(1);
   expect(events.some(event => event.kind === 'assistant_message' && event.message.text.includes('continued the catalog import flow'))).toBe(true);
   expect(pages.at(-1)).toContain('Continue the catalog import flow.');
@@ -1488,9 +1488,9 @@ it('confirms the previous authored request before marking an existing DeepSeek c
   const check = prepareWebProviderContextCheck(previousRequest);
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
-    if (text.includes('NEURAFLOK_CONTEXT_CHECK'))
-      return { text: `NEURAFLOK_READY\n${previousRequest}` };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
+    if (text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK'))
+      return { text: `PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}` };
     return { text: 'The import flow is ready to continue.' };
   } });
 
@@ -1499,25 +1499,25 @@ it('confirms the previous authored request before marking an existing DeepSeek c
   });
   await runDeepseekInput(first);
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: first.id, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   await runDeepseekInput(warmup);
 
   expect(check.expectedWords).toEqual(['yesterday', 'i', 'was', 'implementing', 'the', 'import', 'flow']);
   expect(pages.map(page => page.fresh)).toEqual([true, false, false]);
-  expect(pages[2]!.text).toContain('NEURAFLOK_CONTEXT_CHECK');
+  expect(pages[2]!.text).toContain('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK');
   expect(pages[2]!.text).toContain('copy the final 7 words');
   expect(pages[2]!.text).not.toContain('Available tools');
   expect(pages[2]!.text).not.toContain('WORKSPACE_CONTEXT');
   expect(pages[2]!.text.length).toBeLessThan(1_500);
   expect(pages[2]!.text).not.toContain(previousRequest);
-  expect(confirmsWebProviderContext(`NEURAFLOK_READY\n${previousRequest}`, check.expectedWords)).toBe(true);
-  expect(confirmsWebProviderContext('NEURAFLOK_READY\nA different request', check.expectedWords)).toBe(false);
+  expect(confirmsWebProviderContext(`PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}`, check.expectedWords)).toBe(true);
+  expect(confirmsWebProviderContext('PROGRAMMING_WITH_ANYTHING_READY\nA different request', check.expectedWords)).toBe(false);
   await flushRecorder();
   const events = await readEvents(first.id);
   expect(events.some(event => event.kind === 'assistant_message' && event.inputId === warmup.id &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(true);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(events.some(event => event.kind === 'user_message' && event.inputId === warmup.id)).toBe(false);
 });
 
@@ -1526,8 +1526,8 @@ it('checks an aged existing chat for prior context before sending a follow-up', 
   const previousRequest = 'We finished the invoice import flow yesterday.';
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
-    if (text.includes('NEURAFLOK_CONTEXT_CHECK')) return { text: `NEURAFLOK_READY\n${previousRequest}` };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
+    if (text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK')) return { text: `PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}` };
     return { text: 'The follow-up is complete with the earlier context.' };
   } });
   const first = await enqueueInput({
@@ -1545,7 +1545,7 @@ it('checks an aged existing chat for prior context before sending a follow-up', 
     await expect(runDeepseekInput(followup)).resolves.toBeTruthy();
 
     expect(pages).toHaveLength(4);
-    expect(pages[2]).toMatchObject({ fresh: false, text: expect.stringContaining('NEURAFLOK_CONTEXT_CHECK') });
+    expect(pages[2]).toMatchObject({ fresh: false, text: expect.stringContaining('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK') });
     expect(pages[3]).toMatchObject({ fresh: false, text: expect.stringContaining('Continue from the invoice import flow.') });
     expect(pages[3]!.text).toContain('RECENT CONVERSATION SUMMARY');
     expect(pages[3]!.text).toContain(previousRequest);
@@ -1556,7 +1556,7 @@ it('checks an aged existing chat for prior context before sending a follow-up', 
 
 it('times out a stalled readiness check and aborts its provider request', async () => {
   configurePageForTests({ complete: async (_text, _signal, options) => {
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     return { text: 'Yesterday I fixed the project setup.' };
   } });
   const first = await enqueueInput({
@@ -1574,7 +1574,7 @@ it('times out a stalled readiness check and aborts its provider request', async 
     }
   });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: first.id, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
 
@@ -1600,7 +1600,7 @@ it('keeps DeepSeek context preparation alive while the provider reports generati
   resetBrowserChatForTests();
   configurePageForTests({ readinessTimeoutMs: 300, readinessMaxDurationMs: 1_200 });
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: first.id, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   const preparing = runDeepseekInput(warmup);
@@ -1614,14 +1614,14 @@ it('keeps DeepSeek context preparation alive while the provider reports generati
   await new Promise(resolve => setTimeout(resolve, 200));
   expect(pendingProviderPage()?.id).toBe(offer.id);
   expect(settleProviderPage({
-    id: offer.id, provider: 'deepseek', conversationId, text: `NEURAFLOK_READY\n${previousRequest}`
+    id: offer.id, provider: 'deepseek', conversationId, text: `PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}`
   })).toBe(true);
   await expect(preparing).resolves.toBeTruthy();
 
   await flushRecorder();
   const events = await readEvents(first.id);
   expect(events.some(event => event.kind === 'assistant_message' && event.inputId === warmup.id &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(true);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(events.some(event => event.kind === 'chat_error' && event.inputId === warmup.id)).toBe(false);
 });
 
@@ -1633,8 +1633,8 @@ it('restores an old DeepSeek transcript before it lets the chat pass readiness',
   const previousRequest = 'Yesterday we fixed the broken branch names for NF-15.';
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: ++setupAcks === 1 ? 'NEURAFLOK_READY' : '**NEURAFLOK_READY**.' };
-    if (loseContext && text.includes('NEURAFLOK_CONTEXT_CHECK')) {
+    if (options?.fresh) return { text: ++setupAcks === 1 ? 'PROGRAMMING_WITH_ANYTHING_READY' : '**PROGRAMMING_WITH_ANYTHING_READY**.' };
+    if (loseContext && text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK')) {
       loseContext = false;
       throw new Error('DEEPSEEK_CONTEXT_UNAVAILABLE: saved DeepSeek page is unavailable');
     }
@@ -1643,7 +1643,7 @@ it('restores an old DeepSeek transcript before it lets the chat pass readiness',
       return { text: '<tool_call> {"name":"write_stdin","arguments":{"session_id":5164,"chars":""}} </tool_call>' };
     }
     if (replayedContext && text.includes('RECOVERY HANDSHAKE RETRY'))
-      return { text: `NEURAFLOK_READY\n${previousRequest}` };
+      return { text: `PROGRAMMING_WITH_ANYTHING_READY\n${previousRequest}` };
     return { text: 'The branches are ready.' };
   } });
 
@@ -1653,7 +1653,7 @@ it('restores an old DeepSeek transcript before it lets the chat pass readiness',
   await runDeepseekProjectInput(first);
   loseContext = true;
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, text: 'NEURAFLOK_WARMUP', warmup: true, authoredSource: 'none',
+    id: randomUUID(), sessionId: first.id, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true, authoredSource: 'none',
     mode: 'auto', dueAt: 0, model: null, reasoningEffort: null
   });
   await runDeepseekProjectInput(warmup);
@@ -1662,12 +1662,12 @@ it('restores an old DeepSeek transcript before it lets the chat pass readiness',
   expect(setupAcks).toBe(2);
   expect(pages[3]!.text).toContain('Available tools');
   expect(pages[4]!.text).toContain(previousRequest);
-  expect(pages[4]!.text).toContain('NEURAFLOK_CONTEXT_CHECK');
+  expect(pages[4]!.text).toContain('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK');
   expect(pages[5]!.text).toContain('RECOVERY HANDSHAKE RETRY');
   await flushRecorder();
   const events = await readEvents(first.id);
   expect(events.some(event => event.kind === 'assistant_message' && event.inputId === warmup.id &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(true);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(events.some(event => event.kind === 'chat_error' && event.inputId === warmup.id)).toBe(false);
   expect(events.some(event => event.kind === 'assistant_message' && event.inputId === warmup.id &&
     event.message.text.includes('session_id'))).toBe(false);
@@ -1681,10 +1681,10 @@ it('keeps failed old-project context recovery errors internal to the warmup turn
     if (options?.fresh) {
       freshCalls++;
       return { text: freshCalls === 1
-        ? 'NEURAFLOK_READY'
+        ? 'PROGRAMMING_WITH_ANYTHING_READY'
         : 'Could not verify the prepared DEEPSEEK new-chat control through the browser companion.' };
     }
-    if (text.includes('NEURAFLOK_CONTEXT_CHECK'))
+    if (text.includes('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK'))
       throw new Error('DEEPSEEK_CONTEXT_UNAVAILABLE: saved DeepSeek page is unavailable');
     return { text: 'The inventory search was recorded.' };
   } });
@@ -1695,7 +1695,7 @@ it('keeps failed old-project context recovery errors internal to the warmup turn
   });
   await runDeepseekProjectInput(first);
   const warmup = await enqueueInput({
-    id: randomUUID(), sessionId: first.id, projectId, text: 'NEURAFLOK_WARMUP', warmup: true,
+    id: randomUUID(), sessionId: first.id, projectId, text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', warmup: true,
     authoredSource: 'none', mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null
   });
 
@@ -1713,7 +1713,7 @@ it('keeps failed old-project context recovery errors internal to the warmup turn
 });
 
 it('does not execute tool examples or send the user task when setup is not acknowledged', async () => {
-  const complete = vi.fn(async () => ({ text: '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace"]}}\n```' }));
+  const complete = vi.fn(async () => ({ text: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace"]}}\n```' }));
   configurePageForTests({ complete });
   const entry = await enqueueInput({ id: randomUUID(), sessionId: null, text: 'Do my task', mode: 'auto', dueAt: 0, model: null, reasoningEffort: null });
   expect(await runDeepseekInput(entry)).toBeNull();
@@ -1750,7 +1750,7 @@ it('recovers a project task when DeepSeek returns only its internal readiness ac
   configureDeepseekForTests({ complete: async text => {
     pages.push(text);
     return { text: reply++ === 0
-      ? 'NEURAFLOK_READY'
+      ? 'PROGRAMMING_WITH_ANYTHING_READY'
       : 'El proyecto organiza el catálogo y registra las ventas.' };
   } });
   const input = await enqueueInput({
@@ -1769,7 +1769,7 @@ it('recovers a project task when DeepSeek returns only its internal readiness ac
   expect(events.some(event => event.kind === 'assistant_message' && event.final &&
     event.message.text === 'El proyecto organiza el catálogo y registra las ventas.')).toBe(true);
   expect(events.some(event => event.kind === 'assistant_message' && event.final &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(false);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(false);
   expect(events.some(event => event.kind === 'turn_end' && event.outcome === 'completed')).toBe(true);
   expect(events.some(event => event.kind === 'chat_error')).toBe(false);
 });
@@ -1778,7 +1778,7 @@ it('offers same-chat continuation instead of completing with an internal acknowl
   let replies = 0;
   configureDeepseekForTests({ complete: async () => {
     replies++;
-    return { text: 'NEURAFLOK_READY' };
+    return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
   } });
   const input = await enqueueInput({
     id: randomUUID(), sessionId: null, projectId,
@@ -1793,7 +1793,7 @@ it('offers same-chat continuation instead of completing with an internal acknowl
   const failure = events.find(event => event.kind === 'chat_error');
   expect(failure).toMatchObject({ kind: 'chat_error', recoverable: false, continueAvailable: true, inputId: input.id });
   expect(events.some(event => event.kind === 'assistant_message' && event.final &&
-    event.message.text === 'NEURAFLOK_READY')).toBe(false);
+    event.message.text === 'PROGRAMMING_WITH_ANYTHING_READY')).toBe(false);
   expect(events.some(event => event.kind === 'turn_end' && event.outcome === 'failed')).toBe(true);
   expect(events.some(event => event.kind === 'turn_end' && event.outcome === 'completed')).toBe(false);
 });
@@ -1829,7 +1829,7 @@ it('resumes a failed project chat from its saved summary without sending a readi
   await flushRecorder();
 
   expect(pages).toHaveLength(1);
-  expect(pages[0]).not.toContain('NEURAFLOK_CONTEXT_CHECK');
+  expect(pages[0]).not.toContain('PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK');
   expect(pages[0]).toContain('RECENT CONVERSATION SUMMARY');
   expect(pages[0]).toContain(originalRequest);
   expect(pages[0]).toContain('USER MESSAGE:\ncontinua');
@@ -1868,7 +1868,7 @@ it('keeps a normal DeepSeek chat plain when the provider attempts a local tool c
   let answer = 0;
   configureDeepseekForTests({ complete: async text => {
     pages.push(text);
-    if (answer++ === 0) return { text: '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/hello.txt"]}}\n```' };
+    if (answer++ === 0) return { text: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/hello.txt"]}}\n```' };
     return { text: 'La respuesta breve es 42.' };
   } });
   const input = await enqueueInput({
@@ -1895,28 +1895,28 @@ it('reads files in Plan mode, blocks edits before approval, and executes after e
   const patch = '*** Begin Patch\n*** Update File: /workspace/plan-target.txt\n@@\n-before\n+after\n*** End Patch';
   configurePageForTests({ complete: async (text, _signal, options) => {
     pages.push({ text, fresh: options?.fresh === true });
-    if (options?.fresh) return { text: 'NEURAFLOK_READY' };
+    if (options?.fresh) return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
     switch (reply++) {
       case 0:
-        return { text: '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/plan-target.txt"]}}\n```' };
+        return { text: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/plan-target.txt"]}}\n```' };
       case 1:
         return { text: 'Plan: Update the one-line value and verify the file.' };
       case 2:
         return { text: [
           { name: 'apply_patch', arguments: { patch } },
           { name: 'approve_project_plan', arguments: {} }
-        ].map(call => `\`\`\`neuraflok-tool\n${JSON.stringify(call)}\n\`\`\``).join('\n') };
+        ].map(call => `\`\`\`programming-with-anything-tool\n${JSON.stringify(call)}\n\`\`\``).join('\n') };
       case 3:
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({
           name: 'revise_project_plan',
           arguments: { plan: 'Read the file, include the alternate idea, update the one-line value, then verify it.' }
         })}\n\`\`\`` };
       case 4:
         return { text: 'The revised plan now includes the alternate idea. I will wait for your decision.' };
       case 5:
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'approve_project_plan', arguments: {} })}\n\`\`\`` };
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'approve_project_plan', arguments: {} })}\n\`\`\`` };
       case 6:
-        return { text: `\`\`\`neuraflok-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
+        return { text: `\`\`\`programming-with-anything-tool\n${JSON.stringify({ name: 'apply_patch', arguments: { patch } })}\n\`\`\`` };
       case 7:
         return { text: 'I made the change.' };
       case 8:
@@ -1995,7 +1995,7 @@ it('returns unknown-tool text to the model instead of invoking a non-allowlisted
     complete: async (text) => {
       pages.push(text);
       if (round++ === 0) {
-        return { text: '```neuraflok-tool\n{"name":"unsupported_local_tool","arguments":{}}\n```' };
+        return { text: '```programming-with-anything-tool\n{"name":"unsupported_local_tool","arguments":{}}\n```' };
       }
       return { text: 'I will stay on Core tools.' };
     }

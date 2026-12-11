@@ -1,5 +1,5 @@
 const previousPrefix = 'neuraljam.';
-const currentPrefix = 'neuraflok.';
+const currentPrefix = 'programming-with-anything.';
 
 export function migrateLegacyPreferenceNamespace(storage: Storage): void {
   const legacyKeys: string[] = [];

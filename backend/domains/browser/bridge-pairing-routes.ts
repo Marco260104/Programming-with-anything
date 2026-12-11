@@ -36,7 +36,7 @@ export async function handleBridgePairingRoutes(route: string, req: http.Incomin
       res,
       200,
       {
-        app: 'neuraflok',
+        app: 'programming-with-anything',
         version: APP_VERSION,
         bridge: BRIDGE_PROTOCOL,
         // Unknown, not incompatible, for a caller that states no protocol (curl in a bug report).

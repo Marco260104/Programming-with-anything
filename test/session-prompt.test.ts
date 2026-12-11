@@ -15,12 +15,12 @@ let directory: string;
 it('reads a frame the page escaped, and keeps an authored backslash literal', () => {
   const instructions = 'You are a coding agent.\nKeep task work there.';
   const framed = prependUserPrompt('write me a plugin\n\nsecond line', instructions);
-  expect(framed).toContain('[[NEURAFLOK_MESSAGE_V1:');
+  expect(framed).toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
   expect(userPromptText(framed)).toBe('write me a plugin\n\nsecond line');
 
   // Exactly what the composer does: every ASCII punctuation mark and every newline.
   const escaped = framed.replace(/([!-/:-@[-`{-~])/g, '\\$1').replace(/\n/g, '\\\n');
-  expect(escaped).toContain('\\[\\[NEURAFLOK\\_MESSAGE\\_V1\\:');
+  expect(escaped).toContain('\\[\\[PROGRAMMING\\_WITH\\_ANYTHING\\_MESSAGE\\_V1\\:');
   expect(userPromptText(escaped)).toBe('write me a plugin\n\nsecond line');
 
   // The tolerant read is a second attempt, never the first: a prompt that really contains a backslash keeps it, because the exact frame around it parses.
@@ -28,22 +28,22 @@ it('reads a frame the page escaped, and keeps an authored backslash literal', ()
   expect(userPromptText(literal)).toBe('use \\[ in the regex');
 
   // And text that is not a frame at all stays unrecognised, escaped or not.
-  expect(userPromptText('\\[\\[NEURAFLOK\\_CONTEXT\\:9\\]\\]\\\nnot a frame')).toBeNull();
+  expect(userPromptText('\\[\\[Programming-with-anything\\_CONTEXT\\:9\\]\\]\\\nnot a frame')).toBeNull();
 });
 
 it('reads stored context formats while generating only the current product format', () => {
   const oldFrame = '[[NEURAL_JAM_CONTEXT:11]]\nold context\n[[/NEURAL_JAM_CONTEXT]]\n\nTask';
   const currentFrame = prependUserPrompt(oldFrame, 'new context');
-  expect(currentFrame).toContain('[[NEURAFLOK_MESSAGE_V1:');
+  expect(currentFrame).toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
   expect(currentFrame).not.toContain('[[NEURAL_JAM_CONTEXT:');
   expect(userPromptText(currentFrame)).toBe('Task');
-  expect(userPromptText('[[NEURAFLOK_CONTEXT:11]]\nold context\n[[/NEURAFLOK_CONTEXT]]\n\nTask')).toBe('Task');
+  expect(userPromptText('[[PROGRAMMING_WITH_ANYTHING_CONTEXT:11]]\nold context\n[[/PROGRAMMING_WITH_ANYTHING_CONTEXT]]\n\nTask')).toBe('Task');
 });
 
 it('preserves a previous continuation identity while wrapping stored prompt context', () => {
   const previousPrompt = '[[CLF-RESUME:abcdefghijklmnop]]\n\nContinue the saved task.';
   const framed = prependUserPrompt(previousPrompt, 'Current product instructions.');
-  expect(framed).toMatch(/^\[\[CLF-RESUME:abcdefghijklmnop\]\]\n\n\[\[NEURAFLOK_MESSAGE_V1:/);
+  expect(framed).toMatch(/^\[\[CLF-RESUME:abcdefghijklmnop\]\]\n\n\[\[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:/);
   expect(userPromptText(framed)).toBe(previousPrompt);
 });
 
@@ -79,7 +79,7 @@ it('keeps a shorter AGENTS complete and trims skills in followups without droppi
   expect(userPromptText(followup)).toBe('Task');
 });
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-session-prompt-');
+  directory = await makeTempDir('programming-with-anything-session-prompt-');
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory);
   await saveConfig({ ...defaultConfig(), roots: [{ name: 'work', path: directory }] });
 });
@@ -102,7 +102,7 @@ it('spends only remaining message space on AGENTS.md, including the hidden frame
 });
 
 it('preserves Unicode, literal delimiters and complete mandatory text under both transport budgets', () => {
-  const user = 'User 🐱\n[[/NEURAFLOK_CONTEXT]]\n\nLiteral';
+  const user = 'User 🐱\n[[/PROGRAMMING_WITH_ANYTHING_CONTEXT]]\n\nLiteral';
   const core = 'Main prompt\r\nMandatory';
   const agents = { directory: '/work/project', text: '🐱漢字\r\n'.repeat(60000), truncated: true };
   const text = fitSessionPrompt(user, core, agents, { maxChars: MAX_PROVIDER_MESSAGE_CHARS, maxBytes: 120000 });
@@ -131,7 +131,7 @@ it('reads only the linked folder, refreshes its contents, and leaves unfiled cha
   expect(missing).toContain('For exec_command, set workdir to /work/project and use relative paths in cmd. Never put /work/project inside cmd.');
   expect(missing).not.toContain('# AGENTS.md instructions');
   expect(userPromptText(missing)).toBe('Missing');
-  await fs.writeFile(file, 'PROJECT_RULE_ONE\n[[/NEURAFLOK_CONTEXT]]\n\nLiteral file text');
+  await fs.writeFile(file, 'PROJECT_RULE_ONE\n[[/PROGRAMMING_WITH_ANYTHING_CONTEXT]]\n\nLiteral file text');
   const scoped = await prepareSessionPrompt('Work here', { projectId: project.id });
   expect(scoped).toContain('# AGENTS.md instructions for /work/project\n\n<INSTRUCTIONS>\nPROJECT_RULE_ONE');
   expect(scoped).not.toMatch(/PARENT_DO_NOT_INJECT|CHILD_DO_NOT_INJECT/);
@@ -162,7 +162,7 @@ it('builds a provider-native workspace context without the old MCP-client prompt
   expect(prompt).toContain('For a structured answer or project overview with several features, use real Markdown headings and bullet lists');
   expect(prompt).toContain('You are an assistant working with the user in their selected project.');
   expect(prompt).toContain('Application-generated setup acknowledgements and hidden context checks may appear in earlier provider messages.');
-  expect(prompt).not.toContain('NEURAFLOK_READY');
+  expect(prompt).not.toContain('PROGRAMMING_WITH_ANYTHING_READY');
   expect(prompt).toContain('# AGENTS.md instructions for /work/provider-project');
   expect(prompt).toContain('PROJECT FILE TREE (names only; bounded)');
   expect(prompt).toContain('src/');
@@ -171,7 +171,7 @@ it('builds a provider-native workspace context without the old MCP-client prompt
   expect(prompt).not.toContain('PRIVATE_TREE_NAME_ONLY');
   expect(prompt).not.toContain('id_rsa');
   expect(prompt).toContain('Review the project and explain the safest next change.');
-  expect(prompt).not.toMatch(/ChatGPT|NEURAFLOK|OpenAI|NEURAFLOK_CONTEXT/);
+  expect(prompt).not.toMatch(/ChatGPT|Programming with anything|OpenAI|PROGRAMMING_WITH_ANYTHING_CONTEXT/);
 });
 
 it('uses durable session ownership through resume and worker inheritance, never an unrelated selected project', async () => {
@@ -238,7 +238,7 @@ it('keeps a large project tree bounded, names-only, and explicit about omitted p
   expect(tree).not.toContain('NEVER_INLINE');
 });
 
-const largeProjectFixture = process.env.NEURAFLOK_QA_LARGE_PROJECT_ROOT;
+const largeProjectFixture = process.env.PROGRAMMING_WITH_ANYTHING_QA_LARGE_PROJECT_ROOT;
 it.skipIf(!largeProjectFixture)('keeps a real large repository context bounded on the supplied QA fixture', async () => {
   const projectPath = path.resolve(largeProjectFixture!);
   await saveConfig({ ...defaultConfig(), roots: [
@@ -263,7 +263,7 @@ it('tells the provider to reply in the configured interface language', async () 
   const prompt = await prepareProviderSessionPrompt('Explica el siguiente cambio.', { projectId: project.id });
   expect(prompt).toContain('Reply in Spanish');
   expect(prompt).toContain('Explica el siguiente cambio.');
-  expect(prompt).not.toMatch(/ChatGPT|NEURAFLOK|OpenAI|NEURAFLOK_CONTEXT/);
+  expect(prompt).not.toMatch(/ChatGPT|Programming with anything|OpenAI|PROGRAMMING_WITH_ANYTHING_CONTEXT/);
 });
 
 it('keeps project tree, instructions, language, and recent summary on later provider turns', async () => {
@@ -289,7 +289,7 @@ it('keeps project tree, instructions, language, and recent summary on later prov
   expect(followup).toContain('index.ts');
   expect(followup).toContain(summary);
   expect(followup).toContain('Continúa con el README');
-  expect(followup).not.toMatch(/ChatGPT|NEURAFLOK|OpenAI|NEURAFLOK_CONTEXT/);
+  expect(followup).not.toMatch(/ChatGPT|Programming with anything|OpenAI|PROGRAMMING_WITH_ANYTHING_CONTEXT/);
 });
 
 it('keeps an ordinary chat plain and carries only its natural-language instructions and prior history', async () => {
@@ -310,7 +310,7 @@ it('keeps an ordinary chat plain and carries only its natural-language instructi
     expect(prompt).not.toContain('PROJECT FILE TREE');
     expect(prompt).not.toContain('Selected project directory');
     expect(prompt).not.toContain('Available tools');
-    expect(prompt).not.toContain('NEURAFLOK_READY');
+    expect(prompt).not.toContain('PROGRAMMING_WITH_ANYTHING_READY');
   }
   expect(opening.match(/USER MESSAGE:\nAnswer briefly\./g)).toHaveLength(1);
   expect(followup.match(/USER MESSAGE:\nOne more thing\./g)).toHaveLength(1);

@@ -11,7 +11,7 @@ const WORKSPACE_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_WORKSPACES = 64;
 
 export interface Workspace {
-  /** Virtual path of the folder, such as `/project/neuraflok`. */
+  /** Virtual path of the folder, such as `/project/programming-with-anything`. */
   virtual: string;
   real: string;
   at: number;

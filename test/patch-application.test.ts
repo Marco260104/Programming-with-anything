@@ -12,7 +12,7 @@ import {
 const roots: string[] = [];
 
 async function tempRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), 'neuraflok-patch-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-patch-'));
   roots.push(root);
   return root;
 }

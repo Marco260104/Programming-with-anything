@@ -230,18 +230,18 @@ describe("delivering a bootstrap: command lifecycle", () => {
       await waitForOpened(1);
       spawn({ workers: [{ task: 'Independent work' }], caller: { conversationId: PRIME_CHAT } });
       await waitForOpened(2);
-      const worker = await redeem(new URL(opened[1]!).searchParams.get('neuraflok-command')!);
+      const worker = await redeem(new URL(opened[1]!).searchParams.get('programming-with-anything-command')!);
       expect(worker.agent).toBe('worker-1');
       expect(pendingCommands().some(command => command.id === resume.id)).toBe(true);
       await request('GET', '/status');
-      expect(opened.filter(url => new URL(url).searchParams.get('neuraflok-command') === resume.id)).toHaveLength(1);
+      expect(opened.filter(url => new URL(url).searchParams.get('programming-with-anything-command') === resume.id)).toHaveLength(1);
     });
 
   it('preserves both concurrent command claims and final receipts in the durable ledger', async () => {
       await pair();
       spawn({ workers: [{ task: 'Concurrent first' }, { task: 'Concurrent second' }], caller: { conversationId: PRIME_CHAT } });
       await waitForOpened(2);
-      const ids = opened.map(url => new URL(url).searchParams.get('neuraflok-command')!);
+      const ids = opened.map(url => new URL(url).searchParams.get('programming-with-anything-command')!);
       await Promise.all(ids.map((id, index) => redeem(id, `concurrent-page-${index}`)));
       const claimed = await readDurable<any>('bridge-commands');
       for (const [index, id] of ids.entries())
@@ -368,7 +368,7 @@ describe("delivering a bootstrap: command lifecycle", () => {
       await waitForOpened(1);
       // The marker carries the bridge command id, not the worker id: the worker binds to its chat later, by the extension's report. What matters here is the model riding along.
       expect(opened).toEqual([commandUrl(pendingCommands()[0]!.id, 'deepseek', 'cheap-high-reasoning')]);
-      expect(opened[0]).toContain('neuraflok-model=cheap-high-reasoning');
+      expect(opened[0]).toContain('programming-with-anything-model=cheap-high-reasoning');
     });
 
   it('opens a reasoning-only worker with no model param, so the level never selects a model', async () => {
@@ -379,8 +379,8 @@ describe("delivering a bootstrap: command lifecycle", () => {
       });
       await waitForOpened(1);
       expect(opened).toEqual([commandUrl(pendingCommands()[0]!.id, 'deepseek', null, 'high')]);
-      expect(opened[0]).toContain('neuraflok-reasoning=high');
-      expect(opened[0]).not.toContain('neuraflok-model=');
+      expect(opened[0]).toContain('programming-with-anything-reasoning=high');
+      expect(opened[0]).not.toContain('programming-with-anything-model=');
     });
 
   it('keeps a dropped worker transport durable until the failed broker state is durable', async () => {

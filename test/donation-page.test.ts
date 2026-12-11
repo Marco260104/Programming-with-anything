@@ -7,7 +7,7 @@ import { DONATION_CURRENCIES, EVM_DONATION_ADDRESS, initDonationPage, USDT_NETWO
 const html = readFileSync('frontend/shell/views/donation.html', 'utf8');
 const sidebar = readFileSync('frontend/shell/layout/sidebar.html', 'utf8');
 const foundationStyles = readFileSync('frontend/styles/foundation.css', 'utf8');
-const supportStyles = readFileSync('frontend/styles/neuraflok/support-and-donation.css', 'utf8');
+const supportStyles = readFileSync('frontend/styles/programming-with-anything/support-and-donation.css', 'utf8');
 let dom: JSDOM | undefined;
 let previousDocument: PropertyDescriptor | undefined;
 let previousWindow: PropertyDescriptor | undefined;

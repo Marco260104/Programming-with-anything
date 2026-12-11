@@ -144,7 +144,7 @@ describe('runCommand', () => {
 
   it('rejects environment names reserved for connector internals', async () => {
     await expect(
-      runCommand(node, ['-e', 'process.exit(0)'], cwd, 10_000, { NEURAFLOK_COMMAND: 'nope' })
+      runCommand(node, ['-e', 'process.exit(0)'], cwd, 10_000, { PROGRAMMING_WITH_ANYTHING_COMMAND: 'nope' })
     ).rejects.toThrow(/reserved/i);
   });
 

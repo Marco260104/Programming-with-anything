@@ -28,7 +28,7 @@ export interface BridgeStatus {
     present: boolean; version: string | null; lastSeenAt: number | null;
     proof?: { version: string } | null;
   } | null;
-  /** The NEURAFLOK browser's own copy of the extension, connected right now. */
+  /** The Programming with anything browser's own copy of the extension, connected right now. */
   integratedExtension?: { present: boolean };
   /** Live, page-verified web model sessions. A provider is selectable only while open and signed in. */
   webProviders?: import('./web-providers.js').WebProviderPresenceMap;
@@ -124,7 +124,7 @@ export interface UpdateStatus {
 }
 
 /** Where an installation that cannot update itself gets the new version by hand. */
-/** Set when NEURAFLOK has a public release repository. No upstream project is used as a fallback. */
+/** Set when Programming with anything has a public release repository. No upstream project is used as a fallback. */
 export const RELEASES_PAGE: string | null = null;
 
 /** Whether `candidate` is a later release than `current`, compared as three numbers. String inequality is not enough: a downgrade published by mistake, or a pre-release tag left as `latest`, would otherwise make this app install an older build over a newer one. It lives here because the renderer asks the same question of the connected extension's version, and two copies of a comparison are two chances to read a version difference the wrong way round. */

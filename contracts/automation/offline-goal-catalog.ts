@@ -1,4 +1,4 @@
-export const OFFLINE_GOAL_MARKER_INSTRUCTION = '\n\nFor this NEURAFLOK Goal decision, end with exactly one standalone marker: [[NEURAFLOK_GOAL:COMPLETE]] only after every requested outcome is verified, or [[NEURAFLOK_GOAL:CONTINUE]] while authorized work remains. If progress requires user input, name the missing detail and omit both markers.';
+export const OFFLINE_GOAL_MARKER_INSTRUCTION = '\n\nFor this Programming with anything Goal decision, end with exactly one standalone marker: [[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]] only after every requested outcome is verified, or [[PROGRAMMING_WITH_ANYTHING_GOAL:CONTINUE]] while authorized work remains. If progress requires user input, name the missing detail and omit both markers.';
 
 const NEXT_STEPS = [
   'Resume from the last verified checkpoint and complete the requested outcome',

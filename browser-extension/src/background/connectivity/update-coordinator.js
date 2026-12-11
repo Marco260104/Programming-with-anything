@@ -1,4 +1,4 @@
-const UPDATE_ATTEMPT_KEY = 'neuraflokExtensionUpdateAttempt';
+const UPDATE_ATTEMPT_KEY = 'programmingWithAnythingExtensionUpdateAttempt';
 const LEGACY_UPDATE_ATTEMPT_KEY = 'neuralJamExtensionUpdateAttempt';
 
 export function createExtensionUpdater({ bridge, chrome, isBusy }) {

@@ -1,5 +1,5 @@
 export const WINDOWS_CAPTURE_SESSION_SOURCE = String.raw`
-public static partial class NeuraflokWindowsCapture {
+public static partial class ProgrammingWithAnythingWindowsCapture {
   public static string Capture(long handle, int maxWidth, string file) {
     if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("CAPTURE_FAILED: Windows.Graphics.Capture is unavailable");
     IntPtr window = new IntPtr(handle);

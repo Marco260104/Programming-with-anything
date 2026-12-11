@@ -13,7 +13,7 @@ import { validateNewRoot } from '../backend/infrastructure/settings/sandbox.js';
 let directory: string, approved: string;
 beforeEach(async () => {
   resetInputForTests();
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-projects-'));
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-projects-'));
   approved = path.join(directory, 'approved');
   await fs.mkdir(path.join(approved, 'first'), { recursive: true });
   await fs.mkdir(path.join(approved, 'second'));

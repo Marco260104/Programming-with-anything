@@ -343,7 +343,7 @@ $('updateGet').addEventListener('click', () => void run(api.downloadUpdate()));
 
 // Install the update that is already downloaded. The app quits to do it — that is the only moment an installer can replace files nothing is holding open — so say so before it happens rather than leaving a window that vanishes on a click looking like a crash. Both buttons are the same action; either can be the one pressed.
 function installUpdate(): void {
-  toast(t("Installing the update. NEURAFLOK will close and restart as the new version."));
+  toast(t("Installing the update. Programming with anything will close and restart as the new version."));
   void run(api.installUpdate());
 }
 

@@ -1,9 +1,9 @@
 export function isDeepseekAck(text) {
-  return /^(NEURAFLOK_READY|NEURAL_JAM_READY)$/.test(String(text || '').trim());
+  return /^(PROGRAMMING_WITH_ANYTHING_READY|NEURAL_JAM_READY)$/.test(String(text || '').trim());
 }
 
 export function hasDeepseekToolCall(text) {
-  return /```(?:neuraflok-tool|json)\b/i.test(text) || /<(?:exec_command|read|apply_patch)\b/i.test(text) || /<[|｜]{2}DSML[|｜]{2}\s*invoke\s+name=/i.test(text);
+  return /```(?:programming-with-anything-tool|json)\b/i.test(text) || /<(?:exec_command|read|apply_patch)\b/i.test(text) || /<[|｜]{2}DSML[|｜]{2}\s*invoke\s+name=/i.test(text);
 }
 
 export function looksLikeDeepseekThink(text) {
@@ -99,7 +99,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
       let snap = null;
       try {
         snap = await tabReply(tabId, {
-          type: 'neuraflok-deepseek-read',
+          type: 'programming-with-anything-deepseek-read',
           before,
           beforeThink,
           beforeIdentity
@@ -110,7 +110,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
         // Provider tabs can briefly stop answering extension messages while they rerender.
         // Re-read a complete snapshot after several failures instead of abandoning sent work.
         if (consecutiveReadFailures % 3 === 0) {
-          const fallback = await tabReply(tabId, { type: 'neuraflok-deepseek-snapshot' }, undefined, 4_000).catch(() => null);
+          const fallback = await tabReply(tabId, { type: 'programming-with-anything-deepseek-snapshot' }, undefined, 4_000).catch(() => null);
           if (fallback) {
             const answer = typeof fallback.before === 'string' ? fallback.before : '';
             const answerIdentity = typeof fallback.beforeIdentity === 'string' ? fallback.beforeIdentity : '';
@@ -172,7 +172,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
       if (snap?.generating === true && Date.now() - lastObservableProgressAt >= DEEPSEEK_STALLED_GENERATION_MS) {
         let stopConfirmed = false;
         const stopReply = await tabReply(tabId, {
-          type: 'neuraflok-deepseek-complete',
+          type: 'programming-with-anything-deepseek-complete',
           id: offer.id,
           conversationId: offer.conversationId,
           stop: true,
@@ -182,7 +182,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
           const stopDeadline = Date.now() + DEEPSEEK_STOP_CONFIRM_MS;
           while (Date.now() < stopDeadline) {
             const afterStop = await tabReply(tabId, {
-              type: 'neuraflok-deepseek-read',
+              type: 'programming-with-anything-deepseek-read',
               before,
               beforeThink,
               beforeIdentity
@@ -196,7 +196,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
         }
         await postDeepseekPage(offer, {
           error: stopConfirmed
-            ? 'DeepSeek stopped making observable progress. The existing chat was kept; NeuraFlok will resume the unfinished request automatically.'
+            ? 'DeepSeek stopped making observable progress. The existing chat was kept; Programming with anything will resume the unfinished request automatically.'
             : 'DeepSeek did not confirm that generation stopped. The existing chat was kept; automatic resume was withheld to avoid sending a duplicate request. Check the same provider session before retrying.',
           ...(stopConfirmed ? { providerIdle: true } : {})
         }, tabId);
@@ -219,7 +219,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
         if (continuationIdle >= stableContinuationReads) {
           continuationAttempts++;
           const continued = await tabReply(tabId, {
-            type: 'neuraflok-deepseek-continue',
+            type: 'programming-with-anything-deepseek-continue',
             id: offer.id,
             conversationId: offer.conversationId
           }, undefined, DEEPSEEK_READ_MS).catch(() => null);
@@ -296,7 +296,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
       if (snap && snap.generating !== true && !completeText) {
         if (emptySince === null) emptySince = Date.now();
         if (Date.now() - emptySince >= DEEPSEEK_EMPTY_IDLE_MS) {
-          const fallback = await tabReply(tabId, { type: 'neuraflok-deepseek-snapshot' }, undefined, 4_000).catch(() => null);
+          const fallback = await tabReply(tabId, { type: 'programming-with-anything-deepseek-snapshot' }, undefined, 4_000).catch(() => null);
           const answer = fallback && typeof fallback.before === 'string' ? fallback.before : '';
           const answerIdentity = typeof fallback?.beforeIdentity === 'string' ? fallback.beforeIdentity : '';
           const freshAnswer = freshPublicAnswer(answer, before, beforeIdentity, answerIdentity, offer.text);
@@ -308,7 +308,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
           // request safe for same-chat continuation. A fresh answer wins over
           // timeout recovery, and an uncertain read never permits a resend.
           const confirm = await tabReply(tabId, {
-            type: 'neuraflok-deepseek-read', before, beforeThink, beforeIdentity
+            type: 'programming-with-anything-deepseek-read', before, beforeThink, beforeIdentity
           }, undefined, DEEPSEEK_READ_MS).catch(() => null);
           const confirmedAnswer = freshPublicAnswer(
             typeof confirm?.answer === 'string' ? confirm.answer : '',
@@ -322,7 +322,7 @@ export function createDeepseekReplyWatcher({ stoppedProviderOffers, call, tabRep
           }
           if (confirm?.generating === false && !confirmedAnswer) {
             await postDeepseekPage(offer, {
-              error: 'DeepSeek stopped without returning a reply. The existing chat was kept; NeuraFlok will continue the unfinished request.',
+              error: 'DeepSeek stopped without returning a reply. The existing chat was kept; Programming with anything will continue the unfinished request.',
               providerIdle: true
             });
             return;

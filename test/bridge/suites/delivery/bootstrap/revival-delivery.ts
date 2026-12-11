@@ -304,7 +304,7 @@ describe("delivering a bootstrap: revival delivery", () => {
       });
       expect(claimed.status).toBe(200);
       expect(claimed.body.command.text).toContain('browser has the arbitration cut');
-      expect(claimed.body.command.text).not.toContain('[[NEURAFLOK_MESSAGE_V1:');
+      expect(claimed.body.command.text).not.toContain('[[PROGRAMMING_WITH_ANYTHING_MESSAGE_V1:');
       expect(swarmStateForCaller({ conversationId: PRIME_CHAT }).agents.find((agent) => agent.id === 'worker-1')).toMatchObject({
         state: 'waking',
         revivable: false

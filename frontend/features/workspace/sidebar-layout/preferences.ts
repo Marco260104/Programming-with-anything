@@ -1,4 +1,4 @@
-const WIDTH_KEY = 'neuraflok.sidebar-width';
+const WIDTH_KEY = 'programming-with-anything.sidebar-width';
 const COLLAPSED_KEY = `${WIDTH_KEY}.collapsed`;
 
 export interface SidebarLayoutPreferences {

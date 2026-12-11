@@ -13,7 +13,7 @@ import { APP_VERSION } from '../settings/version.js';
 import { isNewer, type UpdateStatus } from '../../../contracts/types.js';
 import { packagedRuntime } from './runtime-packaging.js';
 
-const DEFAULT_RELEASE_REPOSITORY = 'Marco260104/neuraflok';
+const DEFAULT_RELEASE_REPOSITORY = 'Marco260104/programming-with-anything';
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
 /** Installed builds use the canonical public repository unless a maintainer explicitly selects a test repository. */
@@ -22,7 +22,7 @@ export function releaseRepository(value: string | undefined): string | null {
   return REPOSITORY_PATTERN.test(repository) ? repository : null;
 }
 
-const REPO = releaseRepository(process.env.NEURAFLOK_RELEASE_REPOSITORY);
+const REPO = releaseRepository(process.env.PROGRAMMING_WITH_ANYTHING_RELEASE_REPOSITORY);
 const LATEST_RELEASE_API = REPO ? `https://api.github.com/repos/${REPO}/releases/latest` : null;
 
 const CHECK_TIMEOUT_MS = 15_000;
@@ -41,9 +41,9 @@ export function stagedArtifact(
 ): { name: string; kind: 'installer' | 'appimage'; target: string } | null {
   if (!packaged) return null;
   if (arch !== 'x64' && arch !== 'arm64') return null;
-  if (platform === 'win32') return { name: `NEURAFLOK-Setup-${arch}.exe`, kind: 'installer', target: '' };
+  if (platform === 'win32') return { name: `Programming-with-anything-Setup-${arch}.exe`, kind: 'installer', target: '' };
   if (platform === 'linux' && appImage) {
-    return { name: `NEURAFLOK-Linux-${arch}.AppImage`, kind: 'appimage', target: appImage };
+    return { name: `Programming-with-anything-Linux-${arch}.AppImage`, kind: 'appimage', target: appImage };
   }
   return null;
 }
@@ -56,8 +56,8 @@ export function manualDownloadName(
   packaged: boolean = packagedRuntime(app.isPackaged, process.execPath)
 ): string | null {
   if (!packaged || (arch !== 'x64' && arch !== 'arm64')) return null;
-  if (platform === 'darwin') return `NEURAFLOK-macOS-${arch}.dmg`;
-  if (platform === 'linux' && !appImage) return `NEURAFLOK-Linux-${arch}.deb`;
+  if (platform === 'darwin') return `Programming-with-anything-macOS-${arch}.dmg`;
+  if (platform === 'linux' && !appImage) return `Programming-with-anything-Linux-${arch}.deb`;
   return null;
 }
 
@@ -208,7 +208,7 @@ async function adopt(version: string, name: string, expected: string): Promise<s
 
 /** The one fact the release API is asked for: which version is newest. */
 async function latestVersion(): Promise<string | null> {
-  if (!LATEST_RELEASE_API) throw new Error('NEURAFLOK release repository is not configured');
+  if (!LATEST_RELEASE_API) throw new Error('Programming with anything release repository is not configured');
   const response = await get(LATEST_RELEASE_API, CHECK_TIMEOUT_MS, {
     accept: 'application/vnd.github+json'
   }, true);
@@ -233,7 +233,7 @@ async function releaseDigests(version: string): Promise<Map<string, string>> {
 
 /** The url of one release asset. Built here, never taken from a response body. */
 function assetUrl(version: string, name: string): string {
-  if (!REPO) throw new Error('NEURAFLOK release repository is not configured');
+  if (!REPO) throw new Error('Programming with anything release repository is not configured');
   return `https://github.com/${REPO}/releases/download/v${encodeURIComponent(version)}/${name}`;
 }
 
@@ -248,7 +248,7 @@ async function get(
   const response = await fetch(url, {
     signal: AbortSignal.timeout(timeout),
     redirect: 'follow',
-    headers: { 'user-agent': `NEURAFLOK/${APP_VERSION}`, ...headers }
+    headers: { 'user-agent': `Programming-with-anything/${APP_VERSION}`, ...headers }
   });
   if (allowNotFound && response.status === 404) return null;
   if (!response.ok) throw new Error(`${new URL(url).pathname.split('/').pop()} answered ${response.status}`);

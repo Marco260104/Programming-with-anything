@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { continuationMarkerOf, unescapeMarkdown } from '../contracts/session.js';
 
 const token = '_0123456789abc-def';
-const marker = `[[NEURAFLOK-RESUME:${token}]]`;
+const marker = `[[PROGRAMMING-WITH-ANYTHING-RESUME:${token}]]`;
 const legacyMarker = `[[CLF-RESUME:${token}]]`;
 
 describe('continuation markers in stored messages', () => {
@@ -43,7 +43,7 @@ describe('continuation markers in stored messages', () => {
 
 describe('stored message unescaping', () => {
   it.each([
-    ['[[NEURAFLOK_CONTEXT:34]]\\\nYou are worker-1.\\\nRun it.', '[[NEURAFLOK_CONTEXT:34]]\nYou are worker-1.\nRun it.'],
+    ['[[PROGRAMMING_WITH_ANYTHING_CONTEXT:34]]\\\nYou are worker-1.\\\nRun it.', '[[PROGRAMMING_WITH_ANYTHING_CONTEXT:34]]\nYou are worker-1.\nRun it.'],
     ['a\\\r\nb', 'a\nb'],
     ['Keep C:\\_work and \\* unchanged', 'Keep C:_work and * unchanged'],
     ['no escapes here', 'no escapes here'],

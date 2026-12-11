@@ -1,6 +1,6 @@
 import { isActiveProviderTab, MAX_ACTIVE_PROVIDER_TABS } from './policy.js';
 
-const ACTIVE_TABS_KEY = 'neuraflokActiveTabs';
+const ACTIVE_TABS_KEY = 'programmingWithAnythingActiveTabs';
 const LEGACY_ACTIVE_TABS_KEY = 'neuralJamActiveTabs';
 
 export function createActiveTabPersistence(chrome) {

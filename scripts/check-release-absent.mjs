@@ -13,7 +13,7 @@ function releaseLookupHeaders(token) {
     Accept: 'application/vnd.github+json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     'X-GitHub-Api-Version': API_VERSION,
-    'User-Agent': 'neuraflok-release-preflight'
+    'User-Agent': 'programming-with-anything-release-preflight'
   };
 }
 
@@ -54,7 +54,7 @@ export async function assertReleaseAbsent({
 async function main(environment = process.env) {
   const tag = environment.CIRCLE_TAG || environment.TAG;
   await assertReleaseAbsent({
-    repository: environment.NEURAFLOK_REPOSITORY || 'Marco260104/neuraflok',
+    repository: environment.PROGRAMMING_WITH_ANYTHING_REPOSITORY || 'Marco260104/programming-with-anything',
     tag,
     token: environment.GH_TOKEN
   });

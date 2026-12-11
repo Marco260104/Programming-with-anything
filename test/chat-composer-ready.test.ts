@@ -15,10 +15,10 @@ import {
 import type { SessionEvent } from '../contracts/session.js';
 
 it('treats handshake acknowledgements as setup, not as a public reply', () => {
-  expect(isHandshakeAck('NEURAFLOK_READY')).toBe(true);
+  expect(isHandshakeAck('PROGRAMMING_WITH_ANYTHING_READY')).toBe(true);
   expect(isHandshakeAck('NEURAL_JAM_READY')).toBe(true);
   expect(isHandshakeAck('The files are listed.')).toBe(false);
-  const ack = { kind: 'assistant_message', message: { text: 'NEURAFLOK_READY' } } as SessionEvent;
+  const ack = { kind: 'assistant_message', message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } } as SessionEvent;
   const reply = { kind: 'assistant_message', message: { text: 'Listed the project files.' } } as SessionEvent;
   expect(hasPublicAssistantReply([ack])).toBe(false);
   expect(hasPublicAssistantReply([ack, reply])).toBe(true);
@@ -37,7 +37,7 @@ it('tracks project preparation separately from the composer input', () => {
 });
 
 it('detects handshake acknowledgements without treating them as a public reply', () => {
-  const ack = { kind: 'assistant_message', message: { text: 'NEURAFLOK_READY' } } as SessionEvent;
+  const ack = { kind: 'assistant_message', message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } } as SessionEvent;
   const reply = { kind: 'assistant_message', message: { text: 'Listed the project files.' } } as SessionEvent;
   expect(hasHandshakeAck([ack])).toBe(true);
   expect(hasHandshakeAck([reply])).toBe(false);

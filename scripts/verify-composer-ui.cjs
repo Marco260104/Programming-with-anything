@@ -1,4 +1,4 @@
-// Current NEURAFLOK composer UI, rendered with production code and in-memory IPC only.
+// Current Programming with anything composer UI, rendered with production code and in-memory IPC only.
 const { app, BrowserWindow } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -231,10 +231,10 @@ app.whenReady().then(async () => {
   await js("document.getElementById('terminalToggle').click()");
   await until("!document.querySelector('.app').classList.contains('has-bottom-dock')");
   assert.equal(await js("document.getElementById('toggleTerminal').getAttribute('aria-expanded')"), 'false', 'All terminal entry points project the dock owner');
-  await js(`window.api.addProject = () => Promise.resolve({ok:true,data:{id:'reference-project',name:'NEURAFLOK',path:'C:/preview',createdAt:1}});
-    window.api.listProjectFiles = () => Promise.resolve({ok:true,data:{projectId:'reference-project',projectName:'NEURAFLOK',directory:'',entries:[],truncated:false}});
+  await js(`window.api.addProject = () => Promise.resolve({ok:true,data:{id:'reference-project',name:'Programming with anything',path:'C:/preview',createdAt:1}});
+    window.api.listProjectFiles = () => Promise.resolve({ok:true,data:{projectId:'reference-project',projectName:'Programming with anything',directory:'',entries:[],truncated:false}});
     document.getElementById('addProject').click()`);
-  await until("!document.getElementById('timelineEmpty').hidden && document.getElementById('chatProjectName').textContent === 'NEURAFLOK' && !document.getElementById('composerFiles').disabled");
+  await until("!document.getElementById('timelineEmpty').hidden && document.getElementById('chatProjectName').textContent === 'Programming with anything' && !document.getElementById('composerFiles').disabled");
   await pause(200);
   await screenshot('welcome-project');
   win.setContentSize(1920, 1080);

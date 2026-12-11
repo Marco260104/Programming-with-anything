@@ -217,7 +217,7 @@ describe('who is allowed to talk to it', () => {
     } finally { unsubscribe(); }
   });
 
-  it('publishes external expiry while the NEURAFLOK companion continues polling', async () => {
+  it('publishes external expiry while the Programming with anything companion continues polling', async () => {
     await pair();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const changed = vi.fn(); const unsubscribe = onBridgeChange(changed);
@@ -248,7 +248,7 @@ describe('who is allowed to talk to it', () => {
       externalExtension: { present: false, proof: { version: APP_VERSION } } });
   });
 
-  it('counts an idle NEURAFLOK companion as present through its own wake channel only', async () => {
+  it('counts an idle Programming with anything companion as present through its own wake channel only', async () => {
     await pair();
     const connect = async (host: string) => {
       const socket = new WebSocket(bridgeState.base.replace('http:', 'ws:') + `/wake?host=${host}`, { origin: EXTENSION_ORIGIN });
@@ -335,7 +335,7 @@ describe('who is allowed to talk to it', () => {
   it('identifies itself to an extension without any credential', async () => {
     const reply = await request('GET', '/hello', { auth: null });
     expect(reply.status).toBe(200);
-    expect(reply.body.app).toBe('neuraflok');
+    expect(reply.body.app).toBe('programming-with-anything');
     // Against the constant, not a literal: what matters is that the handshake reports the build's own version, and a hard-coded number here only ever fails on release day.
     expect(reply.body.version).toBe(APP_VERSION);
     expect(reply.body.bridge).toBe(BRIDGE_PROTOCOL);

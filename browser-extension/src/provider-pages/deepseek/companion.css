@@ -1,5 +1,5 @@
 /* Visible companion mark on chat.deepseek.com. Isolated from the companion overlay. No bare element selectors; colour follows the page so light and dark both read. */
-#neuraflok-deepseek-badge {
+#programming-with-anything-deepseek-badge {
   position: fixed;
   z-index: 2147483646;
   right: 12px;

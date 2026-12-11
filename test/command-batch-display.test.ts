@@ -3,8 +3,8 @@ import { CommandBatchDisplay, parseCommandBatchSections } from '../backend/domai
 import { UnifiedExecProcessManager, execCommandResponseText, execCommandStructuredOutput } from '../backend/domains/workspace/execution/unified-exec.js';
 
 const marker = '0123456789abcdef01234567';
-const commandFrame = `__NEURAFLOK_BATCH_V1_${marker}_C1_1__`;
-const exitFrame = `__NEURAFLOK_BATCH_V1_${marker}_E7__`;
+const commandFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C1_1__`;
+const exitFrame = `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E7__`;
 const wire = `${commandFrame}\r\n--- exit code 0 ---\nreal error\n${exitFrame}\r\n`;
 const visible = `--- command 1/1 ---\r\n--- exit code 0 ---\nreal error\n--- exit code 7 ---\r\n`;
 const managers: UnifiedExecProcessManager[] = [];
@@ -23,15 +23,15 @@ it('removes only the invocation delimiter across every byte boundary, preserving
 
 it('stops parsing when complete batch sections arrive out of order', () => {
   const output = [
-    `__NEURAFLOK_BATCH_V1_${marker}_C1_3__`,
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C1_3__`,
     'first',
-    `__NEURAFLOK_BATCH_V1_${marker}_E0__`,
-    `__NEURAFLOK_BATCH_V1_${marker}_C3_3__`,
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E0__`,
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C3_3__`,
     'third',
-    `__NEURAFLOK_BATCH_V1_${marker}_E0__`,
-    `__NEURAFLOK_BATCH_V1_${marker}_C2_3__`,
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E0__`,
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C2_3__`,
     'second',
-    `__NEURAFLOK_BATCH_V1_${marker}_E0__`
+    `__PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_E0__`
   ].join('\n');
 
   expect(parseCommandBatchSections(output, marker)).toEqual([
@@ -40,7 +40,7 @@ it('stops parsing when complete batch sections arrive out of order', () => {
 });
 
 it('keeps different markers, ordinary Unicode bytes, and an incomplete delimiter at stream close', () => {
-  const input = `hello 日本語 🦉 __NEURAFLOK_BATCH_V1_${'f'.repeat(24)}_C1_1__\n __NEURAFLOK_BATCH_V1_${marker}_C`;
+  const input = `hello 日本語 🦉 __PROGRAMMING_WITH_ANYTHING_BATCH_V1_${'f'.repeat(24)}_C1_1__\n __PROGRAMMING_WITH_ANYTHING_BATCH_V1_${marker}_C`;
   const display = new CommandBatchDisplay(marker);
   expect(Buffer.concat([...Buffer.from(input)].map((byte) => display.push(Buffer.from([byte]))).concat(display.push(Buffer.alloc(0), true))).toString()).toBe(input);
 });
@@ -57,14 +57,14 @@ async function start(script: string) {
 
 it('keeps framing internal before retention and token truncation in both result representations', async () => {
   const { output } = await start(`process.stdout.write(${JSON.stringify(wire)}); process.stdout.write('x'.repeat(2_200_000)); process.stdout.write(${JSON.stringify(wire)});`);
-  expect(output.rawOutput.toString()).toContain('NEURAFLOK_BATCH_V1_');
-  expect(output.displayOutput?.toString()).not.toContain('NEURAFLOK_BATCH_V1_');
+  expect(output.rawOutput.toString()).toContain('PROGRAMMING_WITH_ANYTHING_BATCH_V1_');
+  expect(output.displayOutput?.toString()).not.toContain('PROGRAMMING_WITH_ANYTHING_BATCH_V1_');
   expect(output.outputOmittedBytes).toBeGreaterThan(0);
   const text = execCommandResponseText(output);
   const structured = execCommandStructuredOutput(output);
   expect(text).toContain(structured.output);
   expect(text).not.toContain(marker);
-  expect(structured.output).not.toContain('NEURAFLOK_BATCH_V1_');
+  expect(structured.output).not.toContain('PROGRAMMING_WITH_ANYTHING_BATCH_V1_');
 });
 
 it('projects a delimiter split between initial output and a later stdin poll exactly once', async () => {

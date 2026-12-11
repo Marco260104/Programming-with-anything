@@ -58,7 +58,7 @@ export function initBrowserSetup(actions: {
     $('browserReviewExtension').textContent = t('Open the internal browser');
     $('browserConnectionLost').querySelector('p')!.textContent = state.bridge.running
       ? t('The private browser starts automatically when you connect a provider.')
-      : t('The local browser bridge could not start. Restart NEURAFLOK and try again.');
+      : t('The local browser bridge could not start. Restart Programming with anything and try again.');
     $('browserConnectionLost').dataset.tone = state.bridge.running ? 'info' : 'error';
     return { ready: companionReady && selectedReady, choosingLocation: true };
   };

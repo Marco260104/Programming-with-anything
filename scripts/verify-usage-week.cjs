@@ -11,8 +11,8 @@ app.setPath('userData', path.join(output, 'runtime'));
 app.whenReady().then(async () => {
   const { createServer } = await import('vite');
   const fixture = `
-    localStorage.setItem('neuraflok.usage.weekStart', '6');
-    localStorage.setItem('neuraflok.ui.language', 'en');
+    localStorage.setItem('programming-with-anything.usage.weekStart', '6');
+    localStorage.setItem('programming-with-anything.ui.language', 'en');
     const model = {model:'gpt-5.6-sol',reasoningEffort:'high',assumed:false,tokens:1000000};
     const data = {contextTokenCap:400000, tokens:10000000,
       days:Array.from({length:10},(_,i)=>({date:'2026-09-'+String(12+i).padStart(2,'0'),tokens:1000000,models:[model]})),
@@ -84,7 +84,7 @@ app.whenReady().then(async () => {
     await key('Down'); await key('Down'); await key('Return');
     assert.equal(await js(`document.getElementById('usageWeekStart').value`), '0', 'Native keyboard selection picks Sunday');
     assert.equal(await js(`document.getElementById('usageMessages').textContent`), '15', 'Native keyboard activation selects Sunday');
-    assert.equal(await js(`localStorage.getItem('neuraflok.usage.weekStart')`), '0');
+    assert.equal(await js(`localStorage.getItem('programming-with-anything.usage.weekStart')`), '0');
     win.setSize(560, 850); win.webContents.setZoomFactor(1.25);
     await js(`window.setFixtureLanguage('ja'); document.documentElement.dataset.theme='light'`);
     await capture('narrow-japanese-light');

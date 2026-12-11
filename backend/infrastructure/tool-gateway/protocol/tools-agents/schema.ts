@@ -40,7 +40,7 @@ export const agentsInputSchema = z.object({
 export const agentsToolConfig = {
   title: 'Multi-agent run',
   description:
-    'Run NEURAFLOK worker chats. Omit model and reasoning_effort unless the user explicitly requests an override; saved app defaults apply. Do not ask the user to choose them. Reuse a suitable sleeping worker with message before spawn. ' +
+    'Run Programming with anything worker chats. Omit model and reasoning_effort unless the user explicitly requests an override; saved app defaults apply. Do not ask the user to choose them. Reuse a suitable sleeping worker with message before spawn. ' +
     'message: prime↔worker. Reports ride tool results, never restart primes. Use status once to collect pending reports before finalizing; otherwise state that review is pending. Never poll repeatedly. ' +
     'status: your active, sleeping/revivable and terminal workers, including parked families. finish: record the report, then normally sleep.',
   inputSchema: agentsInputSchema,

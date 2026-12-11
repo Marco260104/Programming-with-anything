@@ -1,6 +1,6 @@
-# NEURAFLOK Browser Companion
+# Programming with anything Browser Companion
 
-The companion connects NEURAFLOK to authenticated DeepSeek, Kimi, Qwen, and Z AI pages. Provider websites retain model execution and account state. NEURAFLOK retains local sessions, tool authorization, and delivery records.
+The companion connects Programming with anything to authenticated DeepSeek, Kimi, Qwen, and Z AI pages. Provider websites retain model execution and account state. Programming with anything retains local sessions, tool authorization, and delivery records.
 
 ## Design boundaries
 
@@ -9,7 +9,7 @@ The companion connects NEURAFLOK to authenticated DeepSeek, Kimi, Qwen, and Z AI
 - `src/background/providers/` owns provider discovery, session binding, send claims, and response delivery.
 - `src/provider-pages/` contains isolated provider DOM adapters and a shared, bounded delivery engine. These scripts never receive the bridge credential or direct local-tool access.
 - `src/popup/` owns connection status, provider navigation, and companion localization.
-- `_locales/` and `assets/icons/` provide browser-managed translations and NEURAFLOK artwork.
+- `_locales/` and `assets/icons/` provide browser-managed translations and Programming with anything artwork.
 
 ## Message and delivery flow
 
@@ -50,4 +50,4 @@ The provider, pairing, popup, browser-control, and packaged-extension checks liv
 
 ## License
 
-The NEURAFLOK browser companion is licensed under the MIT License (`SPDX-License-Identifier: MIT`). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The Programming with anything browser companion is licensed under the Apache License 2.0 (`SPDX-License-Identifier: Apache-2.0`). See [LICENSE](LICENSE) and [NOTICE](NOTICE).

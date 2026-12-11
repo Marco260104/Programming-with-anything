@@ -15,7 +15,7 @@ it('does not expose the retired account model catalog route', async () => {
 it('handles provider page receipts only for the integrated browser host', async () => {
   const req = { method: 'POST' } as http.IncomingMessage;
   const res = {} as http.ServerResponse;
-  const origin = 'chrome-extension://neuraflok';
+  const origin = 'chrome-extension://programming-with-anything';
   const support = {
     readBody: vi.fn(async () => ({ id: 'unknown-operation' })),
     json: vi.fn(),

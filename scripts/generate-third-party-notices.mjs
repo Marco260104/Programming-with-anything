@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lock = JSON.parse(await fs.readFile(path.join(root, 'package-lock.json'), 'utf8'));
 const notices = [
-  'NEURAFLOK — Third-party Notices',
+  'Programming with anything — Third-party Notices',
   '',
-  'NEURAFLOK application source is MIT licensed. Third-party dependencies, frameworks, and native',
+  'Programming with anything application source is licensed under Apache-2.0. Third-party dependencies, frameworks, and native',
   'components retain their own terms; see LICENSE, NOTICE, and the inventory below.',
   'This inventory preserves the license and notice texts',
   'of the production npm components present when this build was prepared. Platform-specific',
@@ -18,13 +18,13 @@ const notices = [
   ''
 ];
 const missing = [];
-notices.push('='.repeat(80), 'NEURAFLOK project license and notice', '');
+notices.push('='.repeat(80), 'Programming with anything project license and notice', '');
 for (const file of ['LICENSE', 'NOTICE']) {
   notices.push(`--- ${file} ---`, await fs.readFile(path.join(root, file), 'utf8'), '');
 }
 notices.push('='.repeat(80), 'Phosphor Icons — interface icons (Regular and Fill weights)',
   'Source: https://www.npmjs.com/package/@phosphor-icons/core/v/2.1.1',
-  'NEURAFLOK uses the bundled Phosphor icon font for interface icons.', '');
+  'Programming with anything uses the bundled Phosphor icon font for interface icons.', '');
 notices.push('--- Phosphor LICENSE ---', await fs.readFile(path.join(root, 'docs/licenses/phosphor/LICENSE'), 'utf8'), '');
 let count = 0;
 for (const [relative, entry] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {

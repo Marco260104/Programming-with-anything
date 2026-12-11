@@ -11,7 +11,7 @@ import { makeTempDir, removeTempDir } from './helpers.js';
 
 let directory: string;
 beforeEach(async () => {
-  directory = await makeTempDir('neuraflok-search-');
+  directory = await makeTempDir('programming-with-anything-search-');
   initConfigPath(directory); initDurableStore(directory); initSessionStore(directory);
   await saveConfig(defaultConfig());
   resetSessionSearchForTests();

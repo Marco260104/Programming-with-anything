@@ -12,7 +12,7 @@ export interface TrayImageSpec {
 }
 
 const LOGICAL_SIZE = 16;
-const NEURAFLOK_TRAY_GUID = '94c2f68a-9db9-4c4b-b277-ecb3564530db';
+const PROGRAMMING_WITH_ANYTHING_TRAY_GUID = '94c2f68a-9db9-4c4b-b277-ecb3564530db';
 
 async function transparentMark(mark: Buffer): Promise<Buffer> {
   const { data, info } = await sharp(mark, { limitInputPixels: 4_194_304 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -59,7 +59,7 @@ export function trayMarkPath(packaged: boolean, appPath: string, resourcesPath: 
 }
 
 export function trayGuidForPlatform(platform: NodeJS.Platform = process.platform): string | undefined {
-  return platform === 'darwin' ? NEURAFLOK_TRAY_GUID : undefined;
+  return platform === 'darwin' ? PROGRAMMING_WITH_ANYTHING_TRAY_GUID : undefined;
 }
 
 export function trayGuidArgsForPlatform(platform: NodeJS.Platform = process.platform): [] | [string] {

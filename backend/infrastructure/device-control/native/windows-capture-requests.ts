@@ -9,12 +9,12 @@ function Capture-Target($request, [Nullable[int64]]$forcedWindow) {
     $x = [int]$request.region.x; $y = [int]$request.region.y
     $w = [int]$request.region.width; $h = [int]$request.region.height
   } elseif ($null -ne $id) {
-    try { $r = [NeuraflokWindowsControl]::Rect([int64]$id) -split ',' } catch {
+    try { $r = [ProgrammingWithAnythingWindowsControl]::Rect([int64]$id) -split ',' } catch {
       throw "WINDOW_NOT_FOUND: window $id is no longer open, so there is nothing to capture. Call list_windows for the current windows."
     }
     $x = [int]$r[0]; $y = [int]$r[1]; $w = [int]$r[2]; $h = [int]$r[3]
     $windowGeometry = @{ x = $x; y = $y; width = $w; height = $h }
-    $focused = ([NeuraflokWindowsControl]::ForegroundId() -eq [int64]$id)
+    $focused = ([ProgrammingWithAnythingWindowsControl]::ForegroundId() -eq [int64]$id)
   } elseif ($request.full) {
     $x = [int]$screen.virtual.x; $y = [int]$screen.virtual.y
     $w = [int]$screen.virtual.width; $h = [int]$screen.virtual.height
@@ -26,22 +26,22 @@ function Capture-Target($request, [Nullable[int64]]$forcedWindow) {
   $out = $null
   # Capture the named window's compositor surface, never pixels of an occluding window. DWM excludes invisible resize borders, so preserve outer geometry separately.
   if ($null -ne $id -and $request.file) {
-    if ($request.ownerWindow -and -not [NeuraflokWindowsControl]::IsRelatedWindow([int64]$id, [int64]$request.ownerWindow)) {
+    if ($request.ownerWindow -and -not [ProgrammingWithAnythingWindowsControl]::IsRelatedWindow([int64]$id, [int64]$request.ownerWindow)) {
       throw 'RELATED_WINDOW_GONE: popup no longer belongs to the observed window'
     }
     Initialize-WindowsCapture
     try {
-      $direct = [NeuraflokWindowsCapture]::Capture([int64]$id, $maxW, [string]$request.file) -split ','
+      $direct = [ProgrammingWithAnythingWindowsCapture]::Capture([int64]$id, $maxW, [string]$request.file) -split ','
     } catch {
       # PowerShell wraps C# exceptions in invocation text; retain the native error code so callers distinguish stale geometry from a transport/helper failure.
       throw $_.Exception.GetBaseException().Message
     }
-    $after = [NeuraflokWindowsControl]::Rect([int64]$id) -split ','
+    $after = [ProgrammingWithAnythingWindowsControl]::Rect([int64]$id) -split ','
     if ([int]$after[0] -ne $windowGeometry.x -or [int]$after[1] -ne $windowGeometry.y -or
         [int]$after[2] -ne $windowGeometry.width -or [int]$after[3] -ne $windowGeometry.height) {
       throw 'STALE_FRAME: window geometry changed during capture'
     }
-    if ($request.ownerWindow -and -not [NeuraflokWindowsControl]::IsRelatedWindow([int64]$id, [int64]$request.ownerWindow)) {
+    if ($request.ownerWindow -and -not [ProgrammingWithAnythingWindowsControl]::IsRelatedWindow([int64]$id, [int64]$request.ownerWindow)) {
       throw 'RELATED_WINDOW_GONE: popup ownership changed during capture'
     }
     $x = [int]$direct[0]; $y = [int]$direct[1]; $w = [int]$direct[2]; $h = [int]$direct[3]
@@ -49,7 +49,7 @@ function Capture-Target($request, [Nullable[int64]]$forcedWindow) {
     $mode = 'window'
   }
   if ($null -eq $out) {
-    $out = [NeuraflokWindowsControl]::Capture($x, $y, $w, $h, $maxW, [string]$request.file) -split ','
+    $out = [ProgrammingWithAnythingWindowsControl]::Capture($x, $y, $w, $h, $maxW, [string]$request.file) -split ','
   }
   return @{
     region = @{ x = $x; y = $y; width = $w; height = $h }
@@ -74,7 +74,7 @@ function Assert-InputOwner([int64]$target, $owner, $targetApp, $ownerApp) {
       throw 'WINDOW_APP_MISMATCH: input owner no longer belongs to the observed application'
     }
   }
-  if ($owner -and ($target -le 0 -or ($target -ne [int64]$owner -and -not [NeuraflokWindowsControl]::IsRelatedWindow($target, [int64]$owner)))) {
+  if ($owner -and ($target -le 0 -or ($target -ne [int64]$owner -and -not [ProgrammingWithAnythingWindowsControl]::IsRelatedWindow($target, [int64]$owner)))) {
     throw 'RELATED_WINDOW_GONE: input target no longer belongs to the observed window'
   }
 }

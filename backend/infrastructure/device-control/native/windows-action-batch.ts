@@ -2,11 +2,11 @@ export const WINDOWS_ACTION_BATCH = String.raw`
 function Invoke-ActionBatch($request) {
   $result = @{ ok = $true }
       # Resolve every key before focus, pointer or text effects. A typo in a later chord must not leave the earlier half of a deterministic-invalid batch applied.
-      $keyTarget = if ($request.targetWindow) { [int64]$request.targetWindow } else { [NeuraflokWindowsControl]::ForegroundId() }
+      $keyTarget = if ($request.targetWindow) { [int64]$request.targetWindow } else { [ProgrammingWithAnythingWindowsControl]::ForegroundId() }
       foreach ($action in $request.actions) {
         if ($action.type -eq 'focus') { $keyTarget = [int64]$action.window }
         if ($action.type -eq 'keypress') {
-          try { $resolved = [NeuraflokWindowsKeys]::Resolve([string[]]$action.keys, $keyTarget) }
+          try { $resolved = [ProgrammingWithAnythingWindowsKeys]::Resolve([string[]]$action.keys, $keyTarget) }
           catch { throw $_.Exception.GetBaseException().Message }
           $action | Add-Member -NotePropertyName resolvedKeys -NotePropertyValue $resolved -Force
         }
@@ -56,13 +56,13 @@ function Invoke-ActionBatch($request) {
               $launches += Launch-WindowsApp @{ app = $a.app }
               $routes += 'shell'
             }
-            'move'         { [NeuraflokWindowsControl]::Move([int]$a.x, [int]$a.y); $routes += 'sendinput' }
-            'click'        { [NeuraflokWindowsControl]::Click([int]$a.x, [int]$a.y, $a.button, (Get-RequestedClickCount $a)); $routes += 'sendinput' }
-            'double_click' { [NeuraflokWindowsControl]::Click([int]$a.x, [int]$a.y, $a.button, 2); $routes += 'sendinput' }
-            'scroll'       { [NeuraflokWindowsControl]::Scroll([int]$a.x, [int]$a.y, [int]$a.scroll_x, [int]$a.scroll_y, [bool]$a.rawWheel); $routes += 'sendinput' }
-            'drag'         { $duration = if ($null -ne $a.durationMs) { [int]$a.durationMs } else { 350 }; [NeuraflokWindowsControl]::Drag([int[]]$a.xs, [int[]]$a.ys, $a.button, $duration); $routes += 'sendinput' }
-            'type'         { [NeuraflokWindowsControl]::Type([string]$a.text); $routes += 'sendinput' }
-            'keypress'     { [NeuraflokWindowsControl]::Press([int[]]$a.resolvedKeys); $routes += 'sendinput' }
+            'move'         { [ProgrammingWithAnythingWindowsControl]::Move([int]$a.x, [int]$a.y); $routes += 'sendinput' }
+            'click'        { [ProgrammingWithAnythingWindowsControl]::Click([int]$a.x, [int]$a.y, $a.button, (Get-RequestedClickCount $a)); $routes += 'sendinput' }
+            'double_click' { [ProgrammingWithAnythingWindowsControl]::Click([int]$a.x, [int]$a.y, $a.button, 2); $routes += 'sendinput' }
+            'scroll'       { [ProgrammingWithAnythingWindowsControl]::Scroll([int]$a.x, [int]$a.y, [int]$a.scroll_x, [int]$a.scroll_y, [bool]$a.rawWheel); $routes += 'sendinput' }
+            'drag'         { $duration = if ($null -ne $a.durationMs) { [int]$a.durationMs } else { 350 }; [ProgrammingWithAnythingWindowsControl]::Drag([int[]]$a.xs, [int[]]$a.ys, $a.button, $duration); $routes += 'sendinput' }
+            'type'         { [ProgrammingWithAnythingWindowsControl]::Type([string]$a.text); $routes += 'sendinput' }
+            'keypress'     { [ProgrammingWithAnythingWindowsControl]::Press([int[]]$a.resolvedKeys); $routes += 'sendinput' }
             'focus'        { Assert-Focused ([int64]$a.window); Assert-InputOwner ([int64]$a.window) $request.ownerWindow $request.targetApp $request.ownerApp; $routes += 'focus' }
             default        { throw "BAD_ACTION: Unknown action: $($a.type)" }
           }
@@ -85,9 +85,9 @@ function Invoke-ActionBatch($request) {
           }
         }
       }
-      $cursor = [NeuraflokWindowsControl]::Cursor() -split ','
+      $cursor = [ProgrammingWithAnythingWindowsControl]::Cursor() -split ','
       $result.cursor = @{ x = [int]$cursor[0]; y = [int]$cursor[1] }
-      $result.foreground = [NeuraflokWindowsControl]::ForegroundId()
+      $result.foreground = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
       $result.completed_count = $completed
       $result.routes = @($routes)
       $result.launches = @($launches)

@@ -1,6 +1,6 @@
 export function createWebProviderPageExecutor({ chrome, activeTabs, call, tabReply, createBrowserTab, queryProviderTabs, restoreProviderTab, waitForTabReady, usableProviderTab, providerPages, state }) {
   const { stoppedProviderOffers, readProviderTab, writeProviderTab, readOtherProviderClaim, writeOtherProviderClaim } = state;
-  const providerPageType = (provider, action) => provider === 'deepseek' ? 'neuraflok-deepseek-' + action : 'neuraflok-provider-' + action;
+  const providerPageType = (provider, action) => provider === 'deepseek' ? 'programming-with-anything-deepseek-' + action : 'programming-with-anything-provider-' + action;
   let otherProviderFlight = null;
   const PROVIDER_REPLY_TIMEOUT = 'The provider did not finish this reply. Check its browser tab and try again.';
   

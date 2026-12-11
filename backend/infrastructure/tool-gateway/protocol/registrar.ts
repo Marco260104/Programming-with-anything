@@ -141,7 +141,7 @@ export function createSurfaceRegistrar(
     },
     featureDisabled(feature, setting) {
       return fail(
-        `FEATURE_DISABLED: ${feature} is switched off in NEURAFLOK. ` +
+        `FEATURE_DISABLED: ${feature} is switched off in Programming with anything. ` +
         `Ask the user to enable "${setting}" in the app, then try again.`
       );
     }

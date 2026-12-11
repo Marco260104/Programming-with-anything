@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
   const { createServer } = await import('vite');
   // Read-only with the historical narrow permissions: what a pre-2.0 config or a recovered settings file loads as.
   const fixture = `
-    localStorage.removeItem('neuraflok.ui.language');
+    localStorage.removeItem('programming-with-anything.ui.language');
     ${fixtureConfigSource()}
     const config = fixtureConfig({
       roots:[{name:'fixture',path:'C:/fixture'}],readOnly:true,
@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
     // Read-only still finishes the step, and Ready says what is limited and leads back to change it.
     await js(`document.querySelector('[data-rail-step="ready"]').click();document.querySelector('[data-step="ready"]').scrollIntoView({block:'start'})`);
     assert.deepEqual(await js(`(() => ({limited:!document.getElementById('readyLimited').hidden,
-      row:document.querySelector('#readyChecks .ready-check.is-limited')?.textContent}))()`),{limited:true,row:'NEURAFLOK can only read files'});
+      row:document.querySelector('#readyChecks .ready-check.is-limited')?.textContent}))()`),{limited:true,row:'Programming with anything can only read files'});
     await capture('ready-limited-dark');
     await js(`document.getElementById('readyChangeAccess').click()`);
     assert.equal(await js(`document.querySelector('[data-step="access"]').classList.contains('is-open')`),true);

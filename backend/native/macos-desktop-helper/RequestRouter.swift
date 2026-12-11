@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 NEURAFLOK contributors
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Programming with anything contributors
 import Foundation
 import AppKit
 import ApplicationServices

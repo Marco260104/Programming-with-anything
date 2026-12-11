@@ -1,5 +1,5 @@
 export const WINDOWS_KEY_LAYOUT_SOURCE = String.raw`
-public static partial class NeuraflokWindowsKeys {
+public static partial class ProgrammingWithAnythingWindowsKeys {
   [System.Runtime.InteropServices.DllImport("user32.dll")]
   static extern IntPtr GetKeyboardLayout(uint thread);
   [System.Runtime.InteropServices.DllImport("user32.dll")]

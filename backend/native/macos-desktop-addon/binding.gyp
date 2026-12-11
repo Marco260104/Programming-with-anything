@@ -1,9 +1,9 @@
-# SPDX-License-Identifier: MIT
-# Copyright (c) 2026 NEURAFLOK contributors
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Programming with anything contributors
 {
   "targets": [
     {
-      "target_name": "neuraflok_desktop_addon",
+      "target_name": "programming_with_anything_desktop_addon",
       "sources": ["addon.cc"],
       "cflags_cc": ["-std=c++17"],
       "xcode_settings": {

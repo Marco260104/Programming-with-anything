@@ -37,7 +37,7 @@ export function createGeneralPreferencesView(helpers: {
       );
       bridgePortControl.disabled = next.bridge.portOverridden === true;
       ui($('browserBridgePortHint'), 'textContent', () => next.bridge.portOverridden
-        ? t('Controlled by NEURAFLOK_BRIDGE_PORTS. Change the environment override to choose a port here.')
+        ? t('Controlled by PROGRAMMING_WITH_ANYTHING_BRIDGE_PORTS. Change the environment override to choose a port here.')
         : t('Auto uses the first available port. A fixed port must be available.'));
 
       helpers.applyChecked($<HTMLInputElement>('autoContinue'), config.ui.autoContinue !== false, previousState?.config.ui.autoContinue);

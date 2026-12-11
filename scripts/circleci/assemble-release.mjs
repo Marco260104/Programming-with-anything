@@ -41,7 +41,7 @@ export async function assembleRelease({ scope = 'all', includeNativeSources = sc
     }
   }
 
-  const extensionZip = path.join(releaseDir, 'NEURAFLOK-Provider-Extension.zip');
+  const extensionZip = path.join(releaseDir, 'Programming-with-anything-Provider-Extension.zip');
   await rm(extensionZip, { force: true });
   execFileSync(process.execPath, ['scripts/packaging/extension-fingerprint.mjs'], { cwd: root, stdio: 'inherit' });
   execFileSync('zip', ['-qr', extensionZip, '.', '-x', '*.map', '**/*.map'], {
@@ -49,10 +49,10 @@ export async function assembleRelease({ scope = 'all', includeNativeSources = sc
     stdio: 'inherit'
   });
 
-  const files = [...installerFiles, 'NEURAFLOK-Provider-Extension.zip'];
+  const files = [...installerFiles, 'Programming-with-anything-Provider-Extension.zip'];
   if (includeNativeSources) {
     execFileSync(process.execPath, ['scripts/package-native-sources.mjs'], { cwd: root, stdio: 'inherit' });
-    files.push('NEURAFLOK-Native-Sources.tar.gz');
+    files.push('Programming-with-anything-Native-Sources.tar.gz');
   }
 
   const checksums = [];

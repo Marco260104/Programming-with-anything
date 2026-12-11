@@ -9,7 +9,7 @@ import { WINDOWS_APPS_SCRIPT } from '../backend/infrastructure/device-control/na
 const execute = promisify(execFile);
 
 async function run(script: string): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-app-catalog-test-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-app-catalog-test-'));
   try {
     const file = path.join(directory, 'test.ps1');
     await writeFile(file, `$ErrorActionPreference='Stop'\nfunction Get-WindowRows { return @() }\n${WINDOWS_APPS_SCRIPT}\n${script}`, 'utf8');
@@ -84,12 +84,12 @@ Write-Output 'APP_CATALOG_VERIFIED'
 
   it('resolves and launches an owned executable by path or PATH basename without arguments', async () => {
     expect(await run(String.raw`
-$executable=Join-Path $PSScriptRoot 'neuraflok-owned-app.exe'
+$executable=Join-Path $PSScriptRoot 'programming-with-anything-owned-app.exe'
 Add-Type -TypeDefinition 'public static class OwnedApp { public static void Main(string[] args) { System.IO.File.WriteAllText(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory,"launched.txt"), args.Length.ToString()); } }' -OutputAssembly $executable -OutputType ConsoleApplication
 if ((Resolve-AppExecutable $executable) -cne $executable) { throw 'Explicit path did not resolve' }
 $env:PATH=$PSScriptRoot+';'+$env:PATH
-if ((Resolve-AppExecutable 'neuraflok-owned-app.exe') -cne $executable) { throw 'PATH executable did not resolve' }
-foreach ($invalid in @('neuraflok-owned-app.exe --flag','neuraflok-owned-app.exe; command','.\neuraflok-owned-app.exe','https://example.com/app.exe')) {
+if ((Resolve-AppExecutable 'programming-with-anything-owned-app.exe') -cne $executable) { throw 'PATH executable did not resolve' }
+foreach ($invalid in @('programming-with-anything-owned-app.exe --flag','programming-with-anything-owned-app.exe; command','.\programming-with-anything-owned-app.exe','https://example.com/app.exe')) {
   if ($null -ne (Resolve-AppExecutable $invalid)) { throw 'Accepted command or URI' }
 }
 function New-Object { param([string]$TypeName,[string]$ComObject)
@@ -101,7 +101,7 @@ if ($result.status -ne 'launch_requested' -or $result.windowConfirmed -ne $false
 $marker=Join-Path $PSScriptRoot 'launched.txt'
 for ($attempt=0;$attempt -lt 100 -and !(Test-Path -LiteralPath $marker);$attempt++) { Start-Sleep -Milliseconds 20 }
 if (!(Test-Path -LiteralPath $marker) -or [IO.File]::ReadAllText($marker) -ne '0') { throw 'Owned executable did not launch with exactly zero arguments' }
-$result=Launch-WindowsApp @{app='neuraflok-owned-app.exe'}
+$result=Launch-WindowsApp @{app='programming-with-anything-owned-app.exe'}
 if ($result.status -ne 'launch_requested' -or $result.windowConfirmed -ne $false -or !$result.processId) { throw 'PATH launch depended on unavailable app catalog' }
 $launched=Get-Process -Id $result.processId -ErrorAction SilentlyContinue
 if ($null -ne $launched) { if (!$launched.WaitForExit(3000)) { throw 'Owned PATH executable failed to finish' }; $launched.Dispose() }

@@ -1,4 +1,4 @@
-/** The child environment. These are regressions for a live incident, not hygiene. The installed 1.7 build spawned every child with a `Path` of exactly `C:\Users\…\NEURAFLOK\resources\rg;` — one directory, no System32, no Git, no Node — while the machine's own registry path was healthy. `npm` was "not recognized", `git` and `where.exe` and `powershell.exe` all failed ENOENT, and the visible Claude Code process inherited the same crippled path. The cause was two characters of case. Windows environment names are case-insensitive and the inherited path is spelled `Path`; `{ ...process.env }` produces a case-*sensitive* object, so `env.PATH ?? ''` read as empty and the assignment created a second key. The block handed to CreateProcess then contained `Path=<everything>` and `PATH=<rg only>`, and the wrong one won. */
+/** The child environment. These are regressions for a live incident, not hygiene. The installed 1.7 build spawned every child with a `Path` of exactly `C:\Users\…\Programming-with-anything\resources\rg;` — one directory, no System32, no Git, no Node — while the machine's own registry path was healthy. `npm` was "not recognized", `git` and `where.exe` and `powershell.exe` all failed ENOENT, and the visible Claude Code process inherited the same crippled path. The cause was two characters of case. Windows environment names are case-insensitive and the inherited path is spelled `Path`; `{ ...process.env }` produces a case-*sensitive* object, so `env.PATH ?? ''` read as empty and the assignment created a second key. The block handed to CreateProcess then contained `Path=<everything>` and `PATH=<rg only>`, and the wrong one won. */
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -33,11 +33,11 @@ describe.runIf(process.platform === 'win32')('the Windows child environment', ()
   it('prepends the bundled tool directory without losing a single inherited entry', () => {
     // The live failure, exactly: this is the only thing the crippled child had left.
     const env = normalizeEnvironment(windowsEnv());
-    prependPath(env, 'C:\\Program Files\\NEURAFLOK\\resources\\rg');
+    prependPath(env, 'C:\\Program Files\\Programming-with-anything\\resources\\rg');
 
     expect(pathKeys(env)).toEqual(['Path']);
     expect(pathEntries(env)).toEqual([
-      'C:\\Program Files\\NEURAFLOK\\resources\\rg',
+      'C:\\Program Files\\Programming-with-anything\\resources\\rg',
       'C:\\Windows\\System32',
       'C:\\Program Files\\nodejs'
     ]);

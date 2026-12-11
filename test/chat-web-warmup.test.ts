@@ -41,7 +41,7 @@ it('waits for the matching DeepSeek acknowledgement while existing messages stay
       listInputs: async () => ({ ok: true, data: entry ? [entry] : [] }),
       getSession: async () => ({ ok: true, data: {
         summary: { id: sessionId, conversationId },
-        events: entry ? [{ kind: 'assistant_message', inputId: entry.id, state: 'final', final: true, message: { text: 'NEURAFLOK_READY' } }] : []
+        events: entry ? [{ kind: 'assistant_message', inputId: entry.id, state: 'final', final: true, message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }] : []
       } })
     },
     state: () => ({ config: { ui: { chatExecutor: 'web', webProvider: 'deepseek' } },
@@ -96,7 +96,7 @@ it('waits for a final readiness acknowledgement before releasing the internal pr
   const getSession = vi.fn(async () => ({ ok: true, data: {
     summary: { id: sessionId, conversationId },
     events: entry ? [{ kind: 'assistant_message', inputId: entry.id, state: final ? 'final' : 'streaming', final,
-      message: { text: 'NEURAFLOK_READY' } }] : []
+      message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }] : []
   } }));
   const runtime: any = {
     api: {
@@ -156,7 +156,7 @@ it('keeps stale Stop hidden until old-chat controls refresh after the warmup ack
       listInputs: async () => ({ ok: true, data: entry ? [entry] : [] }),
       getSession: async () => ({ ok: true, data: {
         summary: { id: sessionId, conversationId },
-        events: entry ? [{ kind: 'assistant_message', inputId: entry.id, state: 'final', final: true, message: { text: 'NEURAFLOK_READY' } }] : []
+        events: entry ? [{ kind: 'assistant_message', inputId: entry.id, state: 'final', final: true, message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }] : []
       } }),
       cancelInput: vi.fn()
     },
@@ -309,7 +309,7 @@ it('retries transient provider context failures and releases the original queued
       summary: { id: sessionId, conversationId },
       events: latest ? [inputs.length < 3
         ? { kind: 'chat_error', inputId: latest.id, message: { text: 'Synthetic transient context failure' } }
-        : { kind: 'assistant_message', inputId: latest.id, state: 'final', final: true, message: { text: 'NEURAFLOK_READY' } }
+        : { kind: 'assistant_message', inputId: latest.id, state: 'final', final: true, message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }
       ] : []
     } };
   });
@@ -351,7 +351,7 @@ it('retries transient provider context failures and releases the original queued
   await vi.waitFor(() => expect(composerWarmupState(sessionId)).toBeNull());
 
   expect(runtime.api.sendInput.mock.calls.map(([request]: [any]) => request.text)).toEqual([
-    'NEURAFLOK_WARMUP', 'NEURAFLOK_WARMUP', 'NEURAFLOK_WARMUP'
+    'PROGRAMMING_WITH_ANYTHING_WARMUP', 'PROGRAMMING_WITH_ANYTHING_WARMUP', 'PROGRAMMING_WITH_ANYTHING_WARMUP'
   ]);
   expect(runtime.api.sendInput.mock.calls.every(([request]: [any]) => request.sessionId === sessionId && request.warmup)).toBe(true);
   expect(runtime.pendingComposerInputs).toContain(queuedMessage);
@@ -375,7 +375,7 @@ it('retries chat preparation even when a user message is waiting in the queue', 
       getSession: async () => ({ ok: true, data: {
         summary: { id: sessionId, conversationId },
         events: warmupEntry ? [{ kind: 'assistant_message', inputId: warmupEntry.id, state: 'final', final: true,
-          message: { text: 'NEURAFLOK_READY' } }] : []
+          message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }] : []
       } }),
       cancelInput: vi.fn()
     },
@@ -424,7 +424,7 @@ it('does not show a second project as preparing while another chat owns the warm
       listInputs: async () => ({ ok: true, data: [] }),
       getSession: async (sessionId: string) => ({ ok: true, data: {
         summary: { id: sessionId, conversationId },
-        events: [{ kind: 'assistant_message', inputId: firstRequest?.id, state: 'final', final: true, message: { text: 'NEURAFLOK_READY' } }]
+        events: [{ kind: 'assistant_message', inputId: firstRequest?.id, state: 'final', final: true, message: { text: 'PROGRAMMING_WITH_ANYTHING_READY' } }]
       } }),
       cancelInput: vi.fn()
     },

@@ -120,7 +120,7 @@ export async function invokeBrowserChatTool(
 ): Promise<string> {
   const name = call.function.name;
   if (!ALLOWED_TOOLS.has(name) || !registrar.registered().includes(name)) {
-    return `UNKNOWN_TOOL: ${name} is not available in NEURAFLOK's browser executor.`;
+    return `UNKNOWN_TOOL: ${name} is not available in Programming with anything's browser executor.`;
   }
   const parsed = parseArgs(call.function.arguments);
   if (!parsed.ok) return `INVALID_ARGUMENTS: ${parsed.error}`;

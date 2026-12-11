@@ -6,11 +6,11 @@ describe('child process environment assembly', () => {
     const env = buildChildEnvironment({
       source: { Path: 'C:\\Windows\\System32;D:\\Tools', PATH: 'C:\\broken' },
       platform: 'win32',
-      ripgrepPath: 'D:\\NEURAFLOK\\resources\\rg\\rg.exe'
+      ripgrepPath: 'D:\\Programming-with-anything\\resources\\rg\\rg.exe'
     });
 
     expect(Object.keys(env).filter(name => name.toLowerCase() === 'path')).toEqual(['Path']);
-    expect(env.Path).toBe('D:\\NEURAFLOK\\resources\\rg;C:\\Windows\\System32;D:\\Tools;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Windows\\System32\\WindowsPowerShell\\v1.0');
+    expect(env.Path).toBe('D:\\Programming-with-anything\\resources\\rg;C:\\Windows\\System32;D:\\Tools;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Windows\\System32\\WindowsPowerShell\\v1.0');
   });
 
   it('removes inherited credentials before applying explicit caller values', () => {
@@ -44,7 +44,7 @@ describe('child process environment assembly', () => {
   it('rejects reserved internal names and invalid values before launching a child', () => {
     const options = { source: {}, platform: 'linux' as const, ripgrepPath: null };
 
-    expect(() => buildChildEnvironment({ ...options, overrides: { neuraflok_command: 'blocked' } })).toThrow(/reserved/i);
+    expect(() => buildChildEnvironment({ ...options, overrides: { programming_with_anything_command: 'blocked' } })).toThrow(/reserved/i);
     expect(() => buildChildEnvironment({ ...options, overrides: { 'BAD NAME': 'value' } })).toThrow(/Invalid environment variable name/);
     expect(() => buildChildEnvironment({ ...options, overrides: { SAFE: 'bad\0value' } })).toThrow(/null byte/);
   });

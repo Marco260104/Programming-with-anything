@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'neuraflok.sidebar-order';
+const STORAGE_KEY = 'programming-with-anything.sidebar-order';
 const MAX_IDS = 5000;
 const MAX_STORAGE_CHARS = 600_000;
 const MAX_KEY_CHARS = 160;

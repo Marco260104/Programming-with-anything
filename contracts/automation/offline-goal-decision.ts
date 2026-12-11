@@ -6,8 +6,8 @@ export type OfflineGoalDecision =
   | { action: 'invalid'; error: 'goal_marker_missing' };
 
 const MARKER_ACTIONS = new Map<string, 'stop' | 'continue'>([
-  ['[[NEURAFLOK_GOAL:COMPLETE]]', 'stop'],
-  ['[[NEURAFLOK_GOAL:CONTINUE]]', 'continue'],
+  ['[[PROGRAMMING_WITH_ANYTHING_GOAL:COMPLETE]]', 'stop'],
+  ['[[PROGRAMMING_WITH_ANYTHING_GOAL:CONTINUE]]', 'continue'],
   ['[[NEURAL_JAM_GOAL:COMPLETE]]', 'stop'],
   ['[[NEURAL_JAM_GOAL:CONTINUE]]', 'continue']
 ]);

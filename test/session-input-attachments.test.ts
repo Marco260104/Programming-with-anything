@@ -32,7 +32,7 @@ function pdfWithText(text: string): Buffer {
   source += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(source, 'latin1');
 }
-beforeEach(async () => { directory = await makeTempDir('neuraflok-attachments-'); initSessionStore(directory); });
+beforeEach(async () => { directory = await makeTempDir('programming-with-anything-attachments-'); initSessionStore(directory); });
 afterEach(async () => { await removeTempDir(directory); });
 it('snapshots arbitrary file bytes across chunks without exposing the source path', async () => {
   const original = Buffer.alloc(ATTACHMENT_CHUNK_BYTES + 19, 173);

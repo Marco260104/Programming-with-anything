@@ -410,10 +410,10 @@ it('reorders whole project groups without changing chat selection, ownership or 
   beta.focus(); beta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
   expect(ids()).toEqual(projects.map(project => project.id));
   expect(w.document.activeElement).toBe(groups()[1]!.querySelector('summary'));
-  const saved = w.localStorage.getItem('neuraflok.sidebar-order');
+  const saved = w.localStorage.getItem('programming-with-anything.sidebar-order');
   pointer(groups()[0]!.querySelector('.project-menu')!, 'pointerdown', 10);
   pointer(list, 'pointermove', 500); pointer(w as unknown as Window, 'pointerup', 500);
-  expect(w.localStorage.getItem('neuraflok.sidebar-order')).toBe(saved);
+  expect(w.localStorage.getItem('programming-with-anything.sidebar-order')).toBe(saved);
   expect(live.sent).toEqual([]);
 });
 
@@ -451,7 +451,7 @@ it('keeps working state per chat and marks only completed background chats as un
   expect(row('chat-b').querySelector('.session-status.is-unseen')).not.toBeNull();
   await settle();
   expect(row('chat-b').querySelector('.session-status.is-unseen')).toBeNull();
-  expect(w.localStorage.getItem('neuraflok.sidebar-completion-seen')).toContain('chat-b');
+  expect(w.localStorage.getItem('programming-with-anything.sidebar-completion-seen')).toContain('chat-b');
 
   const selectedWorkingAt = nextAt();
   Object.assign(chats[1]!, { lastToolCallAt: selectedWorkingAt, activityExpiresAt: selectedWorkingAt + 60_000, updatedAt: selectedWorkingAt });

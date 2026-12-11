@@ -7,9 +7,9 @@ let currentChatSelection: { sessionId: string | null; generation: number; at: nu
 export function isInternalWarmupQuestionText(text: string | null | undefined, internalWarmupText?: string): boolean {
   const value = String(text ?? '').trim();
   return (!!internalWarmupText && value === internalWarmupText) ||
-    /^(?:NEURAFLOK_WARMUP|NEURAFLOK_READY|NEURAL_JAM_READY)$/i.test(value) ||
-    /^NEURAFLOK_CONTEXT_CHECK\b/i.test(value) ||
-    /^Initialize this NEURAFLOK conversation using the instructions below\. This is configuration only, not a user task\./i.test(value);
+    /^(?:PROGRAMMING_WITH_ANYTHING_WARMUP|PROGRAMMING_WITH_ANYTHING_READY|NEURAL_JAM_READY)$/i.test(value) ||
+    /^PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK\b/i.test(value) ||
+    /^Initialize this Programming with anything conversation using the instructions below\. This is configuration only, not a user task\./i.test(value);
 }
 
 export interface InternalWarmupTurnBoundary {

@@ -8,7 +8,7 @@ type Runtime = {
 };
 
 export function evidenceWindow(production: number): number {
-  const raw = process.env.NEURAFLOK_EVIDENCE_MS;
+  const raw = process.env.PROGRAMMING_WITH_ANYTHING_EVIDENCE_MS;
   if (raw === undefined) return production;
   const parsed = Number.parseInt(raw, 10);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? Math.min(parsed, production) : production;

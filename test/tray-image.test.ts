@@ -55,7 +55,7 @@ describe('tray image policy', () => {
     expect(trayMarkPath(true, '/app', '/resources')).toBe(path.join('/resources', 'brand', 'LogotipoSN.png'));
     expect(
       trayMarkPath(
-        packagedRuntime(true, 'C:/OpenSeek/.dev-electron/NEURAFLOK.exe'),
+        packagedRuntime(true, 'C:/OpenSeek/.dev-electron/Programming-with-anything.exe'),
         '/app',
         'C:/OpenSeek/.dev-electron/resources'
       )

@@ -199,8 +199,8 @@ it('names the model as the composer does, says only what matters, and glows the 
   const panel = createAgentPanel({ host, toggle, load: async () => ({ events: [] }), render: () => [], openMain: vi.fn(),
     working: worker => worker.id === 'busy', modelLabel,
     // The prime named the first; the second carries its id as its label, as a reused worker does.
-    agent: worker => worker.id === 'busy' ? { state: 'active', label: 'Tests', task: workerBrief('Repo: neuraflok. Run the checks.', 'Run the tests'), conversationId: 'chat-busy' }
-      : { state: 'sleeping', label: 'worker-2', task: workerBrief('Repo: neuraflok. Run the checks.', 'Review the layout'), conversationId: 'chat-done' } });
+    agent: worker => worker.id === 'busy' ? { state: 'active', label: 'Tests', task: workerBrief('Repo: programming-with-anything. Run the checks.', 'Run the tests'), conversationId: 'chat-busy' }
+      : { state: 'sleeping', label: 'worker-2', task: workerBrief('Repo: programming-with-anything. Run the checks.', 'Review the layout'), conversationId: 'chat-done' } });
   const worker = (id: string, agentId: string, extra: Partial<SessionSummary>) => ({ id, title: agentId, conversationId: `chat-${id === 'busy' ? 'busy' : 'done'}`,
     startedAt: now - 120_000, updatedAt: now, toolCalls: 16, lastToolCallAt: now, lastToolActivity: { kind: 'run', title: 'Ran npm test' },
     origin: { kind: 'worker', fromSessionId: 'prime', agentId, task: 'Original' }, ...extra }) as SessionSummary;

@@ -8,7 +8,7 @@ export function workerBrief(context: string, task: string): string {
 }
 
 export function workerBootstrapText(agent: string, task: string): string {
-  return `${task}\n\n(NEURAFLOK: you are ${agent}, a worker. Report to prime through the agents tool — ` +
+  return `${task}\n\n(Programming with anything: you are ${agent}, a worker. Report to prime through the agents tool — ` +
     'action=message to="prime" as you go, action=finish once at the end. Workers cannot reach each other. ' +
     'The prime assigns your task; its later messages may update the task and assigned files, including a read-only audit becoming an edit task. ' +
     'Follow that latest assignment within the user’s permissions and standing constraints. ' +

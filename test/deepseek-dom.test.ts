@@ -298,7 +298,7 @@ function load(body: FakeNode[], options: { composer?: boolean; composerId?: bool
       onMessage: { addListener(fn: (typeof listeners)[number]) { listeners.push(fn); } },
       sendMessage(message: { signedIn?: boolean; type?: string }, callback?: (reply: unknown) => void) {
         presenceMessages.push(message);
-        if (message.type === 'neuraflok-deepseek-attachment-uploaded') callback?.({ ok: true });
+        if (message.type === 'programming-with-anything-deepseek-attachment-uploaded') callback?.({ ok: true });
       }
     } },
     globalThis: undefined as unknown
@@ -308,7 +308,7 @@ function load(body: FakeNode[], options: { composer?: boolean; composerId?: bool
   vm.runInContext(agentSource, context, { filename: 'delivery-agent.js' });
   vm.runInContext(contentSource, context, { filename: 'deepseek-content.js' });
   return {
-    api: (context as unknown as { NEURAFLOK_DEEPSEEK: DeepseekDomApi }).NEURAFLOK_DEEPSEEK,
+    api: (context as unknown as { PROGRAMMING_WITH_ANYTHING_DEEPSEEK: DeepseekDomApi }).PROGRAMMING_WITH_ANYTHING_DEEPSEEK,
     composer,
     send,
     attach,
@@ -391,7 +391,7 @@ it('records a thumbnail baseline before a main-world image attachment is staged'
   const image = { id: 'attachment-main-world-image', name: 'photo.png', size: 42, mimeType: 'image/png' };
   let state: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-attachment-state', conversationId: SESSION_ID, attachments: [image]
+    type: 'programming-with-anything-deepseek-attachment-state', conversationId: SESSION_ID, attachments: [image]
   }, {}, value => { state = value; });
 
   expect(state).toEqual({ presentIds: [] });
@@ -424,7 +424,7 @@ it('uses an image staged in DeepSeek’s main world without re-injecting it from
   let reply: unknown;
 
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000030',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000030',
     conversationId: SESSION_ID, fresh: false, preStagedAttachments: true,
     text: 'Describe this image.', attachments: [image]
   }, {}, value => { reply = value; });
@@ -571,11 +571,11 @@ it('acknowledges a remove-only provider request after the matching DeepSeek card
   };
   card.appendChild(close);
   composer!.parent!.appendChild(card);
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   let reply: unknown;
 
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000044',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000044',
     conversationId: SESSION_ID, text: '', removeOnly: true, attachments: [file]
   }, {}, value => { reply = value; });
 
@@ -596,22 +596,22 @@ it('waits for DeepSeek to enable Send before confirming that an attached PDF fin
       this.events.push('click');
       answer.textContent = answer.innerText = 'DeepSeek received the synthetic PDF.';
     };
-    sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+    sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
     setTimeout(() => { send.disabled = false; }, 30_000);
     let reply: unknown;
     listeners[0]!({
-      type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000019',
+      type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000019',
       conversationId: SESSION_ID, text: 'Summarize the synthetic PDF.',
       attachments: [{ id: '00000000-0000-4000-8000-000000000001', name: 'scan.pdf', mimeType: 'application/pdf', chunks: ['JVBERi0='] }]
     }, {}, value => { reply = value; });
 
     await vi.advanceTimersByTimeAsync(25_000);
     expect(send.events).not.toContain('click');
-    expect(presenceMessages.some(row => row.type === 'neuraflok-deepseek-attachment-uploaded')).toBe(false);
+    expect(presenceMessages.some(row => row.type === 'programming-with-anything-deepseek-attachment-uploaded')).toBe(false);
 
     await vi.advanceTimersByTimeAsync(6_000);
     expect(send.events).toContain('click');
-    expect(presenceMessages.some(row => row.type === 'neuraflok-deepseek-attachment-uploaded')).toBe(true);
+    expect(presenceMessages.some(row => row.type === 'programming-with-anything-deepseek-attachment-uploaded')).toBe(true);
     expect(reply).toMatchObject({ text: 'DeepSeek received the synthetic PDF.' });
   } finally {
     vi.useRealTimers();
@@ -700,7 +700,7 @@ it('refreshes an existing page adapter in place after DeepSeek SPA reinjection',
 
   vm.runInContext(domSource, context, { filename: 'deepseek-dom-reinjected.js' });
 
-  expect((context as unknown as { NEURAFLOK_DEEPSEEK: DeepseekDomApi }).NEURAFLOK_DEEPSEEK).toBe(api);
+  expect((context as unknown as { PROGRAMMING_WITH_ANYTHING_DEEPSEEK: DeepseekDomApi }).PROGRAMMING_WITH_ANYTHING_DEEPSEEK).toBe(api);
   expect(api.setValue).not.toBe(previousSetter);
   api.setValue(composer!, 'fresh adapter after route change');
   expect(composer!.value).toBe('fresh adapter after route change');
@@ -725,7 +725,7 @@ it('waits for a long DeepSeek generation to finish before sending the next tool 
 
     let reply: unknown;
     listeners[0]!({
-      type: 'neuraflok-deepseek-complete',
+      type: 'programming-with-anything-deepseek-complete',
       id: '00000000-0000-4000-8000-000000000005',
       conversationId: SESSION_ID,
       text: 'continue the task'
@@ -765,11 +765,11 @@ it('returns a temporary server failure with a Continue control as pending work',
     document.body.appendChild(error);
     document.body.appendChild(continueButton);
   };
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   let reply: unknown;
   const requestId = '00000000-0000-4000-8000-000000000012';
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: requestId, conversationId: SESSION_ID,
+    type: 'programming-with-anything-deepseek-complete', id: requestId, conversationId: SESSION_ID,
     text: 'Synthetic recovery check', fresh: false, before: '', beforeThink: '', beforeIdentity: ''
   }, {}, value => { reply = value; });
 
@@ -790,10 +790,10 @@ it('returns a Continue-only DeepSeek response promptly without waiting for answe
       send.events.push('click');
       document.body.appendChild(control);
     };
-    sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+    sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
     let reply: unknown;
     listeners[0]!({
-      type: 'neuraflok-deepseek-complete',
+      type: 'programming-with-anything-deepseek-complete',
       id: '00000000-0000-4000-8000-000000000014',
       conversationId: SESSION_ID,
       text: 'Continue the existing project task',
@@ -827,17 +827,17 @@ it('does not open a second DeepSeek chat when the background already prepared a 
     send.events.push('click');
     document.body.appendChild(node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'Fresh chat is ready.' }));
   };
-  sessionStorage.setItem('neuraflok.providerSession', oldConversation);
+  sessionStorage.setItem('programming-with-anything.providerSession', oldConversation);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000013',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000013',
     conversationId: SESSION_ID, text: 'Synthetic fresh chat check', fresh: true,
     rebindSavedConversation: true, freshPagePrepared: true, before: '', beforeThink: '', beforeIdentity: ''
   }, {}, value => { reply = value; });
 
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'Fresh chat is ready.' }), { timeout: 2_000 });
   expect(newChat.events).not.toContain('click');
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBe(SESSION_ID);
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBe(SESSION_ID);
 });
 
 it('sends only after the MCP confirms a fresh DeepSeek route while old messages remain mounted', async () => {
@@ -862,7 +862,7 @@ it('sends only after the MCP confirms a fresh DeepSeek route while old messages 
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000006',
     conversationId: SESSION_ID,
     text: 'Synthetic route transition check',
@@ -886,7 +886,7 @@ it('uses DeepSeek\'s explicit New chat control when the browser shortcut did not
     href: 'https://chat.deepseek.com/a/chat/s/previous'
   });
   expect(api.newChat()).toBe(newChat);
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   newChat.click = function click() {
     this.events.push('click');
     oldConversation.textContent = '';
@@ -897,19 +897,19 @@ it('uses DeepSeek\'s explicit New chat control when the browser shortcut did not
   };
   send.click = function click() {
     this.events.push('click');
-    freshAnswer.textContent = 'NEURAFLOK_READY';
-    freshAnswer.innerText = 'NEURAFLOK_READY';
+    freshAnswer.textContent = 'PROGRAMMING_WITH_ANYTHING_READY';
+    freshAnswer.innerText = 'PROGRAMMING_WITH_ANYTHING_READY';
   };
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000007',
     conversationId: SESSION_ID,
     text: 'Synthetic fail-closed check',
     fresh: true
   }, {}, value => { reply = value; });
 
-  await vi.waitFor(() => expect(reply).toMatchObject({ text: 'NEURAFLOK_READY' }));
+  await vi.waitFor(() => expect(reply).toMatchObject({ text: 'PROGRAMMING_WITH_ANYTHING_READY' }));
   expect(newChat.events).toEqual(['click']);
   expect(send.events).toEqual(['click']);
   expect(location.href).toContain('/restored');
@@ -922,10 +922,10 @@ it('does not send a fresh DeepSeek setup when no explicit New chat control is av
   const { listeners, send, sessionStorage } = load([oldConversation], {
     href: 'https://chat.deepseek.com/a/chat/s/previous'
   });
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000007',
     conversationId: SESSION_ID,
     text: 'Synthetic fail-closed check',
@@ -941,10 +941,10 @@ it('only clicks Continue for the currently bound session and send claim', () => 
   const continueButton = node('div', { class: 'ds-button' }, [content]);
   const { listeners, sessionStorage } = load([continueButton]);
   const requestId = '00000000-0000-4000-8000-000000000009';
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
-  sessionStorage.setItem('neuraflok.sendClaim', requestId);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.sendClaim', requestId);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-continue', id: requestId, conversationId: SESSION_ID }, {}, value => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-continue', id: requestId, conversationId: SESSION_ID }, {}, value => { reply = value; });
   expect(reply).toEqual({ continued: true });
   expect(continueButton.events).toContain('click');
 });
@@ -960,7 +960,7 @@ it('keeps a DeepSeek DSML tool call when it follows a planning sentence', () => 
   ].join('\n');
   const { listeners } = load([node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: response })]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', sent: 'Inspect the project', before: '', beforeThink: '' }, {}, value => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', sent: 'Inspect the project', before: '', beforeThink: '' }, {}, value => { reply = value; });
   expect(reply).toMatchObject({ answer: response });
 });
 
@@ -1106,30 +1106,30 @@ it('does not treat CSS-hidden or disabled background controls as visible', () =>
   expect(api.composer()).toBeNull();
 });
 
-it('answers neuraflok-deepseek-status and marks the page so the companion shows on DeepSeek', () => {
+it('answers programming-with-anything-deepseek-status and marks the page so the companion shows on DeepSeek', () => {
   const { listeners, document } = load([]);
   expect(listeners).toHaveLength(1);
-  expect(document.getElementById('neuraflok-deepseek-badge')?.textContent).toBe('NEURAFLOK');
+  expect(document.getElementById('programming-with-anything-deepseek-badge')?.textContent).toBe('Programming with anything');
   let status: unknown;
-  const kept = listeners[0]!({ type: 'neuraflok-deepseek-status' }, {}, (value) => { status = value; });
+  const kept = listeners[0]!({ type: 'programming-with-anything-deepseek-status' }, {}, (value) => { status = value; });
   expect(kept).toBeUndefined();
   expect(status).toEqual({ signedIn: true, generating: false, hasConversation: false, conversationId: null });
   const { listeners: signedOut, api } = load([], { composer: false });
   expect(api.signedIn()).toBe(false);
-  signedOut[0]!({ type: 'neuraflok-deepseek-status' }, {}, (value) => { status = value; });
+  signedOut[0]!({ type: 'programming-with-anything-deepseek-status' }, {}, (value) => { status = value; });
   expect(status).toEqual({ signedIn: false, generating: false, hasConversation: false, conversationId: null });
 });
 
-it('migrates a pending DeepSeek send claim into the NEURAFLOK page namespace', async () => {
+it('migrates a pending DeepSeek send claim into the Programming with anything page namespace', async () => {
   const { listeners, sessionStorage } = load([]);
   const requestId = '00000000-0000-4000-8000-000000000008';
   sessionStorage.setItem('neuraljam.providerSession', SESSION_ID);
   sessionStorage.setItem('neuraljam.sendClaim', requestId);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-complete', id: requestId, conversationId: SESSION_ID, text: 'retry' }, {}, value => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: requestId, conversationId: SESSION_ID, text: 'retry' }, {}, value => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ pending: true }));
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBe(SESSION_ID);
-  expect(sessionStorage.getItem('neuraflok.sendClaim')).toBe(requestId);
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBe(SESSION_ID);
+  expect(sessionStorage.getItem('programming-with-anything.sendClaim')).toBe(requestId);
   expect(sessionStorage.getItem('neuraljam.providerSession')).toBeNull();
   expect(sessionStorage.getItem('neuraljam.sendClaim')).toBeNull();
 });
@@ -1142,7 +1142,7 @@ it('keeps one message listener when the isolated driver is injected twice', () =
 });
 
 it('reads assistant markdown and skips a hashed user-bubble echo', () => {
-  const user = node('div', { class: 'ds-markdown _9663006', text: '```neuraflok-tool\n{"name":"read","arguments":{"path":"/workspace/example.txt"}}\n```' });
+  const user = node('div', { class: 'ds-markdown _9663006', text: '```programming-with-anything-tool\n{"name":"read","arguments":{"path":"/workspace/example.txt"}}\n```' });
   const assistant = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'I will read that file.' });
   const { api } = load([user, assistant]);
   expect(api.lastAnswer()).toBe('I will read that file.');
@@ -1179,7 +1179,7 @@ it('rejects the previous answer despite whitespace changes when reading an old c
   let reply: unknown;
 
   listeners[0]!({
-    type: 'neuraflok-deepseek-read',
+    type: 'programming-with-anything-deepseek-read',
     sent: 'What is new today?',
     before: 'Yesterday\'s   answer. ',
     beforeIdentity: 'message:assistant-old'
@@ -1194,7 +1194,7 @@ it('accepts an identical response text only after a new assistant message appear
   let reply: unknown;
 
   listeners[0]!({
-    type: 'neuraflok-deepseek-read',
+    type: 'programming-with-anything-deepseek-read',
     sent: 'Please confirm.',
     before: 'Yes, it is ready.',
     beforeIdentity: 'message:assistant-previous'
@@ -1210,10 +1210,10 @@ it('pre-uploads a file while preserving text typed during the DeepSeek upload', 
     mimeType: 'application/pdf', chunks: ['JVBERi0='] };
   let ready = false;
   api.sendButton = () => ready ? send : null;
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: requestId, conversationId: SESSION_ID,
+    type: 'programming-with-anything-deepseek-complete', id: requestId, conversationId: SESSION_ID,
     text: '', uploadOnly: true, fresh: true, freshPagePrepared: true, attachments: [file]
   }, {}, value => { reply = value; });
 
@@ -1232,17 +1232,17 @@ it('pre-uploads a file while preserving text typed during the DeepSeek upload', 
   expect(fileInput?.files).toHaveLength(0);
   expect(send.events).not.toContain('click');
   expect(api.attachmentsConfirmed([file], SESSION_ID)).toBe(true);
-  expect(sessionStorage.getItem('neuraflok.preparedAttachmentPage')).toBe(SESSION_ID);
+  expect(sessionStorage.getItem('programming-with-anything.preparedAttachmentPage')).toBe(SESSION_ID);
 });
 
 it('sends the first message into the same empty DeepSeek page after its PDF pre-upload', async () => {
   const answer = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: '' });
   const { composer, fileInput, listeners, send, sessionStorage } = load([answer], { fileInput: true, composerId: false });
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
   const file = { id: '00000000-0000-4000-8000-000000000042', name: 'sample.pdf', mimeType: 'application/pdf', chunks: ['JVBERi0='] };
   let uploadReply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000021', conversationId: SESSION_ID,
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000021', conversationId: SESSION_ID,
     text: '', uploadOnly: true, fresh: true, freshPagePrepared: true, attachments: [file]
   }, {}, value => { uploadReply = value; });
   await new Promise(resolve => setTimeout(resolve, 30));
@@ -1256,7 +1256,7 @@ it('sends the first message into the same empty DeepSeek page after its PDF pre-
 
   let retryReply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000023', conversationId: SESSION_ID,
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000023', conversationId: SESSION_ID,
     text: '', uploadOnly: true, attachments: [file]
   }, {}, value => { retryReply = value; });
   await vi.waitFor(() => expect(retryReply).toMatchObject({ uploaded: true }), { timeout: 2_000 });
@@ -1268,7 +1268,7 @@ it('sends the first message into the same empty DeepSeek page after its PDF pre-
   };
   let messageReply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000022',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000022',
     conversationId: SESSION_ID, fresh: false, preparedAttachmentPage: true,
     text: 'Summarize the synthetic PDF.'
   }, {}, value => { messageReply = value; });
@@ -1277,13 +1277,13 @@ it('sends the first message into the same empty DeepSeek page after its PDF pre-
   expect(composer?.value).toBe('Summarize the synthetic PDF.');
   expect(send.events).toContain('click');
   expect(fileInput?.files).toHaveLength(1);
-  expect(sessionStorage.getItem('neuraflok.preparedAttachmentPage')).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.preparedAttachmentPage')).toBeNull();
 });
 
 it('binds an unclaimed provider page before validating its pre-uploaded attachment receipt', async () => {
   const answer = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: '' });
   const { composer, listeners, send, sessionStorage } = load([answer], { composerId: false });
-  sessionStorage.setItem('neuraflok.preparedAttachmentPage', SESSION_ID);
+  sessionStorage.setItem('programming-with-anything.preparedAttachmentPage', SESSION_ID);
   send.click = function click() {
     this.events.push('click');
     answer.textContent = answer.innerText = 'Synthetic attachment received.';
@@ -1291,28 +1291,28 @@ it('binds an unclaimed provider page before validating its pre-uploaded attachme
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000024',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000024',
     conversationId: SESSION_ID, fresh: false, preparedAttachmentPage: true, text: 'Describe the synthetic PDF.'
   }, {}, value => { reply = value; });
 
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'Synthetic attachment received.' }), { timeout: 2_000 });
   expect(composer?.value).toBe('Describe the synthetic PDF.');
   expect(send.events).toContain('click');
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBe(SESSION_ID);
-  expect(sessionStorage.getItem('neuraflok.preparedAttachmentPage')).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBe(SESSION_ID);
+  expect(sessionStorage.getItem('programming-with-anything.preparedAttachmentPage')).toBeNull();
 });
 
 it('clears a stale attachment receipt when the prepared chat page no longer matches', async () => {
   const { composer, listeners, send, sessionStorage } = load([]);
   const file = { id: '00000000-0000-4000-8000-000000000045', name: 'synthetic-stale.pdf',
     mimeType: 'application/pdf', chunks: ['JVBERi0='] };
-  sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
-  sessionStorage.setItem(`neuraflok.deepseekAttachmentReceipts.${SESSION_ID}`, JSON.stringify([file.id]));
-  sessionStorage.setItem('neuraflok.preparedAttachmentPage', 'ds-00000000-0000-0000-0000-000000000099');
+  sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
+  sessionStorage.setItem(`programming-with-anything.deepseekAttachmentReceipts.${SESSION_ID}`, JSON.stringify([file.id]));
+  sessionStorage.setItem('programming-with-anything.preparedAttachmentPage', 'ds-00000000-0000-0000-0000-000000000099');
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000026',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000026',
     conversationId: SESSION_ID, fresh: false, preparedAttachmentPage: true,
     text: 'Read the synthetic PDF.', attachments: [file]
   }, {}, value => { reply = value; });
@@ -1320,8 +1320,8 @@ it('clears a stale attachment receipt when the prepared chat page no longer matc
   await vi.waitFor(() => expect(reply).toMatchObject({ error: expect.stringContaining('DEEPSEEK_ATTACHMENT_STAGE_UNAVAILABLE:') }));
   expect(composer?.value).toBe('');
   expect(send.events).not.toContain('click');
-  expect(sessionStorage.getItem(`neuraflok.deepseekAttachmentReceipts.${SESSION_ID}`)).toBeNull();
-  expect(sessionStorage.getItem('neuraflok.preparedAttachmentPage')).toBeNull();
+  expect(sessionStorage.getItem(`programming-with-anything.deepseekAttachmentReceipts.${SESSION_ID}`)).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.preparedAttachmentPage')).toBeNull();
 });
 
 it('clears the old provider-page upload receipt before attaching a file to a fresh chat', async () => {
@@ -1329,8 +1329,8 @@ it('clears the old provider-page upload receipt before attaching a file to a fre
   const { api, fileInput, listeners, send, sessionStorage } = load([answer], { fileInput: true, composerId: false });
   const file = { id: '00000000-0000-4000-8000-000000000044', name: 'synthetic-recovery.pdf', size: 8,
     mimeType: 'application/pdf', chunks: ['JVBERi0='] };
-  sessionStorage.setItem(`neuraflok.deepseekAttachmentReceipts.${SESSION_ID}`, JSON.stringify([file.id]));
-  sessionStorage.setItem('neuraflok.preparedAttachmentPage', SESSION_ID);
+  sessionStorage.setItem(`programming-with-anything.deepseekAttachmentReceipts.${SESSION_ID}`, JSON.stringify([file.id]));
+  sessionStorage.setItem('programming-with-anything.preparedAttachmentPage', SESSION_ID);
   send.click = function click() {
     this.events.push('click');
     answer.textContent = answer.innerText = 'Synthetic PDF contents received.';
@@ -1338,7 +1338,7 @@ it('clears the old provider-page upload receipt before attaching a file to a fre
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000025',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000025',
     conversationId: SESSION_ID, fresh: true, freshPagePrepared: true,
     text: 'Summarize the synthetic PDF.', attachments: [file]
   }, {}, value => { reply = value; });
@@ -1346,8 +1346,8 @@ it('clears the old provider-page upload receipt before attaching a file to a fre
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'Synthetic PDF contents received.' }), { timeout: 2_000 });
   expect(fileInput?.files).toMatchObject([{ name: file.name, type: file.mimeType }]);
   expect(fileInput?.events).toEqual(['input', 'change']);
-  expect(sessionStorage.getItem(`neuraflok.deepseekAttachmentReceipts.${SESSION_ID}`)).toBeNull();
-  expect(sessionStorage.getItem('neuraflok.preparedAttachmentPage')).toBeNull();
+  expect(sessionStorage.getItem(`programming-with-anything.deepseekAttachmentReceipts.${SESSION_ID}`)).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.preparedAttachmentPage')).toBeNull();
   expect(api.attachmentsConfirmed([file], SESSION_ID)).toBe(false);
 });
 
@@ -1368,7 +1368,7 @@ it('treats a streaming cursor as generating even when Send is still visible', ()
 });
 
 it('complete skips a user markdown echo of the sent prompt', async () => {
-  const echo = node('div', { class: 'ds-markdown', text: 'hello from NEURAFLOK' });
+  const echo = node('div', { class: 'ds-markdown', text: 'hello from Programming with anything' });
   const assistant = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: '' });
   const { listeners, send } = load([echo, assistant]);
   send.click = function click() {
@@ -1377,7 +1377,7 @@ it('complete skips a user markdown echo of the sent prompt', async () => {
     assistant.innerText = 'reply from DeepSeek';
   };
   let reply: unknown;
-  const kept = listeners[0]!({ type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000001', conversationId: SESSION_ID, fresh: true, text: 'hello from NEURAFLOK' }, {}, (value) => { reply = value; });
+  const kept = listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000001', conversationId: SESSION_ID, fresh: true, text: 'hello from Programming with anything' }, {}, (value) => { reply = value; });
   expect(kept).toBe(true);
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'reply from DeepSeek' }));
 });
@@ -1411,7 +1411,7 @@ it('retries insertion when DeepSeek replaces the composer during a React update'
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000010',
     conversationId: SESSION_ID,
     text: 'Synthetic follow-up'
@@ -1443,7 +1443,7 @@ it('accepts a multiline contenteditable when DeepSeek normalizes paragraph white
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000011',
     conversationId: SESSION_ID,
     fresh: true,
@@ -1458,23 +1458,23 @@ it('reports a missing send control separately from signed-out', async () => {
   const { listeners, send } = load([]);
   send.hidden = true;
   let reply: unknown;
-  const kept = listeners[0]!({ type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000002', conversationId: SESSION_ID, fresh: true, text: 'hi' }, {}, (value) => { reply = value; });
+  const kept = listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000002', conversationId: SESSION_ID, fresh: true, text: 'hi' }, {}, (value) => { reply = value; });
   expect(kept).toBe(true);
   await vi.waitFor(() => {
     expect(String((reply as { error?: string } | undefined)?.error || '')).toMatch(/send control was not found/i);
   }, { timeout: 8_000 });
 });
 
-it('rebuilds a DeepSeek code-block banner as a neuraflok-tool fence', () => {
-  const banner = node('div', { class: 'md-code-block-banner', text: 'neuraflok-tool' });
+it('rebuilds a DeepSeek code-block banner as a programming-with-anything-tool fence', () => {
+  const banner = node('div', { class: 'md-code-block-banner', text: 'programming-with-anything-tool' });
   const code = node('pre', { text: '{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}' });
   const block = node('div', { class: 'md-code-block' }, [banner, code]);
-  block.innerText = 'neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}';
+  block.innerText = 'programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}';
   const assistant = node('div', { class: 'ds-assistant-message-main-content ds-markdown' }, [block]);
   assistant.innerText = block.innerText;
   assistant.textContent = assistant.innerText;
   const { api } = load([assistant]);
-  expect(api.lastAnswer()).toContain('```neuraflok-tool');
+  expect(api.lastAnswer()).toContain('```programming-with-anything-tool');
   expect(api.lastAnswer()).toContain('"name":"read"');
 });
 
@@ -1535,15 +1535,15 @@ it('returns a pending grown lastAnswer when Stop stays up past the fast finish w
       this.events.push('click');
       stop.hidden = false;
       send.hidden = true;
-      assistant.innerText = '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```';
+      assistant.innerText = '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```';
       assistant.textContent = assistant.innerText;
     };
     let reply: unknown;
-    listeners[0]!({ type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000003', conversationId: SESSION_ID, fresh: true, text: 'read a.txt' }, {}, (value) => { reply = value; });
+    listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000003', conversationId: SESSION_ID, fresh: true, text: 'read a.txt' }, {}, (value) => { reply = value; });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(reply).toMatchObject({
       pending: true,
-      text: '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```',
+      text: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/workspace/a.txt"]}}\n```',
       before: '',
       beforeThink: '',
       beforeIdentity: '',
@@ -1562,7 +1562,7 @@ it('reads a new think panel when the previous public answer is still lastAnswer'
     const thinkMd = node('div', { class: 'ds-markdown', text: '' });
     const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
     const { api, listeners, send, stop, sessionStorage } = load([previous, think]);
-    sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
+    sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
     expect(api.lastAnswer()).toBe('old public');
     expect(api.lastThink()).toBe('');
     send.click = function click() {
@@ -1574,7 +1574,7 @@ it('reads a new think panel when the previous public answer is still lastAnswer'
       think.innerText = thinkMd.innerText;
     };
     let reply: unknown;
-    listeners[0]!({ type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000004', conversationId: SESSION_ID, text: 'write the tree' }, {}, (value) => { reply = value; });
+    listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000004', conversationId: SESSION_ID, text: 'write the tree' }, {}, (value) => { reply = value; });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(reply).toMatchObject({
       pending: true,
@@ -1587,13 +1587,13 @@ it('reads a new think panel when the previous public answer is still lastAnswer'
   }
 });
 
-it('answers neuraflok-deepseek-read with the grown think text', () => {
+it('answers programming-with-anything-deepseek-read with the grown think text', () => {
   const previous = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'old public' });
   const thinkMd = node('div', { class: 'ds-markdown', text: 'new think reply' });
   const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
   const { listeners } = load([previous, think]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: 'old public', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: 'old public', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({
     signedIn: true, generating: false, hasConversation: true, conversationId: null,
     text: 'new think reply', answer: '', think: 'new think reply', answerIdentity: expect.stringMatching(/^node:[^:]+:1$/)
@@ -1601,58 +1601,58 @@ it('answers neuraflok-deepseek-read with the grown think text', () => {
 });
 
 it('does not treat the bootstrap ACK as a public follow-up after tools', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const thinkMd = node('div', { class: 'ds-markdown', text: 'Let me inspect command.js next.' });
   const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
   const { listeners } = load([ack, think]);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-read',
-    before: '```neuraflok-tool\n{"name":"read","arguments":{"paths":["/commander/lib/command.js"]}}\n```',
+    type: 'programming-with-anything-deepseek-read',
+    before: '```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/commander/lib/command.js"]}}\n```',
     beforeThink: ''
   }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({ answer: '' });
 });
 
 it('still reports the bootstrap ACK when nothing has been said yet', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const { listeners } = load([ack]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: '', beforeThink: '' }, {}, (value) => { reply = value; });
-  expect(reply).toMatchObject({ answer: 'NEURAFLOK_READY' });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: '', beforeThink: '' }, {}, (value) => { reply = value; });
+  expect(reply).toMatchObject({ answer: 'PROGRAMMING_WITH_ANYTHING_READY' });
 });
 
 it('does not treat English planning sentences as a public follow-up answer', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const plan = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'We need inspect project to identify complex files. Must not edit. Let\'s list files.' });
   const { listeners } = load([ack, plan]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: 'NEURAFLOK_READY', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: 'PROGRAMMING_WITH_ANYTHING_READY', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({ answer: '' });
 });
 
 it('does not treat Spanish planning sentences as a public follow-up answer', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const plan = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'Voy a listar los archivos del proyecto.' });
   const { listeners } = load([ack, plan]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: 'NEURAFLOK_READY', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: 'PROGRAMMING_WITH_ANYTHING_READY', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({ answer: '' });
 });
 
 it('keeps a planning sentence that already contains a tool fence', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
-  const plan = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'Let me inspect the project.\n```neuraflok-tool\n{"name":"read","arguments":{"paths":["/commander"]}}\n```' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
+  const plan = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'Let me inspect the project.\n```programming-with-anything-tool\n{"name":"read","arguments":{"paths":["/commander"]}}\n```' });
   const { listeners } = load([ack, plan]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: 'NEURAFLOK_READY', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: 'PROGRAMMING_WITH_ANYTHING_READY', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({
-    answer: expect.stringContaining('```neuraflok-tool')
+    answer: expect.stringContaining('```programming-with-anything-tool')
   });
 });
 
 it('does not report a Detenido think wrapper as the public follow-up answer', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const thinkMd = node('div', { class: 'ds-markdown', text: 'Let me explore the project structure first.' });
   const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
   const wrapper = node('div', { class: 'ds-message' }, [think]);
@@ -1660,7 +1660,7 @@ it('does not report a Detenido think wrapper as the public follow-up answer', ()
   wrapper.textContent = wrapper.innerText;
   const { listeners } = load([ack, wrapper]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: 'NEURAFLOK_READY', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: 'PROGRAMMING_WITH_ANYTHING_READY', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({
     answer: '',
     think: 'Let me explore the project structure first.'
@@ -1673,7 +1673,7 @@ it('exposes the public assistant answer separately from think on read', () => {
   const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
   const { listeners } = load([assistant, think]);
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-read', before: '', beforeThink: '' }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-read', before: '', beforeThink: '' }, {}, (value) => { reply = value; });
   expect(reply).toMatchObject({
     signedIn: true, generating: false, hasConversation: true, conversationId: null,
     text: 'Este proyecto es Commander.js.',
@@ -1694,7 +1694,7 @@ it('keeps an already blank DeepSeek page instead of clicking New chat again', as
     assistant.innerText = 'fresh reply';
   };
   let reply: unknown;
-  listeners[0]!({ type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000005', conversationId: SESSION_ID, text: 'hi', fresh: true }, {}, (value) => { reply = value; });
+  listeners[0]!({ type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000005', conversationId: SESSION_ID, text: 'hi', fresh: true }, {}, (value) => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'fresh reply' }));
   expect(starter.events).not.toContain('click');
 });
@@ -1761,7 +1761,7 @@ it.each([
 
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete',
+    type: 'programming-with-anything-deepseek-complete',
     id: '00000000-0000-4000-8000-000000000010',
     conversationId: SESSION_ID,
     text: question,
@@ -1783,49 +1783,49 @@ it('never binds a new local session to an existing DeepSeek conversation without
   const { listeners, sessionStorage, send } = load([oldConversation]);
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000006',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000006',
     conversationId: SESSION_ID, text: 'do not send into the previous chat', fresh: true
   }, {}, value => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ error: expect.stringMatching(/new-chat control/i) }));
   expect(send.events).not.toContain('click');
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBeNull();
 });
 
 it('reads the bootstrap ACK from the chat title when the virtual list has not painted', () => {
-  const header = node('div', { class: 'the-header', text: 'NEURAFLOK_READY' });
-  const { api } = load([header], { title: 'NEURAFLOK_READY - DeepSeek' });
-  expect(api.lastAnswer()).toBe('NEURAFLOK_READY');
+  const header = node('div', { class: 'the-header', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
+  const { api } = load([header], { title: 'PROGRAMMING_WITH_ANYTHING_READY - DeepSeek' });
+  expect(api.lastAnswer()).toBe('PROGRAMMING_WITH_ANYTHING_READY');
 });
 
 it('prefers painted assistant markdown over the chat title', () => {
-  const header = node('div', { class: 'the-header', text: 'NEURAFLOK_READY' });
+  const header = node('div', { class: 'the-header', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const assistant = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'Voy a listar los archivos.' });
-  const { api } = load([header, assistant], { title: 'NEURAFLOK_READY - DeepSeek' });
+  const { api } = load([header, assistant], { title: 'PROGRAMMING_WITH_ANYTHING_READY - DeepSeek' });
   expect(api.lastAnswer()).toBe('Voy a listar los archivos.');
 });
 
 it('does not treat a think-only wrapper message as the public answer', () => {
-  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+  const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
   const thinkMd = node('div', { class: 'ds-markdown', text: 'Let me explore the project structure first.' });
   const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
   const wrapper = node('div', { class: 'ds-message' }, [think]);
   wrapper.innerText = 'Detenido Let me explore the project structure first.';
   wrapper.textContent = wrapper.innerText;
   const { api } = load([ack, wrapper]);
-  expect(api.lastAnswer()).toBe('NEURAFLOK_READY');
+  expect(api.lastAnswer()).toBe('PROGRAMMING_WITH_ANYTHING_READY');
   expect(api.lastThink()).toBe('Let me explore the project structure first.');
 });
 
 it('keeps a follow-up pending when only think has appeared after the bootstrap ACK', async () => {
   vi.useFakeTimers();
   try {
-    const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'NEURAFLOK_READY' });
+    const ack = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: 'PROGRAMMING_WITH_ANYTHING_READY' });
     const thinkMd = node('div', { class: 'ds-markdown', text: '' });
     const think = node('div', { class: 'ds-think-content' }, [thinkMd]);
     const wrapper = node('div', { class: 'ds-message' }, [think]);
     const { listeners, send, sessionStorage, api } = load([ack, wrapper]);
-    sessionStorage.setItem('neuraflok.providerSession', SESSION_ID);
-    expect(api.lastAnswer()).toBe('NEURAFLOK_READY');
+    sessionStorage.setItem('programming-with-anything.providerSession', SESSION_ID);
+    expect(api.lastAnswer()).toBe('PROGRAMMING_WITH_ANYTHING_READY');
     send.click = function click() {
       this.events.push('click');
       thinkMd.textContent = 'Let me explore the project structure first.';
@@ -1835,15 +1835,15 @@ it('keeps a follow-up pending when only think has appeared after the bootstrap A
     };
     let reply: unknown;
     listeners[0]!({
-      type: 'neuraflok-deepseek-complete',
+      type: 'programming-with-anything-deepseek-complete',
       id: '00000000-0000-4000-8000-000000000009',
       conversationId: SESSION_ID,
       text: 'what files are hardest',
-      before: 'NEURAFLOK_READY'
+      before: 'PROGRAMMING_WITH_ANYTHING_READY'
     }, {}, value => { reply = value; });
     await vi.advanceTimersByTimeAsync(50_000);
-    expect(reply).toMatchObject({ pending: true, before: 'NEURAFLOK_READY' });
-    expect((reply as { text?: string }).text).not.toBe('NEURAFLOK_READY');
+    expect(reply).toMatchObject({ pending: true, before: 'PROGRAMMING_WITH_ANYTHING_READY' });
+    expect((reply as { text?: string }).text).not.toBe('PROGRAMMING_WITH_ANYTHING_READY');
   } finally {
     vi.useRealTimers();
   }
@@ -1852,7 +1852,7 @@ it('keeps a follow-up pending when only think has appeared after the bootstrap A
 it('allows follow-up messages on the bound tab even if sessionStorage was blank', async () => {
   const assistant = node('div', { class: 'ds-assistant-message-main-content ds-markdown', text: '' });
   const { listeners, send, sessionStorage } = load([assistant]);
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBeNull();
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBeNull();
   send.click = function click() {
     this.events.push('click');
     assistant.textContent = 'followup reply';
@@ -1860,10 +1860,10 @@ it('allows follow-up messages on the bound tab even if sessionStorage was blank'
   };
   let reply: unknown;
   listeners[0]!({
-    type: 'neuraflok-deepseek-complete', id: '00000000-0000-4000-8000-000000000007',
+    type: 'programming-with-anything-deepseek-complete', id: '00000000-0000-4000-8000-000000000007',
     conversationId: SESSION_ID, text: 'followup query', fresh: false
   }, {}, value => { reply = value; });
   await vi.waitFor(() => expect(reply).toMatchObject({ text: 'followup reply' }));
   expect(send.events).toContain('click');
-  expect(sessionStorage.getItem('neuraflok.providerSession')).toBe(SESSION_ID);
+  expect(sessionStorage.getItem('programming-with-anything.providerSession')).toBe(SESSION_ID);
 });

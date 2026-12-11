@@ -11,7 +11,7 @@ import sharp from 'sharp';
 if (process.platform !== 'win32') throw new Error('This visual check requires Windows 11.');
 const { outputFiles } = await build({ entryPoints: ['backend/infrastructure/device-control/native/windows-capture.ts'], bundle: true, platform: 'node', format: 'esm', write: false });
 const { WINDOWS_CAPTURE_BOOTSTRAP } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
-const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-border-probe-'));
+const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-border-probe-'));
 async function probe(mode) {
   let source = WINDOWS_CAPTURE_BOOTSTRAP;
   if (mode === 'control') source = source.replace('border.IsBorderRequired = false;', 'border.IsBorderRequired = true;');
@@ -46,7 +46,7 @@ public class BorderFixture : System.Windows.Forms.Form {
 ${bootstrap}
 Initialize-WindowsCapture
 $form = New-Object BorderFixture
-$form.Text = 'NEURAFLOK capture border test'
+$form.Text = 'Programming with anything capture border test'
 $form.StartPosition = 'Manual'
 $form.Location = New-Object System.Drawing.Point(80,80)
 $form.Size = New-Object System.Drawing.Size(360,240)
@@ -57,7 +57,7 @@ try {
   [System.Windows.Forms.Application]::DoEvents()
   Start-Sleep -Milliseconds 300
   $before = [BorderFixture]::GetForegroundWindow()
-  [NeuraflokWindowsCapture]::Capture($form.Handle.ToInt64(), 320, (Join-Path $PSScriptRoot 'fixture.png'))
+  [ProgrammingWithAnythingWindowsCapture]::Capture($form.Handle.ToInt64(), 320, (Join-Path $PSScriptRoot 'fixture.png'))
   if ([BorderFixture]::GetForegroundWindow() -ne $before) { throw 'Capture changed foreground' }
 } finally { $form.Close(); $form.Dispose() }
 `);

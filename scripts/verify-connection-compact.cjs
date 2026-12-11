@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1100, height: 800, webPreferences: { sandbox: true } });
   try {
     const css = readRendererStyleSource(root) + '\n' +
-      readRendererStyleSource(root, 'neuraflok.css');
+      readRendererStyleSource(root, 'programming-with-anything.css');
     const html = readRendererMarkup(root)
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<link\b[^>]*>/gi, '');
     const main = fs.readFileSync(path.join(root, 'frontend/main.ts'), 'utf8');

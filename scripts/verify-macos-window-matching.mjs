@@ -21,7 +21,7 @@ const program = fixture.replace('// PRODUCTION_FUNCTIONS', () => functions);
 if (process.argv.includes('--print')) {
   process.stdout.write(program);
 } else {
-  const directory = mkdtempSync(path.join(tmpdir(), 'neuraflok-window-matching-'));
+  const directory = mkdtempSync(path.join(tmpdir(), 'programming-with-anything-window-matching-'));
   try {
     const file = path.join(directory, 'probe.swift');
     writeFileSync(file, program);

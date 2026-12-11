@@ -32,10 +32,10 @@ it('produces actual renderer output for the offscreen real-Electron visual check
   expect(sections.every(section => !section.querySelector('form, input, button, textarea, select, [onclick]'))).toBe(true);
 
   // This is an opt-in local visual artifact, not a fixture containing real chat/account data.
-  const dir = process.env.NEURAFLOK_PROMPT_VISUAL_DIR;
+  const dir = process.env.PROGRAMMING_WITH_ANYTHING_PROMPT_VISUAL_DIR;
   if (dir) {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'neuraflok-renderer-fragments.html'),
+    writeFileSync(join(dir, 'programming-with-anything-renderer-fragments.html'),
       sections.map((section, i) => `<section class="qa-section" data-test="${i + 1}">${section.outerHTML}</section>`).join('\n'), 'utf8');
   }
 });

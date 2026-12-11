@@ -15,7 +15,7 @@ export function createDeepseekSessionResolver({
   }
 
   async function readStatus(tabId) {
-    return tabReply(tabId, { type: 'neuraflok-deepseek-status' }, undefined, READ_MS).catch(() => null);
+    return tabReply(tabId, { type: 'programming-with-anything-deepseek-status' }, undefined, READ_MS).catch(() => null);
   }
 
   function contextUnavailable(message) {

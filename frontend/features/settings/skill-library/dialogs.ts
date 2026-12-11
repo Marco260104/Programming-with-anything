@@ -40,7 +40,7 @@ export function createSkillDialogs(deps: SkillDialogDependencies) {
     close.addEventListener('click', () => dialog.close());
     head.append(title, close);
     const body = el('div', 'skill-dialog-body');
-    body.append(el('p', '', () => t('Check this GitHub source for changes. If it changed, NEURAFLOK replaces the whole skill folder and moves the previous version to Trash. Local edits to resources will be replaced.')));
+    body.append(el('p', '', () => t('Check this GitHub source for changes. If it changed, Programming with anything replaces the whole skill folder and moves the previous version to Trash. Local edits to resources will be replaced.')));
     body.append(el('p', 'skill-source-url', skill.origin.url));
     body.append(el('p', 'skill-source-revision', installedRevision(skill)));
     const actions = el('div', 'skill-dialog-actions');
@@ -147,7 +147,7 @@ export function createSkillDialogs(deps: SkillDialogDependencies) {
       ui($('skillGithubTitle'), 'textContent', () => t(target ? 'Link {0} to GitHub' : 'Import from GitHub', target ? [target.name] : []));
       ui($('skillGithubDescription'), 'textContent', () => t(target
         ? 'Link only if the local SKILL.md matches the GitHub file. Your files stay in place; missing or changed resources will show as an available update.'
-        : 'Paste a public GitHub folder link or a link to its SKILL.md. The complete skill folder will be copied to your NEURAFLOK library.'));
+        : 'Paste a public GitHub folder link or a link to its SKILL.md. The complete skill folder will be copied to your Programming with anything library.'));
       ui(submit, 'textContent', () => t(target ? 'Link source' : 'Import skill'));
       $('skillsImportGithub').closest('details')?.removeAttribute('open');
       error.hidden = true;

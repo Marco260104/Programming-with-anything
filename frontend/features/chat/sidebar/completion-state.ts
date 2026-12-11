@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'neuraflok.sidebar-completion-seen';
+const STORAGE_KEY = 'programming-with-anything.sidebar-completion-seen';
 const MAX_ENTRIES = 5000;
 const MAX_STORAGE_CHARS = 600_000;
 const MAX_ID_CHARS = 160;

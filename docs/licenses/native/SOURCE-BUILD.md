@@ -95,7 +95,7 @@ retaining exported interfaces and library names. Under application resources:
   `libvips-42.dll` and `libvips-cpp-8.18.6.dll`.
 - Linux: `app.asar.unpacked/node_modules/@img/sharp-libvips-linux-{x64|arm64}/lib/`.
 - macOS: `app.asar.unpacked/node_modules/@img/sharp-libvips-darwin-{x64|arm64}/lib/`
-  under `NEURAFLOK.app/Contents/Resources`.
+  under `Programming-with-anything.app/Contents/Resources`.
 
 Replace the corresponding shared libraries and retain required SONAME links. Sharp is
 also unpacked; its Apache-licensed binding source/build instructions are in the sharp
@@ -103,13 +103,13 @@ source distribution if an ABI change requires rebuilding it. No application hash
 or publisher-key requirement fences these files. On macOS seal the modified copy again:
 
 ```sh
-codesign --force --deep --sign - "NEURAFLOK.app"
-codesign --verify --deep --strict --verbose=2 "NEURAFLOK.app"
+codesign --force --deep --sign - "Programming-with-anything.app"
+codesign --verify --deep --strict --verbose=2 "Programming-with-anything.app"
 ```
 
 On Linux extract an AppImage or use an installed DEB copy to obtain ordinary writable
 files. Normal OS access controls apply. Preserve source/license notices with modifications.
-NEURAFLOK's application terms do not prohibit library modification or reverse engineering
+Programming with anything's application terms do not prohibit library modification or reverse engineering
 for debugging those modifications.
 
 The release pipeline tests the packaged Sharp runtime on each native OS/CPU. It does not

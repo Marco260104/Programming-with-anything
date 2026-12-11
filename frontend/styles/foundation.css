@@ -1,4 +1,4 @@
-/* NEURAFLOK workspace: graphite surfaces, neutral silver signal, Better UI radii and motion. */
+/* Programming with anything workspace: graphite surfaces, neutral silver signal, Better UI radii and motion. */
 
 .settings-search { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0 15px; border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--card); color: var(--soft); }
 .settings-search:focus-within { border-color: var(--soft); box-shadow: 0 0 0 3px var(--ring); }

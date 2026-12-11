@@ -54,7 +54,7 @@ export interface UiPrefs {
   developerMode?: boolean;
   /** Keep the chat at its end while it grows in the app and provider page, until the reader scrolls up. On unless false. */
   followOutput?: boolean;
-  /** Add the NEURAFLOK Core mention to the user's own prompts sent from the app. On unless false. */
+  /** Add the Programming with anything Core mention to the user's own prompts sent from the app. On unless false. */
   mentionCore?: boolean;
   /** The interface language the window last reported; the browser extension follows it. */
   language?: import('./ui-language.js').UiLanguage;
@@ -62,7 +62,7 @@ export interface UiPrefs {
   lastSeenVersion?: string;
   /** The extension's own preferences as it last reported them stored. The app keeps them so a reinstalled extension, which starts with empty storage under a new id, gets them back. */
   browserPreferences?: BrowserPreferences;
-  /** Set once the notice that the NEURAFLOK browser hid to the tray, still running, was shown. */
+  /** Set once the notice that the Programming with anything browser hid to the tray, still running, was shown. */
   integratedBrowserTrayHint?: boolean;
   minimizeToTray: boolean;
   startAtLogin?: boolean;

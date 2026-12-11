@@ -1,5 +1,5 @@
 export const WINDOWS_CONTROL_WINDOWS_SOURCE = String.raw`
-public static partial class NeuraflokWindowsControl {
+public static partial class ProgrammingWithAnythingWindowsControl {
   public static string Cursor() {
     POINT p; GetCursorPos(out p);
     return p.X + "," + p.Y;
@@ -27,8 +27,8 @@ public static partial class NeuraflokWindowsControl {
     if (!GetWindowRect(h, out r) || r.Right - r.Left <= 0 || r.Bottom - r.Top <= 0) return "";
     uint pid;
     GetWindowThreadProcessId(h, out pid);
-    if (OwnPid != 0 && pid == OwnPid) return ""; // NEURAFLOK's own windows are not listed or targeted.
-    string[] identity = NeuraflokWindowsAppIdentity.Read(handle, pid);
+    if (OwnPid != 0 && pid == OwnPid) return ""; // Programming with anything's own windows are not listed or targeted.
+    string[] identity = ProgrammingWithAnythingWindowsAppIdentity.Read(handle, pid);
     if (identity[0].Length == 0) return ""; // Unknown app identity cannot be targeted by the window API.
     string proc = System.IO.Path.GetFileNameWithoutExtension(identity[1]);
     if (proc.Length == 0) try { using (var process = System.Diagnostics.Process.GetProcessById((int)pid)) proc = process.ProcessName; } catch { }

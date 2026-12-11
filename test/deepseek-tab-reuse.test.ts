@@ -20,7 +20,7 @@ it('reuses an idle provider tab without closing other chat windows', async () =>
     restoreDeepseekTab: async () => true,
     tabReply: async (tabId: number, message: { type: string }) => {
       const conversationId = conversations.get(tabId);
-      return message.type === 'neuraflok-deepseek-status'
+      return message.type === 'programming-with-anything-deepseek-status'
         ? { signedIn: true, generating: false, conversationId }
         : { signedIn: true, generating: false, hasConversation: true, conversationId };
     },

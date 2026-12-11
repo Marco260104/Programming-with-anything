@@ -1,5 +1,5 @@
-; SPDX-License-Identifier: MIT
-; Copyright (c) 2026 NEURAFLOK contributors
+; SPDX-License-Identifier: Apache-2.0
+; Copyright (c) 2026 Programming with anything contributors
 !macro grantSandboxReadAccess
   ClearErrors
   ExecWait '"$SYSDIR\icacls.exe" "$INSTDIR" /grant "*S-1-15-2-2:(OI)(CI)(RX)" /Q' $0
@@ -8,7 +8,7 @@
   ${EndIf}
   ${If} $0 != 0
     SetErrorLevel 2
-    Abort "Windows could not set the folder access needed to start NEURAFLOK safely."
+    Abort "Windows could not set the folder access needed to start Programming with anything safely."
   ${EndIf}
 !macroend
 

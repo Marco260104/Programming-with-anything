@@ -591,7 +591,7 @@ describe('exec_command and write_stdin', () => {
     expect(textOf(first)).toContain('first=raw-no-newline');
     expect(textOf(first)).toContain(`Process running with session ID ${sessionId}`);
 
-    // Check the unread cursor while the child is still idle. ConPTY may emit a *new* screen repaint containing the first line when the console exits; those bytes are not a replay by NEURAFLOK and must stay in the raw terminal stream.
+    // Check the unread cursor while the child is still idle. ConPTY may emit a *new* screen repaint containing the first line when the console exits; those bytes are not a replay by Programming with anything and must stay in the raw terminal stream.
     const idle = await core('tools/call', {
       name: 'write_stdin',
       arguments: { session_id: sessionId, chars: '', yield_time_ms: 1_000 }

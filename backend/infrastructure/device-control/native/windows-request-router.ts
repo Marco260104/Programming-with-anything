@@ -1,18 +1,18 @@
 export const WINDOWS_REQUEST_ROUTER = String.raw`
 function Handle-Request($request) {
-  [NeuraflokWindowsControl]::EnsureDpiAware()
+  [ProgrammingWithAnythingWindowsControl]::EnsureDpiAware()
   $result = @{ ok = $true }
   switch ($request.op) {
     'warm' {
       # Touch both Win32 and UIA without reading pixels or changing focus. Connector startup can pay Add-Type and provider initialization before the first model-facing action.
-      $null = [NeuraflokWindowsControl]::ForegroundId()
+      $null = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
       $null = [System.Windows.Automation.AutomationElement]::RootElement.Current.ProcessId
       $result.ready = $true
     }
     'cursor' {
-      $cursor = [NeuraflokWindowsControl]::Cursor() -split ','
+      $cursor = [ProgrammingWithAnythingWindowsControl]::Cursor() -split ','
       $result.cursor = @{ x = [int]$cursor[0]; y = [int]$cursor[1] }
-      $result.foreground = [NeuraflokWindowsControl]::ForegroundId()
+      $result.foreground = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
     }
     'windows' {
       $screen = Get-ScreenRect
@@ -25,7 +25,7 @@ function Handle-Request($request) {
     }
     'active' {
       $screen = Get-ScreenRect
-      $foreground = [NeuraflokWindowsControl]::ForegroundId()
+      $foreground = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
       $result.window = Get-WindowRow $foreground
       $result.screen = $screen.virtual
     }
@@ -51,12 +51,12 @@ function Handle-Request($request) {
       foreach ($key in $capture.Keys) { $result[$key] = $capture[$key] }
     }
     'snapshot' {
-      $id = if ($request.id) { [int64]$request.id } else { [NeuraflokWindowsControl]::ForegroundId() }
+      $id = if ($request.id) { [int64]$request.id } else { [ProgrammingWithAnythingWindowsControl]::ForegroundId() }
       $window = Get-WindowRow $id
       if ($null -eq $window) { throw "WINDOW_NOT_FOUND: no matching visible window is available" }
       $result.window = $window
       if ($request.includeRelated) {
-        $result.relatedWindows = @([NeuraflokWindowsControl]::RelatedWindows($id) | ForEach-Object { Convert-WindowRow $_ })
+        $result.relatedWindows = @([ProgrammingWithAnythingWindowsControl]::RelatedWindows($id) | ForEach-Object { Convert-WindowRow $_ })
       }
       if ($request.includeScreenshot) {
         try {
@@ -99,7 +99,7 @@ function Handle-Request($request) {
     'focus' {
       $id = [int64]$request.id
       $result.focused = (Try-Focus $id)
-      $result.foreground = [NeuraflokWindowsControl]::ForegroundId()
+      $result.foreground = [ProgrammingWithAnythingWindowsControl]::ForegroundId()
     }
     'act' {
       return Invoke-ActionBatch $request

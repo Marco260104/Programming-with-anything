@@ -97,7 +97,7 @@ describe('naming the chats this app opened', () => {
       {
         kind: 'user_message',
         time: Date.now(),
-        text: 'Continue the previous NEURAFLOK session. Read the handoff below.',
+        text: 'Continue the previous Programming with anything session. Read the handoff below.',
         messageId: 'boot-1'
       }
     ]);
@@ -113,7 +113,7 @@ describe('naming the chats this app opened', () => {
       {
         kind: 'user_message',
         time: Date.now(),
-        text: 'You are worker agent "worker-1" in an NEURAFLOK run.',
+        text: 'You are worker agent "worker-1" in a Programming with anything run.',
         messageId: 'boot-2'
       }
     ]);
@@ -401,8 +401,8 @@ describe('naming the chats this app opened', () => {
     expect(JSON.parse(await fs.readFile(metaPath, 'utf8')).titleSource).toBe('fallback');
   });
 
-  it('hides a damaged NEURAFLOK continuation frame from automatic titles', () => {
-    const damaged = '[[NEURAFLOK-RESUME:abcdefghijklmnop]]\n\n[[NEURAFLOK_CONTEXT:19268]]\nInternal guidance';
+  it('hides a damaged Programming with anything continuation frame from automatic titles', () => {
+    const damaged = '[[PROGRAMMING-WITH-ANYTHING-RESUME:abcdefghijklmnop]]\n\n[[PROGRAMMING_WITH_ANYTHING_CONTEXT:19268]]\nInternal guidance';
     expect(userTitle(damaged)).toBe('');
   });
 

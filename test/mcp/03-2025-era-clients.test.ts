@@ -22,7 +22,7 @@ describe('2025-era clients', () => {
       clientInfo: { name: 'test-client', version: '1.0.0' }
     });
     expect(reply.status).toBe(200);
-    expect(reply.body.result.serverInfo.name).toBe('neuraflok-core');
+    expect(reply.body.result.serverInfo.name).toBe('programming-with-anything-core');
     expect(reply.body.result.protocolVersion).toBeTruthy();
   });
 
@@ -44,7 +44,7 @@ describe('2025-era clients', () => {
       expect(instructions).toContain('normal POSIX shell');
       expect(instructions).not.toContain('PowerShell does not expand * or ? for native programs');
     }
-    // NEURAFLOK's collaboration rules stay at server level instead of bloating tool descriptions.
+    // Programming with anything's collaboration rules stay at server level instead of bloating tool descriptions.
     expect(instructions).toContain('For long tasks, send a short progress update while continuing useful work.');
     // The two round-trip levers the recorded sessions actually pay for. Both are instructions rather than tool descriptions because they are about *how many calls to make*, which is a decision taken before any one tool's schema is read.
     expect(instructions).toContain('exec_command cmds');
@@ -72,7 +72,7 @@ describe('2025-era clients', () => {
       capabilities: {},
       clientInfo: { name: 'test-client', version: '1.0.0' }
     });
-    expect(coreReply.body.result.instructions).toContain("NEURAFLOK's coding assistant");
+    expect(coreReply.body.result.instructions).toContain("Programming with anything's coding assistant");
     expect(coreReply.body.result.instructions).not.toContain('ChatGPT');
 
     const desktopReply = await desktop('initialize', {

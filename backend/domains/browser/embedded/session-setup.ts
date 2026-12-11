@@ -6,7 +6,7 @@ import type { WorkerStatus } from './extension-worker.js';
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
 function chromiumUserAgent(agent: string): string {
-  let cleaned = agent.replace(/\s(?:Electron|NEURAFLOK)\/\S+/gi, '');
+  let cleaned = agent.replace(/\s(?:Electron|Programming-with-anything)\/\S+/gi, '');
   if (/Electron/i.test(cleaned)) cleaned = cleaned.replace(/Electron\/\S+\s?/gi, '');
   return cleaned;
 }

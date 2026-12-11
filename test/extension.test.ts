@@ -106,13 +106,13 @@ function deepseekExecutorFixture(options: {
   };
   const call = vi.fn(async () => ({ ok: true, data: { ok: true } }));
   const tabReply = vi.fn(async (_tabId: number, message: { type: string }) => {
-    if (message.type === 'neuraflok-deepseek-status') return options.status ?? {
+    if (message.type === 'programming-with-anything-deepseek-status') return options.status ?? {
       signedIn: true, generating: false, hasConversation: false, conversationId: null
     };
-    if (message.type === 'neuraflok-deepseek-snapshot') return options.snapshot ?? {
+    if (message.type === 'programming-with-anything-deepseek-snapshot') return options.snapshot ?? {
       signedIn: true, generating: false, hasConversation: false, conversationId: null, before: '', beforeThink: ''
     };
-    if (message.type === 'neuraflok-deepseek-complete') {
+    if (message.type === 'programming-with-anything-deepseek-complete') {
       return options.complete
         ? options.complete({ ...current }, next => { current = next; })
         : { text: 'DeepSeek reply' };
@@ -159,7 +159,7 @@ function installFetch(handler: (url: URL, init?: Record<string, unknown>) => Pro
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('NEURAFLOK browser companion', () => {
+describe('Programming with anything browser companion', () => {
   it('keeps release versions aligned and declares only supported provider pages', async () => {
     const root = process.cwd();
     const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as { version: string };
@@ -208,7 +208,7 @@ describe('NEURAFLOK browser companion', () => {
     const fetch = installFetch(async (url, init) => {
       if (url.pathname === '/build-stamp.txt') return { text: async () => 'abcdef012345\n' };
       if (url.pathname === '/hello') return jsonResponse(200, {
-        app: 'neuraflok', version: APP_VERSION, bridge: BRIDGE_PROTOCOL, compatible: true, disconnected: false
+        app: 'programming-with-anything', version: APP_VERSION, bridge: BRIDGE_PROTOCOL, compatible: true, disconnected: false
       });
       if (url.pathname === '/pair') return jsonResponse(200, { token: 'paired-token' });
       if (url.pathname === '/status') return jsonResponse(200, { ok: true });
@@ -219,7 +219,7 @@ describe('NEURAFLOK browser companion', () => {
     await expect(client.status()).resolves.toMatchObject({ connected: true, paired: true, compatible: true });
     await expect(client.request('/status')).resolves.toMatchObject({ ok: true, status: 200, data: { ok: true } });
 
-    expect(local.data.neuraflokBrowserId).toBe(legacyId);
+    expect(local.data.programmingWithAnythingBrowserId).toBe(legacyId);
     expect(local.data.neuralJamBrowserId).toBeUndefined();
     expect(local.data.browserId).toBeUndefined();
     const statusCall = fetch.mock.calls.find(([input]) => new URL(String(input)).pathname === '/status');
@@ -236,7 +236,7 @@ describe('NEURAFLOK browser companion', () => {
     const fetch = installFetch(async url => {
       if (url.pathname === '/build-stamp.txt') return { text: async () => 'abcdef012345' };
       if (url.pathname === '/hello') return jsonResponse(200, {
-        app: 'neuraflok', version: APP_VERSION, bridge: BRIDGE_PROTOCOL, compatible: true, disconnected: true
+        app: 'programming-with-anything', version: APP_VERSION, bridge: BRIDGE_PROTOCOL, compatible: true, disconnected: true
       });
       if (url.pathname === '/pair') return jsonResponse(200, { token: 'new-token' });
       throw new Error(`Unexpected route ${url.pathname}`);
@@ -259,7 +259,7 @@ describe('NEURAFLOK browser companion', () => {
       chrome,
       activeTabs: null,
       call: vi.fn(async () => ({ ok: true })),
-      tabReply: vi.fn(async (_id: number, message: { type: string }) => message.type === 'neuraflok-deepseek-status'
+      tabReply: vi.fn(async (_id: number, message: { type: string }) => message.type === 'programming-with-anything-deepseek-status'
         ? { signedIn: true, generating: false, conversationId: 'ds-00000000-0000-0000-0000-000000000001' }
         : null),
       maintain: vi.fn(async () => undefined)
@@ -270,7 +270,7 @@ describe('NEURAFLOK browser companion', () => {
       page: { signedIn: true, conversationId: 'ds-00000000-0000-0000-0000-000000000001' },
       webProviders: { deepseek: { open: true, signedIn: true, tabId: 7 } }
     });
-    await expect(runtime.handlers['neuraflok-provider-present'](
+    await expect(runtime.handlers['programming-with-anything-provider-present'](
       { provider: 'kimi', signedIn: true }, { tab: { id: 7, url: 'https://chat.deepseek.com/' } }
     )).resolves.toEqual({ ok: false });
     expect(runtime.isProviderUrl('https://chat.deepseek.com/')).toBe(true);
@@ -317,7 +317,7 @@ describe('NEURAFLOK browser companion', () => {
     chrome.tabs.create.mockResolvedValue(restoredTab as never);
     chrome.tabs.get = vi.fn(async (id: number) => id === restoredTab.id ? restoredTab : homeTab) as typeof chrome.tabs.get;
     const tabReply = vi.fn(async (tabId: number, message: { type: string }) =>
-      tabId === restoredTab.id && message.type === 'neuraflok-deepseek-snapshot'
+      tabId === restoredTab.id && message.type === 'programming-with-anything-deepseek-snapshot'
         ? { signedIn: true, hasConversation: true, conversationId: null }
         : null);
     const runtime = createProviderRuntime({
@@ -330,7 +330,7 @@ describe('NEURAFLOK browser companion', () => {
 
     await expect(runtime.revealConversations([conversationId])).resolves.toEqual([true]);
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: conversationUrl, active: true });
-    expect(tabReply).toHaveBeenCalledWith(restoredTab.id, { type: 'neuraflok-deepseek-snapshot' });
+    expect(tabReply).toHaveBeenCalledWith(restoredTab.id, { type: 'programming-with-anything-deepseek-snapshot' });
     expect(local.data.webProviderTabs).toMatchObject({
       [conversationId]: { provider: 'deepseek', tab: restoredTab.id, url: conversationUrl }
     });
@@ -344,7 +344,7 @@ describe('NEURAFLOK browser companion', () => {
     const h = deepseekExecutorFixture({
       complete: (tab, update) => {
         update({ ...tab, url: conversationUrl });
-        return { text: 'NEURAFLOK_READY' };
+        return { text: 'PROGRAMMING_WITH_ANYTHING_READY' };
       }
     });
 
@@ -353,7 +353,7 @@ describe('NEURAFLOK browser companion', () => {
       conversationId, fresh: true, text: 'Initialize this chat'
     }, false);
     await vi.waitFor(() => expect(h.call).toHaveBeenCalledWith('/provider/page', expect.objectContaining({
-      body: expect.stringContaining('NEURAFLOK_READY')
+      body: expect.stringContaining('PROGRAMMING_WITH_ANYTHING_READY')
     })));
 
     expect(h.local.data.webProviderTabs).toMatchObject({
@@ -379,7 +379,7 @@ describe('NEURAFLOK browser companion', () => {
 
     expect(h.createBrowserTab).toHaveBeenCalledWith(conversationUrl, false);
     expect(h.tabReply).toHaveBeenCalledWith(8, expect.objectContaining({
-      type: 'neuraflok-deepseek-complete', text: 'Continue yesterday’s task', fresh: false
+      type: 'programming-with-anything-deepseek-complete', text: 'Continue yesterday’s task', fresh: false
     }), undefined, 360_000);
     expect(h.local.data.webProviderTabs).toMatchObject({
       [conversationId]: { provider: 'deepseek', tab: 8, url: conversationUrl }
@@ -401,7 +401,7 @@ describe('NEURAFLOK browser companion', () => {
       body: expect.stringContaining('no longer contains this chat history')
     })));
 
-    expect(h.tabReply.mock.calls.some(([, message]) => message.type === 'neuraflok-deepseek-complete')).toBe(false);
+    expect(h.tabReply.mock.calls.some(([, message]) => message.type === 'programming-with-anything-deepseek-complete')).toBe(false);
   });
 
   it.each(['kimi', 'qwen', 'glm'] as const)('delivers a fresh %s page offer and returns its exact answer', async provider => {
@@ -410,10 +410,10 @@ describe('NEURAFLOK browser companion', () => {
     const activeTabs = { set: vi.fn(async () => undefined) };
     const call = vi.fn(async (_route: string, _init?: Record<string, unknown>) => ({ ok: true, data: { ok: true } }));
     const tabReply = vi.fn(async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'neuraflok-provider-status' || message.type === 'neuraflok-provider-snapshot') {
+      if (message.type === 'programming-with-anything-provider-status' || message.type === 'programming-with-anything-provider-snapshot') {
         return { provider, signedIn: true, conversationId: null, before: '' };
       }
-      if (message.type === 'neuraflok-provider-complete') return { text: `Answer from ${provider}` };
+      if (message.type === 'programming-with-anything-provider-complete') return { text: `Answer from ${provider}` };
       return null;
     });
     const executor = createProviderPageExecutor({
@@ -435,7 +435,7 @@ describe('NEURAFLOK browser companion', () => {
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('/provider/page', expect.objectContaining({
       body: expect.stringContaining(`Answer from ${provider}`)
     })));
-    expect(tabReply).toHaveBeenCalledWith(12, expect.objectContaining({ type: 'neuraflok-provider-complete' }), undefined, 100_000);
+    expect(tabReply).toHaveBeenCalledWith(12, expect.objectContaining({ type: 'programming-with-anything-provider-complete' }), undefined, 100_000);
     expect(activeTabs.set).toHaveBeenCalledWith(`provider:send-${provider}`, [tab], expect.any(Function));
   });
 
@@ -452,7 +452,7 @@ describe('NEURAFLOK browser companion', () => {
 
     expect(bridge.request).toHaveBeenCalledWith('/extension/update', { method: 'POST', body: '{}' });
     expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
-    expect(chrome.storage.local.data.neuraflokExtensionUpdateAttempt).toBe('aaaaaaaaaaaa>bbbbbbbbbbbb');
+    expect(chrome.storage.local.data.programmingWithAnythingExtensionUpdateAttempt).toBe('aaaaaaaaaaaa>bbbbbbbbbbbb');
     expect(updater.hold).toBeNull();
   });
 

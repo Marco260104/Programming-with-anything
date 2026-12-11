@@ -4,7 +4,7 @@ register: product
 
 ## License
 
-NEURAFLOK application source is licensed under the MIT License. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+Programming with anything application source is licensed under the Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Users
 
@@ -12,7 +12,7 @@ Developers and technically curious people who want a desktop workspace for codin
 
 ## Product Purpose
 
-NEURAFLOK is a local-first coding workspace that connects signed-in browser sessions for DeepSeek, Kimi, Qwen, and Z AI to approved local tools. OpenAI models are reached through the configured API endpoint. The app keeps conversations, project files, and the terminal together, makes provider and delivery state visible, and enables only sessions verified by its browser companion.
+Programming with anything is a local-first coding workspace that connects signed-in browser sessions for DeepSeek, Kimi, Qwen, and Z AI to approved local tools. OpenAI models are reached through the configured API endpoint. The app keeps conversations, project files, and the terminal together, makes provider and delivery state visible, and enables only sessions verified by its browser companion.
 
 ## Brand Personality
 

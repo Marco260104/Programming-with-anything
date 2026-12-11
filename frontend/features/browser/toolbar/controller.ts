@@ -48,7 +48,7 @@ export function mountIntegratedBrowserToolbar(document: Document, api: Integrate
     extensionFallback.hidden = Boolean(state.companionIcon);
     const status = state.connected === null ? 'unknown' : state.connected ? 'connected' : 'disconnected';
     extensionStatus.dataset.state = status;
-    extensionControl.title = `NEURAFLOK extension, ${status}`;
+    extensionControl.title = `Programming with anything extension, ${status}`;
     extensionControl.setAttribute('aria-label', extensionControl.title);
     extensionAnnouncement.textContent = `Browser extension status ${status}`;
   };

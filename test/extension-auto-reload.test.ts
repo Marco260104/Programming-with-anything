@@ -8,7 +8,7 @@ function setup(options: {
   attempt?: string;
   busy?: boolean;
 } = {}) {
-  const saved: Record<string, unknown> = options.attempt ? { neuraflokExtensionUpdateAttempt: options.attempt } : {};
+  const saved: Record<string, unknown> = options.attempt ? { programmingWithAnythingExtensionUpdateAttempt: options.attempt } : {};
   const reload = vi.fn();
   const request = vi.fn(async () => ({
     ok: true,
@@ -38,7 +38,7 @@ it('reloads only after the app prepared the exact offered build for an idle brow
   await vi.waitFor(() => expect(h.reload).toHaveBeenCalledTimes(1));
 
   expect(h.request).toHaveBeenCalledWith('/extension/update', { method: 'POST', body: '{}' });
-  expect(h.saved.neuraflokExtensionUpdateAttempt).toBe('aaaaaaaaaaaa>bbbbbbbbbbbb');
+  expect(h.saved.programmingWithAnythingExtensionUpdateAttempt).toBe('aaaaaaaaaaaa>bbbbbbbbbbbb');
   expect(h.updater.hold).toBeNull();
 });
 

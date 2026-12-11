@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 NEURAFLOK contributors
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Programming with anything contributors
 import Foundation
 import AppKit
 import ApplicationServices
@@ -129,7 +129,7 @@ func captureImage(filter: SCContentFilter, configuration: SCStreamConfiguration)
     let output = StreamFrameOutput()
     let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
     do {
-        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: DispatchQueue(label: "neuraflok.capture"))
+        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: DispatchQueue(label: "programming-with-anything.capture"))
     } catch {
         throw fail("CAPTURE_FAILED", error.localizedDescription)
     }

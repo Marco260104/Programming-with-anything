@@ -10,7 +10,7 @@ export function skillLibraryInstructions(library: SkillLibrary): string {
   if (chars > limit) return '';
   const implicit = library.skills.filter(value => value.allowImplicitInvocation);
   const family = (skill: LibrarySkill): string =>
-    ['user-agents', 'neuraflok-home', 'claude-home', 'claude-plugin'].includes(skill.source) ? skill.source : 'own';
+    ['user-agents', 'programming-with-anything-home', 'claude-home', 'claude-plugin'].includes(skill.source) ? skill.source : 'own';
   const queues = new Map<string, LibrarySkill[]>();
   for (const skill of implicit) queues.set(family(skill), [...queues.get(family(skill)) ?? [], skill]);
   const turns: LibrarySkill[] = [];

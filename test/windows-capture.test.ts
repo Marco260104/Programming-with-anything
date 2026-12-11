@@ -10,18 +10,18 @@ const execute = promisify(execFile);
 
 describe.runIf(process.platform === 'win32')('Windows capture runtime', () => {
   it('compiles once, copies only validated frame content and rejects invalid geometry or a missing window', async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'neuraflok-wgc-test-'));
+    const directory = await mkdtemp(path.join(tmpdir(), 'programming-with-anything-wgc-test-'));
     try {
       const script = path.join(directory, 'capture.ps1');
       await writeFile(script, `$ErrorActionPreference = 'Stop'
 ${WINDOWS_CAPTURE_BOOTSTRAP}
 Initialize-WindowsCapture
-$initialAssembly = [NeuraflokWindowsCapture].Assembly
+$initialAssembly = [ProgrammingWithAnythingWindowsCapture].Assembly
 Initialize-WindowsCapture
-if ([NeuraflokWindowsCapture].Assembly -ne $initialAssembly) { throw 'Capture compiled twice' }
+if ([ProgrammingWithAnythingWindowsCapture].Assembly -ne $initialAssembly) { throw 'Capture compiled twice' }
 $flags = [System.Reflection.BindingFlags]'Static,NonPublic'
-$validate = [NeuraflokWindowsCapture].GetMethod('ValidateContentSize', $flags)
-$copy = [NeuraflokWindowsCapture].GetMethod('ContentBitmap', $flags)
+$validate = [ProgrammingWithAnythingWindowsCapture].GetMethod('ValidateContentSize', $flags)
+$copy = [ProgrammingWithAnythingWindowsCapture].GetMethod('ContentBitmap', $flags)
 if ($null -eq $validate -or $null -eq $copy) { throw 'Content-size validation and bounded row copy are missing' }
 # These are the actual compiled production routines, not a TypeScript geometry mirror.
 $null = $validate.Invoke($null, [object[]]@(4,3,2,2,2,2))
@@ -57,7 +57,7 @@ try { $copyArgs[0] = [byte[]]::new(3); $unexpected = $copy.Invoke($null, $copyAr
 catch { $rejected = $_.Exception.GetBaseException().Message -match '^STALE_FRAME:'; if (-not $rejected) { throw } }
 if (-not $rejected) { throw 'An incomplete pixel buffer was accepted' }
 try {
-  [NeuraflokWindowsCapture]::Capture(0, 320, 'unused.png')
+  [ProgrammingWithAnythingWindowsCapture]::Capture(0, 320, 'unused.png')
   throw 'Missing window was accepted'
 } catch {
   if ($_.Exception.ToString() -notmatch 'CAPTURE_FAILED: (target window is closed or minimized|Windows.Graphics.Capture is unavailable)') { throw }

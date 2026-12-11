@@ -18,8 +18,8 @@ app.setPath('userData', path.join(output, 'runtime'));
 app.whenReady().then(async () => {
   const { createServer } = await import('vite');
   const fixture = `
-    if (new URL(location.href).searchParams.has('reset')) localStorage.removeItem('neuraflok.sidebar-order');
-    localStorage.removeItem('neuraflok.ui.language');
+    if (new URL(location.href).searchParams.has('reset')) localStorage.removeItem('programming-with-anything.sidebar-order');
+    localStorage.removeItem('programming-with-anything.ui.language');
     ${fixtureConfigSource()}
     const config = fixtureConfig({
       roots: [{name:'demo',path:'C:/demo'}], readOnly:true,
@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
       fs.writeFileSync(path.join(output,name),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
     };
     for(let i=0;i<100 && !(await js('!!window.fixtureReady && document.querySelectorAll(".project-group > .sess").length === 5'));i++) await new Promise(r=>setTimeout(r,25));
-    assert.equal(await js(`Promise.all(['NEURAFLOK Phosphor','NEURAFLOK Phosphor Fill'].map(name=>document.fonts.load('16px "'+name+'"'))).then(faces=>faces.every(face=>face.length>0))`),true,
+    assert.equal(await js(`Promise.all(['Programming with anything Phosphor','Programming with anything Phosphor Fill'].map(name=>document.fonts.load('16px "'+name+'"'))).then(faces=>faces.every(face=>face.length>0))`),true,
       'The actual bundled icon faces must load before visual evidence is captured');
     await js(`window.disclosureEvents=[]; for(const type of ['keydown','keypress','keyup','click']) document.addEventListener(type,e=>window.disclosureEvents.push({type,key:e.key,tag:e.target.tagName,cls:e.target.className,open:document.querySelector('.project-group')?.open}),true)`);
     // Project groups start closed. Exercise native summary activation before the existing visible-row geometry, drag ordering and pagination checks.
@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
     assert.match(providerSignIn.status, /not detected|no detectado/i, JSON.stringify(providerSignIn));
     assert.match(providerSignIn.connectionAction, /sign in|inicia sesión/i, JSON.stringify(providerSignIn));
     assert.match(providerSignIn.help, /sessions stay in the browser|las sesiones permanecen en el navegador/i, JSON.stringify(providerSignIn));
-    assert.equal(providerSignIn.help, 'Separate account recommended. Sessions stay in the browser where you sign in; NEURAFLOK never copies cookies between profiles.', JSON.stringify(providerSignIn));
+    assert.equal(providerSignIn.help, 'Separate account recommended. Sessions stay in the browser where you sign in; Programming with anything never copies cookies between profiles.', JSON.stringify(providerSignIn));
     const headingPoint = await js(`(() => {const r=document.querySelector('.project-heading').getBoundingClientRect();return {x:Math.round(r.left+35),y:Math.round(r.top+r.height/2)}})()`);
     const expectDisclosure = async open => {
       for (let i=0;i<100;i++) {

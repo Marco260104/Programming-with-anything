@@ -31,7 +31,7 @@ export async function prepareMacOSDesktopHelper({ platform, arch }) {
   const normalizedArch = normalizeArch(arch);
   const destinationDir = path.join(root, 'resources', 'packaging', 'desktop', 'darwin', normalizedArch);
   const destination = path.join(destinationDir, 'macos-desktop-helper');
-  const library = path.join(destinationDir, 'libneuraflok-desktop.dylib');
+  const library = path.join(destinationDir, 'libprogramming-with-anything-desktop.dylib');
   const addon = path.join(destinationDir, 'macos-desktop-addon.node');
   await mkdir(destinationDir, { recursive: true });
   await Promise.all([rm(destination, { force: true }), rm(library, { force: true }), rm(addon, { force: true })]);
@@ -79,7 +79,7 @@ export async function prepareMacOSDesktopHelper({ platform, arch }) {
       '5',
       '-parse-as-library',
       '-D',
-      'NEURAFLOK_DESKTOP_ADDON',
+      'PROGRAMMING_WITH_ANYTHING_DESKTOP_ADDON',
       '-emit-library',
       '-sdk',
       sdk,
@@ -120,7 +120,7 @@ export async function prepareMacOSDesktopHelper({ platform, arch }) {
     ],
     { cwd: addonRoot, stdio: 'inherit' }
   );
-  await copyFile(path.join(addonRoot, 'build', 'Release', 'neuraflok_desktop_addon.node'), addon);
+  await copyFile(path.join(addonRoot, 'build', 'Release', 'programming_with_anything_desktop_addon.node'), addon);
   await Promise.all([chmod(destination, 0o755), chmod(library, 0o755), chmod(addon, 0o755)]);
 
   const wanted = normalizedArch === 'arm64' ? 'arm64' : 'x86_64';

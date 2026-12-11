@@ -238,7 +238,7 @@ it('keeps hidden provider context checks from reviving Thinking after chat navig
     runtime.controlledTurnId = 'warmup-turn';
     const warmupEvents = [
       { kind: 'user_message', time: now - 100, turnId: 'warmup-turn', seq: 4, source: 'extension',
-        messageId: 'context-check', message: { text: 'NEURAFLOK_CONTEXT_CHECK This is a hidden readiness check.', chars: 57, truncated: false } },
+        messageId: 'context-check', message: { text: 'PROGRAMMING_WITH_ANYTHING_CONTEXT_CHECK This is a hidden readiness check.', chars: 57, truncated: false } },
       { kind: 'turn_start', time: now - 90, turnId: 'warmup-turn', seq: 5, source: 'extension' },
       { kind: 'progress', time: now - 10, turnId: 'warmup-turn', seq: 6, source: 'extension', label: 'Checking context…' }
     ] as unknown as ChatProgressRuntime['events'];
@@ -253,7 +253,7 @@ it('keeps hidden provider context checks from reviving Thinking after chat navig
 
     expect(status.working).not.toBe(true);
     expect(status.text).toBe('');
-    expect(hasRecentTurnActivity(warmupEvents, 'warmup-turn', now - 1_000, now, new Set(), 'NEURAFLOK_WARMUP')).toBe(false);
+    expect(hasRecentTurnActivity(warmupEvents, 'warmup-turn', now - 1_000, now, new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP')).toBe(false);
   } finally {
     recordChatSelection(null, -1, 0);
     vi.useRealTimers();

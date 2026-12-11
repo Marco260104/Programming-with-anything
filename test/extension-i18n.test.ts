@@ -15,8 +15,8 @@ async function messagesFor(language: string) {
   };
   context.globalThis = context;
   vm.runInNewContext(i18nSource, context);
-  await context.NEURAFLOK_I18N.ready;
-  return context.NEURAFLOK_I18N.messages(language) as Record<string, string>;
+  await context.PROGRAMMING_WITH_ANYTHING_I18N.ready;
+  return context.PROGRAMMING_WITH_ANYTHING_I18N.messages(language) as Record<string, string>;
 }
 
 function markupKeys(source: string): string[] {
@@ -31,7 +31,7 @@ function placeholders(value: string): string[] {
   return [...value.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
 }
 
-describe('NEURAFLOK companion localization', () => {
+describe('Programming with anything companion localization', () => {
   it('ships only the app-supported Chrome locale names', async () => {
     const found = (await readdir(path.join(extension, '_locales'), { withFileTypes: true }))
       .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();

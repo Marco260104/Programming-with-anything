@@ -52,39 +52,39 @@ it('shows Stop when a new question starts a turn after opening the selected chat
 
 it('does not show Stop for a provider turn started by hidden chat preparation', () => {
   const warmup = { ...event('user_message', selectedAt + 1), inputId: 'hidden-warmup',
-    message: { text: 'NEURAFLOK_WARMUP', truncated: false } } as SessionEvent;
+    message: { text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', truncated: false } } as SessionEvent;
   const providerObservedWarmup = { ...warmup, inputId: undefined } as Extract<SessionEvent, { kind: 'user_message' }>;
   expect(hasRecentTurnActivity(
     [providerObservedWarmup, event('turn_start', selectedAt + 2), event('page_tool', selectedAt + 3)],
-    'turn-1', selectedAt, now, new Set(), 'NEURAFLOK_WARMUP',
+    'turn-1', selectedAt, now, new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP',
   )).toBe(false);
 });
 
 it('shows Stop after an authored question follows hidden chat preparation', () => {
   const warmup = { ...event('user_message', selectedAt + 1), inputId: 'hidden-warmup',
-    message: { text: 'NEURAFLOK_WARMUP', truncated: false } } as SessionEvent;
+    message: { text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', truncated: false } } as SessionEvent;
   const authored = { ...event('user_message', selectedAt + 10), inputId: 'user-input',
     message: { text: 'Continue my project task', truncated: false } } as SessionEvent;
   expect(hasRecentTurnActivity(
     [warmup, event('turn_start', selectedAt + 2), authored, event('page_tool', selectedAt + 11)],
-    'turn-1', selectedAt, now, new Set(['hidden-warmup']), 'NEURAFLOK_WARMUP',
+    'turn-1', selectedAt, now, new Set(['hidden-warmup']), 'PROGRAMMING_WITH_ANYTHING_WARMUP',
   )).toBe(true);
 });
 
 it('associates provider warmup and later authored work when transcript user rows omit turn ids', () => {
   const warmup = { ...event('user_message', selectedAt + 1), turnId: undefined,
-    message: { text: 'NEURAFLOK_WARMUP', truncated: false } } as SessionEvent;
+    message: { text: 'PROGRAMMING_WITH_ANYTHING_WARMUP', truncated: false } } as SessionEvent;
   const start = event('turn_start', selectedAt + 2);
   const progress = event('page_tool', selectedAt + 3);
-  expect(internalWarmupTurnIds([warmup, start, progress], new Set(), 'NEURAFLOK_WARMUP')).toEqual(new Set(['turn-1']));
-  expect(hasRecentTurnActivity([warmup, start, progress], 'turn-1', selectedAt, now, new Set(), 'NEURAFLOK_WARMUP')).toBe(false);
+  expect(internalWarmupTurnIds([warmup, start, progress], new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP')).toEqual(new Set(['turn-1']));
+  expect(hasRecentTurnActivity([warmup, start, progress], 'turn-1', selectedAt, now, new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP')).toBe(false);
 
   const authored = { ...event('user_message', selectedAt + 10), turnId: undefined,
     message: { text: 'Continue the project task', truncated: false } } as SessionEvent;
   const authoredProgress = event('page_tool', selectedAt + 11);
-  expect(internalWarmupTurnIds([warmup, start, progress, authored, authoredProgress], new Set(), 'NEURAFLOK_WARMUP')).toEqual(new Set());
+  expect(internalWarmupTurnIds([warmup, start, progress, authored, authoredProgress], new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP')).toEqual(new Set());
   expect(hasRecentTurnActivity([warmup, start, progress, authored, authoredProgress], 'turn-1', selectedAt, now,
-    new Set(), 'NEURAFLOK_WARMUP')).toBe(true);
+    new Set(), 'PROGRAMMING_WITH_ANYTHING_WARMUP')).toBe(true);
 });
 
 it('does not restore Stop from a partial answer that predates opening the chat', () => {

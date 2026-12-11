@@ -36,7 +36,7 @@ describe('a swapped-button mouse still gets a primary click (issue #76)', () => 
   });
 
   it('routes every physical click through the one place that knows about the swap', () => {
-    // click, double_click and drag all reach the pointer through ButtonFlags, and so does the click_ref fallback when a control has no InvokePattern — it calls NeuraflokWindowsControl::Click. A caller that built its own flags instead would silently stop being covered by this fix. Asserted as "these callers delegate" rather than by counting flag mentions across the file: the first version of this test counted them, and the count moved the moment the fix's own comment mentioned a flag by name. A test that a comment can break is measuring the wrong thing.
+    // click, double_click and drag all reach the pointer through ButtonFlags, and so does the click_ref fallback when a control has no InvokePattern — it calls ProgrammingWithAnythingWindowsControl::Click. A caller that built its own flags instead would silently stop being covered by this fix. Asserted as "these callers delegate" rather than by counting flag mentions across the file: the first version of this test counted them, and the count moved the moment the fix's own comment mentioned a flag by name. A test that a comment can break is measuring the wrong thing.
     for (const [caller, nextMethod] of [
       ['public static void Click', 'public static void Scroll'],
       ['public static void Drag', 'static INPUT Key']
@@ -48,6 +48,6 @@ describe('a swapped-button mouse still gets a primary click (issue #76)', () => 
         .toMatch(/ButtonFlags\(button, out down, out up\)/);
     }
     // And the click_ref fallback goes through Click, so it inherits the same decision.
-    expect(HELPER_SCRIPT).toMatch(/\[NeuraflokWindowsControl\]::Click\(/);
+    expect(HELPER_SCRIPT).toMatch(/\[ProgrammingWithAnythingWindowsControl\]::Click\(/);
   });
 });

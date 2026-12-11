@@ -1,4 +1,4 @@
-// Scoped Skill discovery stays within NEURAFLOK's workspace boundaries.
+// Scoped Skill discovery stays within Programming with anything's workspace boundaries.
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { rawPromises as fs } from '../workspace/rawfs.js';

@@ -12,11 +12,11 @@ const normalize = (text: string): string => text.replace(/\r\n/g, '\n').trim();
 it('keeps the in-app legal copy identical to PRIVACY.md, TERMS.md, and LICENSE', () => {
   expect(normalize(LEGAL_DOCUMENTS.privacy.markdown)).toBe(normalize(readFileSync(path.join(root, 'PRIVACY.md'), 'utf8')));
   expect(normalize(LEGAL_DOCUMENTS.terms.markdown)).toBe(normalize(readFileSync(path.join(root, 'TERMS.md'), 'utf8')));
-  expect(LEGAL_DOCUMENTS.privacy.markdown).toContain('NEURAFLOK does not collect, sell, share, or receive your personal data');
-  expect(LEGAL_DOCUMENTS.terms.markdown).toContain('NEURAFLOK does not collect your personal data');
+  expect(LEGAL_DOCUMENTS.privacy.markdown).toContain('Programming with anything does not collect, sell, share, or receive your personal data');
+  expect(LEGAL_DOCUMENTS.terms.markdown).toContain('Programming with anything does not collect your personal data');
   const license = readFileSync(path.join(root, 'LICENSE'), 'utf8');
-  expect(license).toContain('MIT License');
-  expect(normalize(LEGAL_DOCUMENTS.license.markdown)).toBe(normalize(license.replace(/^[\s\S]*?MIT License/, 'MIT License')));
+  expect(license).toContain('Apache License');
+  expect(normalize(LEGAL_DOCUMENTS.license.markdown)).toBe(normalize(license.replace(/^[\s\S]*?Apache License/, 'Apache License')));
 });
 
 it('turns legal markdown into headings and lists without HTML injection', () => {
@@ -46,7 +46,7 @@ beforeAll(() => {
   initLegalSettings();
 });
 
-it('opens Privacy policy from General settings and shows that NEURAFLOK collects no user data', () => {
+it('opens Privacy policy from General settings and shows that Programming with anything collects no user data', () => {
   const general = document.querySelector('[data-panel="general"]')!;
   expect(general.querySelector('#legalSection h2')?.textContent).toBe('Legal');
   const privacy = document.getElementById('openPrivacyPolicy') as HTMLButtonElement;
@@ -75,7 +75,7 @@ it('shows Privacy policy and Terms of use in the Settings overlay General pane',
   const back = document.getElementById('legalDialogBack') as HTMLButtonElement;
   expect(back.hidden).toBe(false);
   expect(document.getElementById('legalDialogTitle')?.textContent).toBe('Terms of use');
-  expect(document.getElementById('legalDialogBody')?.textContent).toContain('NEURAFLOK does not collect your personal data');
+  expect(document.getElementById('legalDialogBody')?.textContent).toContain('Programming with anything does not collect your personal data');
   back.click();
   const dialog = document.getElementById('legalDialog') as HTMLDialogElement;
   expect(dialog.open || dialog.hasAttribute('open')).toBe(false);

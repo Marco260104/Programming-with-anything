@@ -1,8 +1,8 @@
 // Production renderer and real Chromium layout/input; synthetic conversations only.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const root = process.env.NEURAFLOK_UI_ROOT || path.resolve(__dirname, '..');
-const output = path.resolve(process.env.NEURAFLOK_UI_OUTPUT || path.join(root, '.tmp', 'round-subagents'));
+const root = process.env.PROGRAMMING_WITH_ANYTHING_UI_ROOT || path.resolve(__dirname, '..');
+const output = path.resolve(process.env.PROGRAMMING_WITH_ANYTHING_UI_OUTPUT || path.join(root, '.tmp', 'round-subagents'));
 const { fixtureConfigSource, BENIGN_RENDERER_ERRORS } = require(path.join(root, 'scripts/fixtures/app-defaults.cjs'));
 const { expandRendererMarkup } = require(path.join(root, 'scripts/read-renderer-markup.cjs'));
 app.setPath('userData', path.join(output, 'profile')); app.disableHardwareAcceleration();

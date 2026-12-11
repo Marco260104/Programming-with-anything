@@ -12,7 +12,7 @@ import { initDurableStore, readDurable, writeDurableNow, flushDurable } from '..
 import { configureInputDelivery, listInputs, resetInputForTests, claimBrowserInput } from '../backend/domains/sessions/input/input.js';
 
 let directory: string;
-beforeEach(async () => { directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-input-history-')); initSessionStore(directory); });
+beforeEach(async () => { directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-input-history-')); initSessionStore(directory); });
 afterEach(async () => { vi.restoreAllMocks(); resetInputForTests(); await flushDurable(); resetSessionStoreForTests(); await fs.rm(directory, { recursive: true, force: true }); });
 
 it('commits the image handout before quota failure, retries without decoding again, and enriches its original row', async () => {

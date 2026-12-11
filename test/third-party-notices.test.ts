@@ -21,8 +21,8 @@ beforeEach(async () => {
   await write('node_modules/fixture/package.json', JSON.stringify({ name: 'fixture', version: '1.0.0', license: 'MIT' }));
   await write('node_modules/fixture/LICENSE', 'Fixture copyright and permission\n');
   await write('node_modules/fixture/NOTICE', 'Fixture attribution\n');
-  await write('LICENSE', 'MIT License\nOriginal NEURAFLOK and source attribution fixture\n');
-  await write('NOTICE', 'NEURAFLOK attribution fixture\n');
+  await write('LICENSE', 'Apache License\nOriginal Programming with anything and source attribution fixture\n');
+  await write('NOTICE', 'Programming with anything attribution fixture\n');
   await write('docs/licenses/phosphor/LICENSE', 'Phosphor license fixture\n');
   for (const name of ['README.md', 'COMPONENT-NOTICES.txt', 'LGPL-3.0.txt', 'GPL-3.0.txt', 'MPL-2.0.txt']) await write(`docs/licenses/native/${name}`, `Fixture ${name}\n`);
 });
@@ -31,10 +31,10 @@ afterEach(async () => { await removeTempDir(root); });
 it('preserves license and NOTICE text; check mode leaves the shipped inventory untouched', async () => {
   expect(generate().status).toBe(0);
   const notice = await fs.readFile(path.join(root, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
-  expect(notice).toContain('NEURAFLOK — Third-party Notices');
-  expect(notice).toContain('NEURAFLOK application source is MIT licensed. Third-party dependencies, frameworks, and native');
-  expect(notice).toContain('Original NEURAFLOK and source attribution fixture\n');
-  expect(notice).toContain('NEURAFLOK attribution fixture\n');
+  expect(notice).toContain('Programming with anything — Third-party Notices');
+  expect(notice).toContain('Programming with anything application source is licensed under Apache-2.0. Third-party dependencies, frameworks, and native');
+  expect(notice).toContain('Original Programming with anything and source attribution fixture\n');
+  expect(notice).toContain('Programming with anything attribution fixture\n');
   expect(notice).toContain('Fixture copyright and permission\n');
   expect(notice).toContain('Fixture attribution\n');
   await write('THIRD-PARTY-NOTICES.txt', 'other platform inventory');

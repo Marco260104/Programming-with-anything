@@ -26,7 +26,7 @@ it('rejects unsupported unnamespaced provider conversations', async () => {
   const conversationId = randomUUID();
   const session = await createSession({ title: 'Unnamespaced provider conversation', conversationId });
   const result = await handlers.get('sessions:send')!(null, message(session.id, 'off'));
-  expect(result).toMatchObject({ ok: false, error: 'This chat is linked to an unsupported provider session. Start a new chat to continue in NEURAFLOK.' });
+  expect(result).toMatchObject({ ok: false, error: 'This chat is linked to an unsupported provider session. Start a new chat to continue in Programming with anything.' });
 });
 
 it('rejects image admission when the session changes during normalization', async () => {
@@ -216,7 +216,7 @@ it('delivers only the selected project AGENTS.md, freezes claims across restart,
   const followup = await input.enqueueInput({ ...message(session.id, 'off'), mode: 'auto' });
   const tool = await input.offerToolInput(session.id, session.conversationId, 'project-tool-call', Date.now());
   expect(tool.messages).toHaveLength(1);
-  expect(tool.messages[0]!.text).not.toMatch(/PROJECT_CHANGED|NEURAFLOK_MESSAGE_V1|NEURAFLOK_CONTEXT/);
+  expect(tool.messages[0]!.text).not.toMatch(/PROJECT_CHANGED|PROGRAMMING_WITH_ANYTHING_MESSAGE_V1|PROGRAMMING_WITH_ANYTHING_CONTEXT/);
   expect((await input.listInputs()).find(row => row.id === followup.id)!.deliveryText).toBe(followup.text);
 });
 

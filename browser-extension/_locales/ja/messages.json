@@ -1,11 +1,11 @@
 {
   "extension_name": {
-    "message": "NEURAFLOK ブラウザーコンパニオン"
+    "message": "Programming with anything ブラウザーコンパニオン"
   },
   "extension_description": {
-    "message": "NEURAFLOK を DeepSeek、Kimi、Qwen、Z AI のログイン済みブラウザーセッションに接続します。"
+    "message": "Programming with anything を DeepSeek、Kimi、Qwen、Z AI のログイン済みブラウザーセッションに接続します。"
   },
   "extension_action_title": {
-    "message": "NEURAFLOK"
+    "message": "Programming with anything"
   }
 }

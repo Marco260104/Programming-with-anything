@@ -7,10 +7,10 @@ import {
   stopComputerHelper
 } from '../backend/infrastructure/device-control/native/index.js';
 
-const LIVE = process.platform === 'darwin' && process.env['NEURAFLOK_LIVE_MACOS_DESKTOP'] === '1';
-const SEMANTIC_PROCESS = process.env['NEURAFLOK_LIVE_MACOS_SEMANTIC_PROCESS'];
-const SEMANTIC_WINDOW = process.env['NEURAFLOK_LIVE_MACOS_SEMANTIC_WINDOW'];
-const SEMANTIC_QUERY = process.env['NEURAFLOK_LIVE_MACOS_SEMANTIC_QUERY'];
+const LIVE = process.platform === 'darwin' && process.env['PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_DESKTOP'] === '1';
+const SEMANTIC_PROCESS = process.env['PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_SEMANTIC_PROCESS'];
+const SEMANTIC_WINDOW = process.env['PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_SEMANTIC_WINDOW'];
+const SEMANTIC_QUERY = process.env['PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_SEMANTIC_QUERY'];
 
 describe.runIf(LIVE)('live macOS Desktop backend', () => {
   afterAll(async () => {
@@ -41,7 +41,7 @@ describe.runIf(LIVE)('live macOS Desktop backend', () => {
 
   it('sets and clears an explicitly selected semantic text control', async (context) => {
     if (!SEMANTIC_PROCESS || !SEMANTIC_QUERY) {
-      return context.skip('Set NEURAFLOK_LIVE_MACOS_SEMANTIC_PROCESS and NEURAFLOK_LIVE_MACOS_SEMANTIC_QUERY to opt in.');
+      return context.skip('Set PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_SEMANTIC_PROCESS and PROGRAMMING_WITH_ANYTHING_LIVE_MACOS_SEMANTIC_QUERY to opt in.');
     }
     const target = (await listWindows()).windows.find(
       (window) => window.process === SEMANTIC_PROCESS && (!SEMANTIC_WINDOW || window.title === SEMANTIC_WINDOW)
@@ -50,7 +50,7 @@ describe.runIf(LIVE)('live macOS Desktop backend', () => {
     const field = (await findUi({ window: target.id, query: SEMANTIC_QUERY, maxResults: 3 })).elements[0];
     if (!field) return context.skip('The selected control is not exposed through AX.');
 
-    const marker = 'NEURAFLOK_MAC_DESKTOP_SEMANTIC_PROBE';
+    const marker = 'PROGRAMMING_WITH_ANYTHING_MAC_DESKTOP_SEMANTIC_PROBE';
     try {
       const set = await act([{ type: 'set_value', ref: field.ref, text: marker }]);
       expect(set.completedCount).toBe(1);

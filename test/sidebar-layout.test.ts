@@ -58,8 +58,8 @@ it('restores a saved width and collapsed state within the current window bounds'
   const app = dom.window.document.querySelector<HTMLElement>('.app')!;
   const sidebar = dom.window.document.getElementById('sidebar')!;
   sidebar.getBoundingClientRect = () => ({ width: parseFloat(app.style.getPropertyValue('--sidebar-width')) || 248 }) as DOMRect;
-  dom.window.localStorage.setItem('neuraflok.sidebar-width', '520');
-  dom.window.localStorage.setItem('neuraflok.sidebar-width.collapsed', 'true');
+  dom.window.localStorage.setItem('programming-with-anything.sidebar-width', '520');
+  dom.window.localStorage.setItem('programming-with-anything.sidebar-width.collapsed', 'true');
 
   initSidebarLayout();
 

@@ -20,7 +20,7 @@ async function git(cwd: string, ...args: string[]): Promise<void> {
 }
 
 beforeEach(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-project-git-'));
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-project-git-'));
   approved = path.join(directory, 'approved');
   await fs.mkdir(approved, { recursive: true });
   approved = await validateNewRoot(approved, []);
@@ -39,7 +39,7 @@ async function committedProject(): Promise<{ root: string; id: string }> {
   await fs.mkdir(root, { recursive: true });
   await git(root, 'init');
   await git(root, 'config', 'user.email', 'test@example.com');
-  await git(root, 'config', 'user.name', 'NEURAFLOK Test');
+  await git(root, 'config', 'user.name', 'Programming with anything Test');
   await fs.writeFile(path.join(root, 'modified.ts'), 'export const value = 1;\n');
   await fs.writeFile(path.join(root, 'deleted.txt'), 'delete me\n');
   await fs.writeFile(path.join(root, 'old-name.ts'), 'export const renamed = 1;\n');
@@ -141,7 +141,7 @@ it('uses the common ancestor for diverged branches and limits a nested project t
   await fs.mkdir(nested, { recursive: true });
   await git(root, 'init');
   await git(root, 'config', 'user.email', 'test@example.com');
-  await git(root, 'config', 'user.name', 'NEURAFLOK Test');
+  await git(root, 'config', 'user.name', 'Programming with anything Test');
   await fs.writeFile(path.join(nested, 'inside.txt'), 'baseline\n');
   await fs.writeFile(path.join(root, 'outside.txt'), 'baseline\n');
   await git(root, 'add', '.'); await git(root, 'commit', '-m', 'baseline');
@@ -187,7 +187,7 @@ it('keeps a nested Local Project scoped to its own subtree', async () => {
   await fs.mkdir(nested, { recursive: true });
   await git(root, 'init');
   await git(root, 'config', 'user.email', 'test@example.com');
-  await git(root, 'config', 'user.name', 'NEURAFLOK Test');
+  await git(root, 'config', 'user.name', 'Programming with anything Test');
   await fs.writeFile(path.join(root, 'outside.txt'), 'outside\n');
   await fs.writeFile(path.join(nested, 'inside.txt'), 'inside\n');
   await git(root, 'add', '.'); await git(root, 'commit', '-m', 'baseline');

@@ -95,7 +95,7 @@ describe('secret store', () => {
       detail: expect.stringMatching(/hard-coded-key|fallback/i)
     });
     expect(safeStorage.isAsyncEncryptionAvailable).toHaveBeenCalledTimes(1);
-    expect(safeStorage.encryptStringAsync).toHaveBeenCalledWith('neuraflok-safe-storage-probe');
+    expect(safeStorage.encryptStringAsync).toHaveBeenCalledWith('programming-with-anything-safe-storage-probe');
   });
 
   it('classifies only Linux v10 ciphertext as the insecure hard-coded-key provider', () => {
@@ -315,7 +315,7 @@ describe('secret store', () => {
     // Linux proves the selected async provider is not Chromium's hard-coded-key fallback by encrypting a harmless probe before each real write. Count the secret-blob reseal itself, not platform-specific availability probes.
     const reseals = vi.mocked(safeStorage.encryptStringAsync).mock.calls
       .map(([value]) => value)
-      .filter((value) => value !== 'neuraflok-safe-storage-probe');
+      .filter((value) => value !== 'programming-with-anything-safe-storage-probe');
     expect(reseals).toHaveLength(1);
     expect(JSON.parse(reseals[0]!)).toEqual({
       bridgeToken: 'bridge-token-rotated',
@@ -341,7 +341,7 @@ describe('secret store', () => {
     let failNextSecretReseal = true;
     vi.mocked(safeStorage.encryptStringAsync).mockImplementation(async (value) => {
       // Linux performs this non-secret provider probe before the actual reseal. The failure under test is the current key becoming unavailable for the credential blob itself.
-      if (value === 'neuraflok-safe-storage-probe') return Buffer.from(value, 'utf8');
+      if (value === 'programming-with-anything-safe-storage-probe') return Buffer.from(value, 'utf8');
       if (failNextSecretReseal) {
         failNextSecretReseal = false;
         throw new Error('new key temporarily unavailable');

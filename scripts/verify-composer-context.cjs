@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
   const html = readRendererMarkup(path.resolve(__dirname, '..'));
   const composer = html.match(/<form class="composer"[\s\S]*?<\/form>/)[0];
   const css = readRendererStyleSource(path.join(__dirname, '..')) + '\n' +
-    readRendererStyleSource(path.join(__dirname, '..'), 'neuraflok.css');
+    readRendererStyleSource(path.join(__dirname, '..'), 'programming-with-anything.css');
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<style>${css}</style><div id="fixture" style="margin:250px 20px 0">${composer}</div>`));
   const results = await win.webContents.executeJavaScript(`(async () => {
     const fixture = document.getElementById('fixture');

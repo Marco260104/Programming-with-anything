@@ -1,7 +1,7 @@
-# SPDX-License-Identifier: MIT
-# Copyright (c) 2026 NEURAFLOK contributors
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Programming with anything contributors
 {
-  description = "NEURAFLOK development environment";
+  description = "Programming with anything development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -110,7 +110,7 @@
         in
         {
           node-modules = nodeModules;
-          native-runtime = pkgs.runCommand "neuraflok-native-runtime" {
+          native-runtime = pkgs.runCommand "programming-with-anything-native-runtime" {
             nativeBuildInputs = [ nodejs ];
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.vips ];
           } ''

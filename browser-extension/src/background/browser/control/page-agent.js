@@ -1,6 +1,6 @@
 // Chromium serializes this function into the isolated world, so its page helpers stay self-contained.
 export function browserPage(operation, args) {
-  const key = '__neuraflokBrowserControl';
+  const key = '__programmingWithAnythingBrowserControl';
   const legacyKey = '__neuralJamBrowserControl';
   // Inspection must not overwrite another caller's interactive references or overlay.
   const inspection = operation === 'inspect';

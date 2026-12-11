@@ -1,4 +1,4 @@
-const PREVIEW_HEIGHT_KEY = 'neuraflok.file-preview-height';
+const PREVIEW_HEIGHT_KEY = 'programming-with-anything.file-preview-height';
 const PREVIEW_MIN_HEIGHT = 140;
 
 export function attachFilePreviewResize(body: HTMLElement, pane: HTMLElement, preview: HTMLElement, handle: HTMLElement): void {

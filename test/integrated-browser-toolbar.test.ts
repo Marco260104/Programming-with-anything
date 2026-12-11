@@ -65,7 +65,7 @@ describe('integrated browser toolbar', () => {
     expect(document.getElementById('extensionFallback')!.hidden).toBe(true);
     expect(document.getElementById('extensionStatus')!.dataset.state).toBe('connected');
     expect(document.getElementById('extensionAnnouncement')!.textContent).toBe('Browser extension status connected');
-    expect(document.getElementById('extensionControl')!.getAttribute('aria-label')).toBe('NEURAFLOK extension, connected');
+    expect(document.getElementById('extensionControl')!.getAttribute('aria-label')).toBe('Programming with anything extension, connected');
 
     back.click();
     forward.click();
@@ -111,7 +111,7 @@ describe('integrated browser toolbar', () => {
     expect(document.getElementById('extensionMark')!.hidden).toBe(true);
     expect(document.getElementById('extensionFallback')!.hidden).toBe(false);
     expect(document.getElementById('extensionStatus')!.dataset.state).toBe('unknown');
-    expect(document.getElementById('extensionControl')!.getAttribute('aria-label')).toBe('NEURAFLOK extension, unknown');
+    expect(document.getElementById('extensionControl')!.getAttribute('aria-label')).toBe('Programming with anything extension, unknown');
 
     publish!(toolbarState({ tabs: [], navigation: { back: true, forward: true, loading: false } }));
     expect(document.querySelectorAll('.browser-tab')).toHaveLength(0);

@@ -21,7 +21,7 @@ import {
 let directory: string;
 
 beforeEach(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'neuraflok-image-storage-'));
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'programming-with-anything-image-storage-'));
   initSessionStore(directory);
 });
 

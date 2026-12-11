@@ -46,7 +46,7 @@ export function createIntegratedBrowserProviderPages(runtime: Runtime) {
   async function revealProviderConversation(provider: WebProviderId, conversationId: string): Promise<boolean> {
     if (providerForConversationId(conversationId) !== provider) return false;
     await runtime.start();
-    const sessionKey = provider === 'deepseek' ? 'neuraflok.providerSession' : `neuraflok.session.${provider}`;
+    const sessionKey = provider === 'deepseek' ? 'programming-with-anything.providerSession' : `programming-with-anything.session.${provider}`;
     const legacyKey = provider === 'deepseek' ? 'neuraljam.providerSession' : `neuraljam.session.${provider}`;
     const readBinding = `(() => { try { const value = sessionStorage.getItem(${JSON.stringify(sessionKey)}); return value === null ? sessionStorage.getItem(${JSON.stringify(legacyKey)}) : value; } catch { return null; } })()`;
     for (const tab of runtime.model.query({})) {

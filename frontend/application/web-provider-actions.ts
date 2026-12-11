@@ -47,11 +47,11 @@ export function initWebProviderActions(dependencies: WebProviderActionsDependenc
     const value = target.dataset.modelPickWeb ?? target.dataset.modelConnect ?? target.dataset.modelDisconnect;
     if (!isWebProviderId(value)) return;
     if (target.dataset.modelDisconnect) {
-      if (!window.confirm(t('Remove the saved {0} session from NEURAFLOK?', [WEB_PROVIDERS[value].label]))) return;
+      if (!window.confirm(t('Remove the saved {0} session from Programming with anything?', [WEB_PROVIDERS[value].label]))) return;
       void run(api.disconnectWebProvider(value)).then((next) => {
         if (!next) return;
         apply(next);
-        toast(t('{0} disconnected from NEURAFLOK.', [WEB_PROVIDERS[value].label]));
+        toast(t('{0} disconnected from Programming with anything.', [WEB_PROVIDERS[value].label]));
         $<HTMLDetailsElement>('chatModelPicker').open = false;
       });
       return;
@@ -129,11 +129,11 @@ export function initWebProviderActions(dependencies: WebProviderActionsDependenc
     button.addEventListener('click', async () => {
       const value = button.dataset.disconnectProvider;
       if (!isWebProviderId(value)) return;
-      if (!window.confirm(t('Remove the saved {0} session from NEURAFLOK?', [WEB_PROVIDERS[value].label]))) return;
+      if (!window.confirm(t('Remove the saved {0} session from Programming with anything?', [WEB_PROVIDERS[value].label]))) return;
       const next = await run(api.disconnectWebProvider(value));
       if (next) {
         apply(next);
-        toast(t('{0} disconnected from NEURAFLOK.', [WEB_PROVIDERS[value].label]));
+        toast(t('{0} disconnected from Programming with anything.', [WEB_PROVIDERS[value].label]));
       }
     });
   }
