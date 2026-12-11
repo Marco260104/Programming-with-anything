@@ -21,10 +21,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 - Mobile access lists the signed-in devices and can sign one or all of them out, turns itself off after a chosen idle time (or never), and tells the computer when a phone signs in or a wrong key is used. Tunnels left by a forced close are stopped on the next start.
 - The mobile site shows what each edit changed (files, added and removed lines), can search, rename and delete chats, and has a light theme that follows the phone or is picked from the menu.
 - Typing `/` in the composer opens the skills menu, filtered as you type; arrows, Enter or Tab and Esc work from the keyboard.
+- The mobile site opens in the desktop app's language instead of the phone's, and reloads to follow it when the language changes on the computer.
 
 ### Removed
 
 - The Electron app, the browser companion extension, the integrated browser, provider sessions and API connections.
+- Leftovers no screen uses any more: the unused plan-only prompt, unread fields and helpers, two unused logo files and the Electron-era `DESIGN.md`.
 
 ## [0.1.18] - 2026-10-31
 

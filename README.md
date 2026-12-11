@@ -48,23 +48,95 @@
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-59636e?style=flat-square" alt="Built with Rust and egui">
 </p>
 
+> [!WARNING]
+> **Use AI models responsibly.** The app only moves text between you and the chat you pick, but every provider has its own terms and limits. Sending a very high volume of requests, running long loops without breaks or sharing one account among many people can get the account rate-limited, suspended or banned. Space out your requests, stay within each provider's limits and follow its terms of use.
+
 ## How it works
 
 1. **Add a project folder.** Each project holds as many chats as you need.
 2. **Ask for something.** The app builds the full prompt: working instructions, the project tree, `AGENTS.md`, any skills you mention with `/name`, the response format, and your request. In an existing chat it also adds a summary of the earlier conversation; a new chat starts without one.
 3. **Copy it into any AI chat** (DeepSeek, ChatGPT, Claude, Kimi, Qwen, a local model…).
-4. **Paste the reply back.** The app reads the agent's tool calls — `read`, `find`, `apply_patch`, `exec_command`, `update_plan` — and runs them in the project.
+4. **Paste the reply back.** The app reads the agent's tool calls and runs them in the project.
 5. **Copy the results back** to the agent and repeat until it answers without tools.
 
-### Access levels
+```mermaid
+sequenceDiagram
+    actor You
+    participant App as Programming with anything
+    participant Chat as Any AI chat
+    participant Project as Project folder
+    You->>App: Request
+    App->>App: Build the prompt (instructions, tree, AGENTS.md, skills, summary)
+    App-->>You: Prompt ready to copy
+    You->>Chat: Paste the prompt
+    Chat-->>You: Reply with tool calls
+    You->>App: Paste the reply
+    App->>Project: read · find · apply_patch · exec_command
+    Project-->>App: Results
+    App-->>You: Results ready to copy
+    Note over You,Chat: Repeat until the agent answers without tools
+```
 
-| Mode | Behaviour |
-| --- | --- |
-| **Full access** | Edits files and runs commands without asking. |
-| **Run with approval** (default) | Every edit and command shows its diff or command line and waits for *Approve* or *Skip*. |
-| **Read only** | Only `read` and `find` run; edits and commands are refused and the agent is told why. |
+### Tools and access levels
+
+The agent asks for actions with `programming-with-anything-tool` blocks. What runs depends on the access level you pick in the composer:
+
+| Tool | What it does | Full access | Run with approval (default) | Read only |
+| --- | --- | :---: | :---: | :---: |
+| `read` | Reads files or lists a folder | ✅ | ✅ | ✅ |
+| `find` | Searches file names or contents | ✅ | ✅ | ✅ |
+| `update_plan` | Shows the agent's step list | ✅ | ✅ | ✅ |
+| `apply_patch` | Creates, edits or deletes files | ✅ | Asks first | ❌ |
+| `exec_command` | Runs a shell command in the project | ✅ | Asks first | ❌ |
+
+*Asks first* shows the diff or the command line and waits for **Approve** or **Skip**. In read-only mode the agent is told why an edit or command was refused.
 
 File tools are confined to the project folder (`/workspace`), refuse `..` and `.git`, and validate every patch target before writing.
+
+### Architecture
+
+A single native binary with no account, telemetry or background service. Everything stays on your computer unless you paste it somewhere yourself or turn on mobile access.
+
+```mermaid
+flowchart LR
+    UI["Desktop UI<br/>(egui)"] --> Flow["Exchange flow"]
+    Flow --> Prompt["Prompt builder<br/>tree · AGENTS.md · skills · summary"]
+    Flow --> Tools["Tool runner<br/>read · find · patch · command"]
+    Tools --> Folder[("Project folder")]
+    UI --> Store[("workspace.json<br/>projects · chats · settings")]
+    UI --> Mobile["Mobile server<br/>127.0.0.1"]
+    Mobile <-->|"encrypted tunnel"| Phone["Phone browser"]
+```
+
+| Part | Module | Role |
+| --- | --- | --- |
+| Interface | `app.rs`, `widgets.rs`, `theme.rs` | Window, sidebar, chats, composer, files, terminal, settings |
+| Exchange | `flow.rs`, `exchange.rs` | Builds each prompt and decides which steps run |
+| Tools | `actions.rs`, `terminal.rs` | Runs `read`, `find`, `apply_patch` and `exec_command` inside the project |
+| Storage | `history.rs` | Saves projects, chats and settings locally |
+| Skills | `skills.rs` | Finds `SKILL.md` skills on the computer and in the project |
+| Mobile | `mobile/`, `app/mobile_view.rs` | Optional phone access over a temporary tunnel |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the details.
+
+### Mobile access
+
+**Mobile access** in the top bar opens a temporary Cloudflare tunnel to a small site where your phone works with the same projects and chats. The phone opens in the same language as the desktop app.
+
+```mermaid
+flowchart LR
+    Phone["Phone"] -->|"HTTPS"| CF["Cloudflare quick tunnel<br/>random *.trycloudflare.com"]
+    CF --> Local["Local server<br/>127.0.0.1 only"]
+    Local --> App["Desktop app"]
+```
+
+| Layer | How it is protected |
+| --- | --- |
+| Sign-in | One-time key, proved with HMAC over a single-use challenge, so the key never crosses the network |
+| Traffic | Every request and reply is end-to-end encrypted with AES-256-GCM; Cloudflare only sees ciphertext |
+| Attempts | The site shows the tries left; too many wrong keys lock the sign-in |
+| Devices | The desktop lists signed-in phones and can sign each one out |
+| Lifetime | Turns off after the idle time you choose (or never), when you stop it, or when the app closes |
 
 ### Also included
 

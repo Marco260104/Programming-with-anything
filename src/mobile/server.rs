@@ -45,6 +45,15 @@ fn index() -> &'static str {
     })
 }
 
+/// The page in the desktop app's language, so the phone always matches the computer.
+fn page(spanish: bool) -> std::borrow::Cow<'static, str> {
+    if spanish {
+        index().into()
+    } else {
+        index().replacen("<html lang=\"es\">", "<html lang=\"en\">", 1).into()
+    }
+}
+
 const SECURITY_HEADERS: &str = "X-Content-Type-Options: nosniff\r\n\
 X-Frame-Options: DENY\r\n\
 Referrer-Policy: no-referrer\r\n\
@@ -62,6 +71,8 @@ pub struct Shared {
     bridge: mpsc::Sender<Call>,
     ctx: egui::Context,
     connections: AtomicUsize,
+    /// Whether the desktop app is in Spanish; read each time the page is served.
+    spanish: Arc<AtomicBool>,
 }
 
 pub struct Server {
@@ -71,7 +82,7 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(key: &str, bridge: mpsc::Sender<Call>, ctx: egui::Context) -> std::io::Result<Self> {
+    pub fn start(key: &str, bridge: mpsc::Sender<Call>, ctx: egui::Context, spanish: Arc<AtomicBool>) -> std::io::Result<Self> {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Shared {
@@ -81,6 +92,7 @@ impl Server {
             bridge,
             ctx,
             connections: AtomicUsize::new(0),
+            spanish,
         });
         let stop = Arc::new(AtomicBool::new(false));
         let (thread_shared, thread_stop) = (shared.clone(), stop.clone());
@@ -293,7 +305,10 @@ fn handle(shared: &Shared, stream: TcpStream) {
 
     if request.method == "GET" {
         match request.path.as_str() {
-            "/" | "/index.html" => return serve(&stream, "text/html; charset=utf-8", index().as_bytes()),
+            "/" | "/index.html" => {
+                let page = page(shared.spanish.load(Ordering::Relaxed));
+                return serve(&stream, "text/html; charset=utf-8", page.as_bytes());
+            }
             "/app.js" => return serve(&stream, "text/javascript; charset=utf-8", SCRIPT.as_bytes()),
             "/app.css" => return serve(&stream, "text/css; charset=utf-8", STYLE.as_bytes()),
             "/logo.png" => return serve(&stream, "image/png", LOGO),
@@ -553,6 +568,13 @@ mod tests {
     }
 
     #[test]
+    fn the_page_uses_the_desktop_language() {
+        assert!(page(true).starts_with("<!doctype html>\n<html lang=\"es\">"));
+        assert!(page(false).starts_with("<!doctype html>\n<html lang=\"en\">"));
+        assert!(page(false).contains("id=\"intro\""));
+    }
+
+    #[test]
     fn device_labels_name_the_phone_and_browser() {
         assert_eq!(device_label("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"), "Android · Chrome");
         assert_eq!(device_label("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"), "iPhone · Safari");
@@ -564,7 +586,7 @@ mod tests {
     fn login_challenge_session_and_guards_work_end_to_end() {
         let key = crate::mobile::auth::new_key();
         let (tx, rx) = mpsc::channel::<Call>();
-        let server = Server::start(&key, tx, egui::Context::default()).unwrap();
+        let server = Server::start(&key, tx, egui::Context::default(), Arc::new(AtomicBool::new(true))).unwrap();
         // Stand-in for the window: answers every call, and echoes what it was sent.
         std::thread::spawn(move || {
             for call in rx {
@@ -669,7 +691,7 @@ mod tests {
     fn live_tunnel() {
         let key = crate::mobile::auth::new_key();
         let (tx, rx) = mpsc::channel::<Call>();
-        let server = Server::start(&key, tx, egui::Context::default()).unwrap();
+        let server = Server::start(&key, tx, egui::Context::default(), Arc::new(AtomicBool::new(true))).unwrap();
         std::thread::spawn(move || {
             for call in rx {
                 let answer = match call.command {

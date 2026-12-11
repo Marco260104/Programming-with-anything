@@ -16,6 +16,7 @@ use eframe::egui;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,8 @@ pub struct MobileAccess {
     calls: Receiver<Call>,
     sender: Sender<Call>,
     last_check: Instant,
+    /// The desktop app's language, shared with the server so the phone uses it too.
+    spanish: Arc<AtomicBool>,
 }
 
 impl Default for MobileAccess {
@@ -79,6 +82,7 @@ impl Default for MobileAccess {
             calls,
             sender,
             last_check: Instant::now(),
+            spanish: Arc::new(AtomicBool::new(true)),
         }
     }
 }
@@ -118,6 +122,11 @@ impl MobileAccess {
     }
 
     /// The phones signed in now.
+    /// Keep the phone in the desktop app's language.
+    pub fn set_spanish(&self, spanish: bool) {
+        self.spanish.store(spanish, Ordering::Relaxed);
+    }
+
     pub fn devices(&self) -> Vec<Device> {
         self.with_auth(|a| a.devices()).unwrap_or_default()
     }
@@ -168,8 +177,14 @@ impl MobileAccess {
         let key = auth::new_key();
         self.key = Some(key.clone());
         *self.status.lock().unwrap() = Status::Starting(Stage::Checking);
-        let (status, live, current, sender, ctx) =
-            (self.status.clone(), self.live.clone(), self.generation.clone(), self.sender.clone(), ctx.clone());
+        let (status, live, current, sender, ctx, spanish) = (
+            self.status.clone(),
+            self.live.clone(),
+            self.generation.clone(),
+            self.sender.clone(),
+            ctx.clone(),
+            self.spanish.clone(),
+        );
         let _ = std::thread::Builder::new().name("mobile-start".into()).spawn(move || {
             let still_wanted = || *current.lock().unwrap() == generation;
             let progress = |stage: Stage| {
@@ -182,7 +197,7 @@ impl MobileAccess {
                 let dir = tools_dir().ok_or("No user data folder for cloudflared.")?;
                 let program = tunnel::ensure(&dir, &progress)?;
                 progress(Stage::Starting);
-                let server = server::Server::start(&key, sender, ctx.clone()).map_err(|e| format!("Local server: {e}"))?;
+                let server = server::Server::start(&key, sender, ctx.clone(), spanish).map_err(|e| format!("Local server: {e}"))?;
                 progress(Stage::Connecting);
                 let mut tunnel = tunnel::Tunnel::open(&program, server.port)?;
                 server.set_public_url(&tunnel.url);

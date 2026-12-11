@@ -4,7 +4,8 @@
 'use strict';
 (() => {
   const $ = (id) => document.getElementById(id);
-  const es = (navigator.language || '').toLowerCase().startsWith('es');
+  // The server writes the desktop app's language into <html lang>.
+  const es = document.documentElement.lang === 'es';
   const T = {
     keyLabel: ['Clave de acceso', 'Access key'],
     enter: ['Entrar', 'Sign in'],
@@ -90,7 +91,6 @@
     if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace('{' + a + '}', b);
     return s;
   };
-  if (!es) document.documentElement.lang = 'en';
   document.querySelectorAll('[data-i18n]').forEach((n) => { n.textContent = t(n.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((n) => { n.placeholder = t(n.dataset.i18nPlaceholder); });
 
@@ -380,6 +380,8 @@
   }
   async function loadState() {
     const st = await api('/api/state');
+    // The desktop app changed language: reload to match it (the session is kept).
+    if (st.lang && st.lang !== document.documentElement.lang) { location.reload(); return; }
     S.projects = st.projects || [];
     S.access = st.access;
     if (!S.project || !S.projects.some((p) => p.id === S.project)) {

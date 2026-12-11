@@ -47,6 +47,7 @@ pub struct App {
     files_open: bool,
     terminal_open: bool,
     composer: String,
+    plan_mode: bool,
     reply: String,
     review: Option<Review>,
     terminal: Terminal,
@@ -97,6 +98,7 @@ impl App {
             files_open: false,
             terminal_open: false,
             composer: String::new(),
+            plan_mode: false,
             reply: String::new(),
             review: None,
             terminal: Terminal::default(),
@@ -305,9 +307,10 @@ impl App {
             self.notify(self.t("Primero agrega o elige una carpeta de proyecto.", "Add or choose a project folder first."));
             return;
         };
-        let Some(packet) = self.begin_turn(&project_id, &request) else { return };
+        let Some(packet) = self.begin_turn(&project_id, &request, self.plan_mode) else { return };
         ctx.copy_text(packet);
         self.composer.clear();
+        self.plan_mode = false;
         self.notify(self.t(
             "Prompt copiado. Pégalo en tu agente y trae su respuesta.",
             "Prompt copied. Paste it into your agent and bring back its reply.",
@@ -316,7 +319,7 @@ impl App {
 
     /// Start a request in the selected chat of `project_id` (a new chat when none is
     /// selected) and return the packet to copy. Shared by the composer and mobile access.
-    fn begin_turn(&mut self, project_id: &str, request: &str) -> Option<String> {
+    fn begin_turn(&mut self, project_id: &str, request: &str, plan: bool) -> Option<String> {
         if request.is_empty() {
             return None;
         }
@@ -338,7 +341,7 @@ impl App {
             .collect();
         let chosen = crate::exchange::skills_for_request(request, None, &skills);
         let chat = self.chat_mut(project_id, &chat_id)?;
-        let packet = flow::start_request(chat, &root, request, access, language, &instructions, &chosen);
+        let packet = flow::start_request(chat, &root, request, access, plan, language, &instructions, &chosen);
         self.reply.clear();
         self.review = None;
         self.prompt_open = false;
@@ -363,7 +366,7 @@ impl App {
             ReplyOutcome::Final => {
                 self.review = None;
             }
-            ReplyOutcome::Incomplete(_) => {
+            ReplyOutcome::Incomplete => {
                 self.review = None;
                 self.notify(self.t(
                     "La respuesta tenía un bloque de herramienta incompleto. Copia el aviso y envíalo al agente.",
@@ -993,6 +996,16 @@ impl App {
                 }
             }
         }
+        if flow::plan_ready(&chat)
+            && widgets::text_button(ui, &p, self.t("Aprobar y ejecutar plan", "Approve and execute plan"), true, Some(ph::CHECK)).clicked()
+            && let Some(project) = self.ws.selected_project.clone()
+        {
+            let request = flow::plan_approval(es);
+            if let Some(packet) = self.begin_turn(&project, request, false) {
+                ui.ctx().copy_text(packet);
+                self.notify(self.t("Plan aprobado. Prompt copiado para continuar.", "Plan approved. Prompt copied to continue."));
+            }
+        }
         // A reply under review: each tool step with Approve / Skip where needed.
         if self.review.as_ref().is_some_and(|r| Some(&r.chat) == self.ws.selected_chat.as_ref()) {
             self.review_card(ui);
@@ -1297,6 +1310,12 @@ impl App {
                                     self.composer.push_str(&format!("/workspace/{path} "));
                                 }
                             });
+                            if widgets::footer_chip_with_active_fill(ui, &p, ph::LIST_CHECKS, self.t("Plan", "Plan"), self.plan_mode, Palette::mix(p.ink, p.hover, 0.12))
+                                .on_hover_text(self.t("Planificar antes de ejecutar", "Plan before executing"))
+                                .clicked()
+                            {
+                                self.plan_mode = !self.plan_mode;
+                            }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.add_space(12.0);
                                 let can_send = !self.composer.trim().is_empty();
@@ -1585,7 +1604,7 @@ impl App {
                     .max_height(ui.available_height() - preview_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        if let Some(file) = file_tree(ui, &p, &root, &root, 0) {
+                        if let Some(file) = file_tree(ui, &p, &root, 0) {
                             let text = std::fs::read(&file)
                                 .map(|bytes| {
                                     if bytes.contains(&0) {
@@ -1873,7 +1892,7 @@ fn patch_view(ui: &mut Ui, p: &Palette, text: &str) {
 }
 
 /// A lazily expanded folder tree. Returns a file the person clicked.
-fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) -> Option<PathBuf> {
+fn file_tree(ui: &mut Ui, p: &Palette, dir: &Path, depth: usize) -> Option<PathBuf> {
     const SKIP: &[&str] = &[".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "out"];
     let mut entries: Vec<_> = std::fs::read_dir(dir).ok()?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().to_lowercase()));
@@ -1891,7 +1910,7 @@ fn file_tree(ui: &mut Ui, p: &Palette, root: &Path, dir: &Path, depth: usize) ->
                 .default_open(false)
                 .show(ui, |ui| {
                     if depth < 12
-                        && let Some(file) = file_tree(ui, p, root, &path, depth + 1)
+                        && let Some(file) = file_tree(ui, p, &path, depth + 1)
                     {
                         clicked = Some(file);
                     }
