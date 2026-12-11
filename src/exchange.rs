@@ -272,15 +272,21 @@ fn prepare_packet(
         tree,
         request: request.to_owned(),
         summary,
-        response_style: if project_root.is_some() {
-            RESPONSE_STYLE.to_owned()
-        } else {
-            String::new()
+        response_style: match (project_root.is_some(), mode) {
+            (true, PacketMode::Work) => format!("{WORK_REPLY_CONTRACT}\n\n{RESPONSE_STYLE}"),
+            (true, _) => RESPONSE_STYLE.to_owned(),
+            (false, _) => String::new(),
         },
     }
 }
 
-const RESPONSE_STYLE: &str = "FINAL RESPONSE STYLE: Answer the user's current question naturally and directly in the configured language. Keep it concise. For a structured answer or project overview with several features, use real Markdown headings and bullet lists: give a short summary, then group the features under a heading instead of leaving each one as a plain paragraph. Keep simple answers as concise prose. Do not provide an audit report, tool transcript, command output, or file path list unless the user asks for those details. State only useful results and limitations; never invent work.";
+pub const WORK_REPLY_CONTRACT: &str = "REQUIRED REPLY FORMAT FOR PROJECT ACTIONS:\n\
+Your reply will be pasted into a separate desktop app. The app runs the actions described in your text. You do not call or need any tools in WhatsApp or in this chat.\n\
+When asked to create or change files, output only plain-text blocks with three lines: <programming-with-anything-tool>, a valid JSON object with name and arguments, and </programming-with-anything-tool>. Start the response with the opening tag. Use apply_patch for file changes and read if you first need the existing file contents. Encode newlines inside JSON strings as \\n. Put all source code inside the patch string.\n\
+Do not add headings, explanations, a code fence around the tags, or instructions for the user to save the files. Skill instructions guide the content of the files. This reply format takes precedence over any response style prescribed by a skill.\n\
+Wait for the desktop app's results before you report changes. Use ordinary prose if the user only asks a question or if you are giving a final answer after the app has returned results.";
+
+const RESPONSE_STYLE: &str = "FINAL RESPONSE STYLE: Apply this only when no tool call is required. Answer the user's current question naturally and directly in the configured language. Keep it concise. For a structured answer or project overview with several features, use real Markdown headings and bullet lists: give a short summary, then group the features under a heading instead of leaving each one as a plain paragraph. Keep simple answers as concise prose. Do not provide an audit report, tool transcript, command output, or file path list unless the user asks for those details. State only useful results and limitations; never invent work.";
 
 fn project_contract(language_rule: &str) -> String {
     format!(
@@ -304,14 +310,12 @@ Application-generated setup acknowledgements and hidden context checks are inter
 }
 
 fn work_tools() -> &'static str {
-    "You are working in this local workspace. Local Core tools run only when you emit a tool block.\n\
-Only these listed Core tools exist here. Desktop, agents, session_finish and code-mode exec are not available on this executor.\n\
+    "This is a text handoff to Programming with anything. Write action descriptions in your reply. The user pastes that reply into the desktop app, which runs the actions in the selected project.\n\
 Selected project directory: /workspace. Keep task work there. Approved roots: /workspace.\n\
-read takes a programming-with-anything-tool fence {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/file\"]}}. Prefer read on the project folder. Do not run rg; it is not on this PowerShell PATH.\n\
-exec_command takes a programming-with-anything-tool fence {\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"Get-ChildItem -Name\",\"workdir\":\"/workspace\"}}. Set workdir to the virtual project path. Never put /workspace inside cmd; use relative paths such as lib/index.js.\n\
+Use read on the project folder to inspect it. Do not run rg; it is not on this PowerShell PATH.\n\
+For exec_command, set workdir to the virtual project path. Never put /workspace inside cmd; use relative paths such as lib/index.js.\n\
 Do not write PowerShell with $ in cmd; this chat renders $ as math and corrupts the command. Do not pipe to head, wc, cat, or ls.\n\
-To create or edit files, emit a complete programming-with-anything-tool fence calling apply_patch under /workspace. Pasting source in the chat does not write files.\n\
-Do not write planning sentences such as Let me or We need. On the user task, first output must be a complete programming-with-anything-tool fence. If the user asked a question, answer after tools with no fence. Only apply_patch when they asked to change files.\n\
+To create or edit files, call apply_patch under /workspace. Put all source code inside its patch argument, with + at the start of every added line. Use one Add File section per requested new file.\n\
 Available tools:\n\
 - read(paths): Read project files or list a directory. Optional start_line, end_line, and max_bytes. paths is an array.\n\
 - find(query): Search file names or contents. Optional path, mode (name or content), include, exclude, case_sensitive, regex, and max_results.\n\
@@ -331,17 +335,18 @@ Patch grammar (apply_patch argument \"patch\"):\n\
 -old line\n\
 +new line\n\
 *** End Patch\n\
-To call a tool, reply with one or more complete fenced blocks and no user-facing answer on that turn:\n\
-```programming-with-anything-tool\n\
+To request an action, reply with one or more complete plain-text blocks and no prose:\n\
+<programming-with-anything-tool>\n\
 {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/example.txt\"]}}\n\
-```\n\
-```programming-with-anything-tool\n\
+</programming-with-anything-tool>\n\
+<programming-with-anything-tool>\n\
 {\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"Get-ChildItem -Name\",\"workdir\":\"/workspace\"}}\n\
-```\n\
-```programming-with-anything-tool\n\
-{\"name\":\"apply_patch\",\"arguments\":{\"patch\":\"*** Begin Patch\\n*** Add File: /workspace/hello.txt\\n+hello\\n*** End Patch\"}}\n\
-```\n\
-You will receive a programming-with-anything-result fence with that tool's output. After tools finish, answer the user with no fence unless another tool call is required.\n\
+</programming-with-anything-tool>\n\
+Example of the plain-text form for creating an HTML file:\n\
+<programming-with-anything-tool>\n\
+{\"name\":\"apply_patch\",\"arguments\":{\"patch\":\"*** Begin Patch\\n*** Add File: /workspace/index.html\\n+<!doctype html>\\n+<html lang=\\\"es\\\"><head><title>Proyecto</title></head><body><h1>Proyecto</h1></body></html>\\n*** End Patch\"}}\n\
+</programming-with-anything-tool>\n\
+The user will paste a programming-with-anything-result block from the desktop app. After that, return another action block if needed, or give the final answer.\n\
 Final answer: respond naturally, directly, and concisely to the user's request in the configured language. For a structured answer or project overview with several features, use real Markdown headings and bullet lists: give a short summary, then group the features under a heading instead of leaving each one as a plain paragraph. Keep simple answers as concise prose. Do not include tool transcripts, raw outputs, implementation notes, or unrelated details."
 }
 

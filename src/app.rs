@@ -614,15 +614,16 @@ impl App {
             .show(ctx, |ui| {
                 ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.line);
                 // Brand row with refresh and search.
+                ui.add_space(3.0);
                 ui.horizontal(|ui| {
-                    ui.add_space(4.0);
+                    ui.add_space(8.0);
                     // The wordmark with the "WITH ANYTHING" slogan, in the theme's ink.
                     let wordmark = if p.dark {
                         egui::include_image!("../assets/wordmark-dark.png")
                     } else {
                         egui::include_image!("../assets/wordmark-light.png")
                     };
-                    ui.add(egui::Image::new(wordmark).fit_to_exact_size(egui::vec2(136.0, 136.0 * 251.0 / 1200.0)))
+                    ui.add(egui::Image::new(wordmark).fit_to_exact_size(egui::vec2(130.0, 130.0 * 251.0 / 1200.0)))
                         .on_hover_text("Programming with anything");
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
