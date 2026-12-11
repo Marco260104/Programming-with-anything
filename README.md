@@ -5,7 +5,6 @@
   </picture>
 </p>
 
-<h1 align="center">Programming with anything</h1>
 
 <table align="center">
   <tr>
