@@ -10,6 +10,7 @@ use std::{
 };
 
 const LEGACY_UNGROUPED: &str = "legacy-ungrouped";
+/// Data folder of the pre-rename Electron releases; read only to import old history.
 const LEGACY_FOLDER: &str = "neuraflok";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]

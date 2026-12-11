@@ -751,6 +751,8 @@ fn is_transport(text: &str) -> bool {
                 '>' | '*' | '_' | '`' | '"' | '\'' | '.' | '!' | '?'
             )
     });
+    // Setup markers from earlier releases (including the pre-rename ones) stay recognised
+    // so imported chats summarise cleanly.
     matches!(
         acknowledgement,
         "PROGRAMMING_WITH_ANYTHING_READY" | "NEURAFLOK_READY" | "NEURAL_JAM_READY"
