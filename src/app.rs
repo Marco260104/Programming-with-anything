@@ -1565,7 +1565,7 @@ impl App {
                     });
 
                     section(ui, &p, self.t("Historial anterior", "Previous history"), |ui| {
-                        ui.label(RichText::new(self.t("Importa proyectos y chats de la versión Electron (NEURAFLOK).", "Import projects and chats from the Electron version (NEURAFLOK).")).font(theme::ui(px(11.0))).color(p.faint));
+                        ui.label(RichText::new(self.t("Importa proyectos y chats de la versión anterior (Electron).", "Import projects and chats from the previous (Electron) version.")).font(theme::ui(px(11.0))).color(p.faint));
                         ui.add_space(4.0);
                         let legacy = Store::legacy_dir();
                         let enabled = legacy.is_some() && self.store.is_some();
