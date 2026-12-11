@@ -12,6 +12,7 @@ mod skills;
 mod splash;
 mod terminal;
 mod theme;
+mod updater;
 mod widgets;
 
 use eframe::egui;
