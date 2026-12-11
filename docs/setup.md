@@ -4,7 +4,7 @@
 
 ## Quick start
 
-1. Run Programming with anything.
+1. Run `Programming-with-anything-Setup-x64.exe` (installs per user, no administrator rights) and open the app from the Start menu or desktop. Uninstall it from **Settings → Apps**; your projects and chats are kept.
 2. Select **+** next to **Proyectos / Projects** and choose a project folder.
 3. Choose an access level in the composer: **Full access**, **Run with approval** or **Read only**.
 4. Write a request and send it. The full prompt is copied to the clipboard.

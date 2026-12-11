@@ -16,6 +16,15 @@ Programming with anything is a single native Rust binary built with [eframe/egui
 | `skills.rs` | Discovers `SKILL.md` skills on the computer and in the project. |
 | `history.rs` | Persistent workspace (projects → chats → messages, settings, imported skills), atomic saves, single-instance lock, legacy import. |
 | `terminal.rs` | A simple piped shell for the terminal panel. |
+| `splash.rs` | Launch animation: rasterizes each glyph of `brand/intro.svg` with resvg and replays the original CSS keyframes. |
+
+## Installer (`installer/`)
+
+A second crate in the workspace builds `Programming-with-anything-Setup-x64.exe`, which embeds the release app. It installs per user to `%LOCALAPPDATA%\Programs\Programming-with-anything` (no administrator rights), creates Start menu and desktop shortcuts, and registers an uninstall entry under `HKCU`. The copied `uninstall.exe` removes the files, shortcuts and entry and keeps the user's workspace data. `scripts/build-installer.ps1` builds both crates and writes `dist/` with `SHA256SUMS.txt`.
+
+## Brand assets
+
+`brand/Logotipo.png` (mark) and `brand/Logotipo2.png` (wordmark with slogan) are the sources. `scripts/brand-assets.py` derives the light and dark variants and the app icon in `assets/`.
 
 ## The exchange
 

@@ -65,6 +65,12 @@ cargo test             # unit tests
 cargo build --release  # optimized binary in target/release/
 ```
 
+Build the Windows installer (writes `dist/Programming-with-anything-Setup-x64.exe`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+```
+
 Regenerate the third-party notices after changing dependencies:
 
 ```sh
