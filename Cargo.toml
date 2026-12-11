@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 eframe = { version = "0.33.3", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 egui_extras = { version = "0.33.3", default-features = false, features = ["image", "svg"] }
-egui-phosphor = { version = "0.11", default-features = false, features = ["regular", "fill"] }
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular", "fill"] }
 egui_commonmark = { version = "0.22", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 rfd = "0.18.0"
