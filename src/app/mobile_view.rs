@@ -368,6 +368,7 @@ impl App {
             (Stage::Verifying, if es { "Comprobando la descarga" } else { "Checking the download" }),
             (Stage::Starting, if es { "Iniciando" } else { "Starting" }),
             (Stage::Connecting, if es { "Creando el link" } else { "Creating the link" }),
+            (Stage::Publishing, if es { "Publicando el link" } else { "Publishing the link" }),
         ];
         let current = stages.iter().position(|(s, _)| *s == stage).unwrap_or(0);
         let time = ui.input(|i| i.time) as f32;

@@ -267,7 +267,8 @@
     const label = { full: t('fullShort'), approval: t('approvalShort'), read_only: t('readOnly') }[S.access] || '';
     $('access-label').textContent = label;
     $('access-icon').setAttribute('href', { full: '#i-shield-warn', approval: '#i-shield-check', read_only: '#i-eye' }[S.access] || '#i-shield-check');
-    $('access-btn').classList.toggle('warn', S.access === 'full');
+    $('access-btn').classList.toggle('full', S.access === 'full');
+    $('access-btn').classList.toggle('approval', S.access === 'approval');
     document.querySelectorAll('#access-menu button').forEach((b) => b.classList.toggle('on', b.dataset.access === S.access));
     $('empty-hint').textContent = t('noProjects');
     $('empty-hint').hidden = S.projects.length > 0;

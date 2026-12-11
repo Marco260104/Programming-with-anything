@@ -625,8 +625,12 @@ mod tests {
         let dir = crate::history::data_dir().unwrap().join("Programming-with-anything").join("tools");
         let program = super::super::tunnel::ensure(&dir, &|stage| println!("stage: {stage:?}")).unwrap();
         println!("cloudflared: {}", program.display());
-        let tunnel = super::super::tunnel::Tunnel::open(&program, server.port).unwrap();
+        let mut tunnel = super::super::tunnel::Tunnel::open(&program, server.port).unwrap();
         server.set_public_url(&tunnel.url);
+        println!("ISSUED: {}", tunnel.url);
+        let started = std::time::Instant::now();
+        let public = tunnel.wait_until_public(&|| true);
+        println!("PUBLIC: {public} after {:?}", started.elapsed());
         println!("URL: {}\nKEY: {key}\nLOCAL: http://127.0.0.1:{}", tunnel.url, server.port);
         std::thread::sleep(Duration::from_secs(seconds));
         drop(tunnel);

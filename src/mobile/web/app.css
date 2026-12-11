@@ -13,6 +13,8 @@
   --mute: #8e8e96;
   --red: #ff8f80;
   --red-wash: rgba(255, 110, 90, .12);
+  --orange: #f5a86b;
+  --yellow: #eccb6a;
   --live: #5fd38d;
   --ok: #7fd3a0;
   --r-sm: 10px;
@@ -204,7 +206,8 @@ details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280
 .chip svg { width: 15px; height: 15px; }
 .chip .caret { width: 13px; height: 13px; color: var(--mute); }
 .chip:hover, .chip[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
-.chip.warn { color: var(--red); background: var(--red-wash); border-color: transparent; }
+.chip.full { color: var(--orange); background: rgba(245, 168, 107, .12); border-color: rgba(245, 168, 107, .3); }
+.chip.approval { color: var(--yellow); background: rgba(236, 203, 106, .1); border-color: rgba(236, 203, 106, .28); }
 .slash-glyph { font: 700 14px/1 var(--mono); color: var(--ink); }
 .send { margin-left: auto; width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: #111; transition: background .15s, transform .15s var(--ease); }
 .send svg { stroke-width: 2.4; }
@@ -223,6 +226,8 @@ details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280
 .slash .muted { padding: 10px; }
 .access-menu button { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 10px; border-radius: var(--r-sm); }
 .access-menu button svg { margin-top: 2px; color: var(--soft); }
+.access-menu button[data-access="full"] svg { color: var(--orange); }
+.access-menu button[data-access="approval"] svg { color: var(--yellow); }
 .access-menu button span { display: grid; gap: 1px; }
 .access-menu b { font-size: 14.5px; font-weight: 600; }
 .access-menu small { color: var(--mute); font-size: 12.5px; }

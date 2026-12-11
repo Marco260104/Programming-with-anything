@@ -76,6 +76,7 @@ pub fn row_button(
 }
 
 /// A rounded pill with an optional leading icon and trailing caret (access picker, chips).
+/// `tint` gives it a colour of its own: (text and icon, fill, border).
 pub fn pill(
     ui: &mut Ui,
     p: &Palette,
@@ -83,9 +84,11 @@ pub fn pill(
     label: &str,
     caret: bool,
     filled: bool,
+    tint: Option<(Color32, Color32, Color32)>,
 ) -> Response {
+    let ink = tint.map_or(p.ink, |t| t.0);
     let font = theme::semibold(theme::px(11.5));
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), p.ink);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), ink);
     let mut width = galley.size().x + 20.0;
     if icon.is_some() {
         width += 22.0;
@@ -95,23 +98,26 @@ pub fn pill(
     }
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 32.0), Sense::click());
     let painter = ui.painter();
-    let fill = if response.hovered() {
-        p.hover
-    } else if filled {
-        p.sunk
-    } else {
-        Color32::TRANSPARENT
+    let fill = match tint {
+        Some((_, wash, _)) if filled => wash,
+        _ if response.hovered() => p.hover,
+        _ if filled => p.sunk,
+        _ => Color32::TRANSPARENT,
     };
     painter.rect_filled(rect, CornerRadius::same(theme::R_SM), fill);
     if filled {
-        painter.rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
+        let edge = match tint {
+            Some((_, _, edge)) => edge,
+            None => p.line,
+        };
+        painter.rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(1.0_f32, edge), StrokeKind::Inside);
     }
     let mut x = rect.left() + 10.0;
     if let Some(icon) = icon {
-        painter.text(egui::pos2(x + 8.0, rect.center().y), Align2::CENTER_CENTER, icon, theme::icon(16.0), p.ink);
+        painter.text(egui::pos2(x + 8.0, rect.center().y), Align2::CENTER_CENTER, icon, theme::icon(16.0), ink);
         x += 22.0;
     }
-    painter.galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, p.ink);
+    painter.galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink);
     if caret {
         painter.text(
             egui::pos2(rect.right() - 14.0, rect.center().y),

@@ -1365,7 +1365,7 @@ impl App {
             Access::Approval => (ph::SHIELD_CHECK, self.t("Ejecutar con aprobación", "Run with approval")),
             Access::ReadOnly => (ph::EYE, self.t("Solo lectura", "Read only")),
         };
-        let button = widgets::pill(ui, &p, Some(icon), label, true, true);
+        let button = widgets::pill(ui, &p, Some(icon), label, true, true, access_tint(&p, self.ws.settings.access));
         let options = [
             (Access::Full, ph::SHIELD_WARNING, self.t("Acceso completo", "Full access"), self.t("Edita archivos y ejecuta comandos sin preguntar.", "Edits files and runs commands without asking.")),
             (Access::Approval, ph::SHIELD_CHECK, self.t("Ejecutar con aprobación", "Run with approval"), self.t("Cada edición y comando espera tu aprobación.", "Every edit and command waits for your approval.")),
@@ -1387,7 +1387,8 @@ impl App {
                     if on {
                         ui.painter().rect_stroke(rect, CornerRadius::same(theme::R_SM), Stroke::new(1.0_f32, p.accent_edge), StrokeKind::Inside);
                     }
-                    ui.painter().text(egui::pos2(rect.left() + 17.0, rect.top() + 18.0), Align2::CENTER_CENTER, icon, theme::icon(17.0), p.ink);
+                    let tint = access_tint(&p, access).map_or(p.ink, |t| t.0);
+                    ui.painter().text(egui::pos2(rect.left() + 17.0, rect.top() + 18.0), Align2::CENTER_CENTER, icon, theme::icon(17.0), tint);
                     ui.painter().text(egui::pos2(rect.left() + 35.0, rect.top() + 18.0), Align2::LEFT_CENTER, title, theme::semibold(px(12.0)), p.ink);
                     ui.painter().text(egui::pos2(rect.left() + 35.0, rect.top() + 37.0), Align2::LEFT_CENTER, detail, theme::ui(px(10.5)), p.soft);
                     if on {
@@ -1402,6 +1403,19 @@ impl App {
             self.ws.settings.access = access;
             self.dirty = true;
         }
+    }
+}
+
+/// Full access in a soft orange and approval in yellow, for the dark and light
+/// themes: (text and icon, fill, border). Read only keeps the plain look.
+fn access_tint(p: &theme::Palette, access: Access) -> Option<(Color32, Color32, Color32)> {
+    let rgb = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    match (access, p.dark) {
+        (Access::Full, true) => Some((rgb(0xf5a86b), rgb(0x35241a), rgb(0x6a4529))),
+        (Access::Full, false) => Some((rgb(0xb45309), rgb(0xfff1e6), rgb(0xf1c9a5))),
+        (Access::Approval, true) => Some((rgb(0xeccb6a), rgb(0x332c15), rgb(0x66561f))),
+        (Access::Approval, false) => Some((rgb(0x8a6a00), rgb(0xfff8d6), rgb(0xe9d58a))),
+        (Access::ReadOnly, _) => None,
     }
 }
 

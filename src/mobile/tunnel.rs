@@ -29,6 +29,7 @@ pub enum Stage {
     Verifying,
     Starting,
     Connecting,
+    Publishing,
 }
 
 fn hidden(command: &mut Command) -> &mut Command {
@@ -188,10 +189,45 @@ pub fn ensure(dir: &Path, progress: &dyn Fn(Stage)) -> Result<PathBuf, String> {
     Ok(installed)
 }
 
+fn quick_curl() -> Command {
+    let mut command = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    command.args(["--fail", "--silent", "--proto", "=https", "--tlsv1.2", "--max-time", "8"]).stdin(Stdio::null()).stderr(Stdio::null());
+    hidden(&mut command);
+    command
+}
+
+/// The first IPv4 address public DNS has for `host`, asked over HTTPS.
+fn public_address(host: &str) -> Option<String> {
+    let output = quick_curl()
+        .args(["--header", "accept: application/dns-json"])
+        .arg(format!("https://cloudflare-dns.com/dns-query?name={host}&type=A"))
+        .output()
+        .ok()?;
+    first_a_record(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn first_a_record(json: &str) -> Option<String> {
+    let reply: serde_json::Value = serde_json::from_str(json).ok()?;
+    reply["Answer"].as_array()?.iter().find(|a| a["type"] == 1).and_then(|a| a["data"].as_str()).map(str::to_owned)
+}
+
+/// Whether the tunnel serves the site at `ip`, without a local DNS lookup.
+fn fetches(host: &str, ip: &str) -> bool {
+    quick_curl()
+        .args(["--output", if cfg!(windows) { "NUL" } else { "/dev/null" }, "--resolve"])
+        .arg(format!("{host}:443:{ip}"))
+        .arg(format!("https://{host}/manifest.webmanifest"))
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// A running quick tunnel. Dropping it stops `cloudflared`.
 pub struct Tunnel {
     child: Child,
     pub url: String,
+    /// Set once cloudflared reports a registered connection to Cloudflare's edge.
+    registered: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Tunnel {
@@ -232,12 +268,17 @@ impl Tunnel {
         .map_err(|e| format!("Could not start cloudflared: {e}"))?;
         let stderr = child.stderr.take().expect("piped stderr");
         let (tx, rx) = mpsc::channel();
+        let registered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = registered.clone();
         std::thread::spawn(move || {
             let pattern = Regex::new(r"https://[a-z0-9-]+\.trycloudflare\.com").expect("valid pattern");
             let mut sent = false;
             let mut log = Vec::new();
             // Keep reading after the URL so cloudflared never blocks on a full pipe.
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if line.contains("Registered tunnel connection") {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
                 if !sent {
                     if let Some(found) = pattern.find(&line) {
                         let _ = tx.send(Ok(found.as_str().to_owned()));
@@ -253,7 +294,7 @@ impl Tunnel {
             }
         });
         match rx.recv_timeout(Duration::from_secs(60)) {
-            Ok(Ok(url)) => Ok(Self { child, url }),
+            Ok(Ok(url)) => Ok(Self { child, url, registered }),
             Ok(Err(error)) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -265,6 +306,35 @@ impl Tunnel {
                 Err("Cloudflare did not open the tunnel within 60 seconds. Check the internet connection.".into())
             }
         }
+    }
+
+    /// Wait until the link answers from the internet. Cloudflare prints the
+    /// address a few seconds before its DNS record exists; a phone that opens it
+    /// that early gets "not found", and the network's resolver then remembers
+    /// that answer. So the name is looked up over Cloudflare's DNS-over-HTTPS
+    /// (never through this computer's resolver, which would cache the miss) and
+    /// the page is fetched through the tunnel at that address. Gives up after
+    /// 90 seconds and returns false, leaving the tunnel open.
+    pub fn wait_until_public(&mut self, still_wanted: &dyn Fn() -> bool) -> bool {
+        let Some(host) = self.url.strip_prefix("https://").map(str::to_owned) else { return false };
+        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+        // Asking DNS before the edge has the tunnel only earns a cached "not found".
+        while !self.registered.load(std::sync::atomic::Ordering::Relaxed) {
+            if std::time::Instant::now() >= deadline || !still_wanted() || !self.running() {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        while std::time::Instant::now() < deadline && still_wanted() && self.running() {
+            if let Some(ip) = public_address(&host) {
+                if fetches(&host, &ip) {
+                    return true;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        false
     }
 
     pub fn running(&mut self) -> bool {
@@ -299,6 +369,14 @@ mod tests {
         assert_eq!(published_digest(&release, "cloudflared-windows-amd64.exe").unwrap().1, "b".repeat(64));
         assert_eq!(published_digest(&release, "cloudflared-linux-amd64").unwrap().1, hash);
         assert!(published_digest(&release, "cloudflared-darwin-arm64.tgz").is_none());
+    }
+
+    #[test]
+    fn dns_answers_give_the_first_ipv4_address() {
+        let reply = r#"{"Status":0,"Answer":[{"name":"a.trycloudflare.com","type":5,"data":"x"},{"name":"a.trycloudflare.com","type":1,"TTL":300,"data":"104.16.230.132"}]}"#;
+        assert_eq!(first_a_record(reply).as_deref(), Some("104.16.230.132"));
+        assert_eq!(first_a_record(r#"{"Status":3}"#), None);
+        assert_eq!(first_a_record("not json"), None);
     }
 
     #[test]

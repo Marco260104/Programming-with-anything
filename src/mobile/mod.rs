@@ -148,8 +148,14 @@ impl MobileAccess {
                 progress(Stage::Starting);
                 let server = server::Server::start(&key, sender, ctx.clone()).map_err(|e| format!("Local server: {e}"))?;
                 progress(Stage::Connecting);
-                let tunnel = tunnel::Tunnel::open(&program, server.port)?;
+                let mut tunnel = tunnel::Tunnel::open(&program, server.port)?;
                 server.set_public_url(&tunnel.url);
+                // Show the link only once it opens from the internet.
+                progress(Stage::Publishing);
+                tunnel.wait_until_public(&still_wanted);
+                if !tunnel.running() {
+                    return Err("Cloudflare closed the tunnel. Try again.".into());
+                }
                 Ok(Live { server, tunnel: Some(tunnel) })
             })();
             if !still_wanted() {
