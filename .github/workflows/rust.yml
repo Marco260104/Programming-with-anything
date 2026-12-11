@@ -15,8 +15,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked
-      - run: powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+      - run: powershell -File scripts/build-portable.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installer
-          path: dist/
+          name: windows-portable-x64
+          path: |
+            dist/Programming-with-anything-Portable-Windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

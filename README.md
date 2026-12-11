@@ -51,9 +51,13 @@ File tools are confined to the project folder (`/workspace`), refuse `..` and `.
 
 Everything is stored locally in `%APPDATA%\Programming-with-anything\native\workspace.json` (or the platform equivalent). The app has no account, telemetry or network service of its own.
 
-## Install
+## Download for Windows
 
-Download `Programming-with-anything-Setup-x64.exe` from the [latest release](https://github.com/Marco260104/Programming-with-anything/releases/latest) and run it. It installs per user (no administrator rights), adds Start menu and desktop shortcuts, and can be removed from **Settings → Apps**. The installer is currently unsigned, so Windows SmartScreen may ask for confirmation.
+[Download the Windows x64 portable ZIP](https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Windows-x64.zip), extract it to a folder, and open `programming-with-anything.exe`. The app runs without installation or administrator rights.
+
+To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier NEURAFLOK desktop app, download the ZIP manually. The native app can import compatible projects and chats from that version.
+
+The portable executable is unsigned, so Windows SmartScreen may still show a warning. You can verify the ZIP against `SHA256SUMS.txt` on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest).
 
 ## Build from source
 
@@ -65,10 +69,10 @@ cargo test             # unit tests
 cargo build --release  # optimized binary in target/release/
 ```
 
-Build the Windows installer (writes `dist/Programming-with-anything-Setup-x64.exe`):
+Build the Windows x64 portable ZIP and its SHA-256 checksum in `dist/`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+powershell -File scripts/build-portable.ps1
 ```
 
 Regenerate the third-party notices after changing dependencies:
