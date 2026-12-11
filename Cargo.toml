@@ -7,11 +7,6 @@ description = "Programming with anything: native manual coding workspace"
 license = "Apache-2.0"
 repository = "https://github.com/Marco260104/Programming-with-anything"
 
-[workspace]
-members = [".", "installer"]
-# Plain cargo commands build and test the app; the installer is built by scripts/build-installer.ps1.
-default-members = ["."]
-
 [[bin]]
 name = "programming-with-anything"
 path = "src/main.rs"

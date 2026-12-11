@@ -19,6 +19,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 const GITHUB_URL: &str = "https://github.com/Marco260104/Programming-with-anything";
+const RELEASES_URL: &str = "https://github.com/Marco260104/Programming-with-anything/releases/latest";
 const TELEGRAM_URL: &str = "https://t.me/neura_flok";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1484,6 +1485,15 @@ impl App {
                     ui.set_width(column);
                     ui.label(RichText::new(self.t("Ajustes", "Settings")).font(theme::semibold(px(19.0))).color(p.ink));
                     ui.add_space(18.0);
+
+                    section(ui, &p, self.t("Versión", "Version"), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(concat!("Programming with anything ", env!("CARGO_PKG_VERSION")));
+                            if widgets::text_button(ui, &p, self.t("Ver actualizaciones", "View updates"), false, None).clicked() {
+                                open_url(RELEASES_URL);
+                            }
+                        });
+                    });
 
                     section(ui, &p, self.t("Apariencia", "Appearance"), |ui| {
                         ui.horizontal(|ui| {
