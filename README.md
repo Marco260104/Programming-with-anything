@@ -55,7 +55,7 @@ Everything is stored locally in `%APPDATA%\Programming-with-anything\native\work
 
 [Download the Windows x64 portable ZIP](https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Windows-x64.zip), extract it to a folder, and open `programming-with-anything.exe`. The app runs without installation or administrator rights.
 
-To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier NEURAFLOK desktop app, download the ZIP manually. The native app can import compatible projects and chats from that version.
+To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier Electron app, download the ZIP manually. The native app can import compatible projects and chats from that version.
 
 The portable executable is unsigned, so Windows SmartScreen may still show a warning. You can verify the ZIP against `SHA256SUMS.txt` on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest).
 
