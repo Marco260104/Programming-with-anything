@@ -604,7 +604,8 @@ mod tests {
             for call in rx {
                 let answer = match call.command {
                     Command::State => json!({ "projects": [{ "id": "p", "name": "demo-project", "chats": [{ "id": "c", "title": "Landing page", "updated": crate::history::timestamp(), "phase": "awaiting_response" }] }], "selected_project": "p", "selected_chat": "c", "access": "approval" }),
-                    Command::Skills => json!({ "skills": [{ "name": "frontend-design", "description": "Distinctive, production-grade interfaces" }, { "name": "code-review", "description": "Review the current diff" }] }),
+                    // The same discovery the app uses: the skills installed on this computer.
+                    Command::Skills => json!({ "skills": crate::skills::discover(None).iter().map(|s| json!({ "name": s.name, "description": s.description })).collect::<Vec<_>>() }),
                     Command::Chat { .. } => json!({ "v": 1, "title": "Landing page", "phase": "awaiting_response", "messages": [
                         { "role": "user", "content": "Crea una landing page en index.html" },
                         { "role": "assistant", "content": "Voy a crear **index.html** con:\n\n- Hero\n- Precios\n\n```html\n<h1>Hola</h1>\n```" },

@@ -29,7 +29,7 @@
     offline: ['Sin conexión con el computador.', 'No connection to the computer.'],
     pickProject: ['Primero elige un proyecto.', 'Pick a project first.'],
     noChats: ['Sin chats todavía', 'No chats yet'],
-    promptReady: ['Prompt listo para tu agente', 'Prompt ready for your agent'],
+    promptReady: ['Prompt listo', 'Prompt ready'],
     promptSize: ['{n} caracteres', '{n} characters'],
     copy: ['Copiar prompt', 'Copy prompt'],
     view: ['Ver', 'View'],
@@ -39,10 +39,16 @@
     replyLabel: ['Respuesta del agente', 'Agent reply'],
     replyHint: ['Pega aquí la respuesta completa del agente…', "Paste the agent's whole reply here…"],
     paste: ['Pegar', 'Paste'],
-    process: ['Procesar respuesta', 'Process reply'],
-    cancelTurn: ['Cancelar turno', 'Cancel turn'],
-    wantsChanges: ['El agente quiere hacer cambios', 'The agent wants to make changes'],
-    running: ['Ejecutando acciones del agente', "Running the agent's actions"],
+    process: ['Procesar', 'Process'],
+    cancelTurn: ['Cancelar', 'Cancel'],
+    wantsChanges: ['Aprobación requerida', 'Approval needed'],
+    running: ['Ejecutando acciones', 'Running actions'],
+    pending: ['{n} pendiente(s)', '{n} waiting'],
+    connected: ['Conectado', 'Connected'],
+    project: ['Proyecto', 'Project'],
+    projects: ['Proyectos', 'Projects'],
+    access: ['Acceso', 'Access'],
+    count: ['{n} disponibles', '{n} available'],
     approve: ['Aprobar', 'Approve'],
     skip: ['Omitir', 'Skip'],
     approveAll: ['Aprobar todo', 'Approve all'],
@@ -257,13 +263,13 @@
   function renderTop() {
     const proj = S.projects.find((p) => p.id === S.project);
     const chat = proj && proj.chats.find((c) => c.id === S.chat);
-    $('top-logo').hidden = !!chat;
-    $('top-title').hidden = !chat;
-    $('title').textContent = chat ? chat.title || t('newChat') : '';
-    $('subtitle').textContent = proj ? proj.name : '';
-    $('project-name').textContent = proj ? proj.name : t('pickProject');
+    $('crumb').textContent = proj ? t('project') + ' / ' + proj.name : t('pickProject');
+    $('title').textContent = chat ? chat.title || t('newChat') : t('newChat');
+    $('project-name').textContent = t('connected') + (proj ? ' · ' + proj.name : '');
     const label = { full: t('fullShort'), approval: t('approvalShort'), read_only: t('readOnly') }[S.access] || '';
     $('access-label').textContent = label;
+    $('access-icon').setAttribute('href', { full: '#i-shield-warn', approval: '#i-shield-check', read_only: '#i-eye' }[S.access] || '#i-shield-check');
+    $('access-btn').classList.toggle('warn', S.access === 'full');
     document.querySelectorAll('#access-menu button').forEach((b) => b.classList.toggle('on', b.dataset.access === S.access));
     $('empty-hint').textContent = t('noProjects');
     $('empty-hint').hidden = S.projects.length > 0;
@@ -339,16 +345,47 @@
     closeDrawer();
     showLogin();
   });
+  function closePopovers() {
+    $('access-menu').hidden = true;
+    $('slash').hidden = true;
+    S.browse = false;
+    $('access-btn').setAttribute('aria-expanded', 'false');
+    $('skills-btn').setAttribute('aria-expanded', 'false');
+  }
   $('access-btn').addEventListener('click', (e) => {
     e.stopPropagation();
-    $('access-menu').hidden = !$('access-menu').hidden;
+    const open = $('access-menu').hidden;
+    closePopovers();
+    $('access-menu').hidden = !open;
+    $('access-btn').setAttribute('aria-expanded', String(open));
+  });
+  $('skills-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = $('slash').hidden;
+    closePopovers();
+    if (!open) return;
+    S.browse = !slashQuery(input.value);
+    S.slashIndex = 0;
+    $('skills-btn').setAttribute('aria-expanded', 'true');
+    updateSlash();
   });
   document.addEventListener('click', (e) => {
-    if (!$('access-menu').hidden && !$('access-menu').contains(e.target)) $('access-menu').hidden = true;
-    if (!$('slash').hidden && !$('slash').contains(e.target) && e.target !== $('input')) $('slash').hidden = true;
+    const inside = (id) => $(id).contains(e.target);
+    if (!inside('access-menu') && !inside('access-btn')) {
+      $('access-menu').hidden = true;
+      $('access-btn').setAttribute('aria-expanded', 'false');
+    }
+    if (!inside('slash') && !inside('skills-btn') && e.target !== $('input')) {
+      $('slash').hidden = true;
+      S.browse = false;
+      $('skills-btn').setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (!$('access-menu').hidden || !$('slash').hidden)) closePopovers();
   });
   document.querySelectorAll('#access-menu button').forEach((b) => b.addEventListener('click', async () => {
-    $('access-menu').hidden = true;
+    closePopovers();
     try {
       await api('/api/access', { project: '', access: b.dataset.access });
       S.access = b.dataset.access;
@@ -490,34 +527,46 @@
     else if (key) cards.append(promptCard(d.pending_prompt));
   }
 
+  function cardHead(label, detail) {
+    const head = el('div', 'card-head');
+    const left = el('span', 'micro');
+    left.append(el('b', null, label));
+    if (detail) left.append(' · ' + detail);
+    head.append(left);
+    return head;
+  }
+
   function promptCard(prompt) {
     const card = el('div', 'card');
-    const head = el('div', 'card-head');
-    const txt = el('div');
-    txt.append(el('b', null, t('promptReady')), el('small', null, t('promptSize', { n: prompt.length.toLocaleString() })));
-    head.append(icon('clip'), txt);
+    const head = cardHead(t('promptReady'), t('promptSize', { n: prompt.length.toLocaleString() }));
     const view = el('div', 'prompt-view', prompt);
     view.hidden = !S.promptOpen;
-    const actions = el('div', 'actions');
-    actions.append(
-      button(t('copy'), 'copy', 'solid', async () => toast((await copyText(prompt)) ? t('copied') : t('copyFail'))),
-      button(S.promptOpen ? t('hide') : t('view'), 'eye', '', (e) => {
-        S.promptOpen = !S.promptOpen;
-        view.hidden = !S.promptOpen;
-        e.currentTarget.querySelector('span').textContent = S.promptOpen ? t('hide') : t('view');
-      }),
-    );
+    const toggle = el('button', 'micro', S.promptOpen ? t('hide') : t('view'));
+    toggle.type = 'button';
+    toggle.addEventListener('click', () => {
+      S.promptOpen = !S.promptOpen;
+      view.hidden = !S.promptOpen;
+      toggle.textContent = S.promptOpen ? t('hide') : t('view');
+    });
+    head.append(toggle);
+    const copy = el('div', 'actions');
+    copy.append(button(t('copy'), 'copy', 'solid', async () => toast((await copyText(prompt)) ? t('copied') : t('copyFail'))));
+    const body = el('div', 'card-body');
+    const label = el('label', 'micro field-label', t('replyLabel'));
     const area = el('textarea', 'reply-box');
+    area.id = 'reply-' + S.chat;
+    label.htmlFor = area.id;
     area.placeholder = t('replyHint');
     area.value = S.reply;
-    area.setAttribute('aria-label', t('replyLabel'));
     area.addEventListener('input', () => { S.reply = area.value; });
+    body.append(view, label, area);
     const replyActions = el('div', 'actions');
     replyActions.append(
-      button(t('process'), 'reply', 'solid grow', async (e) => {
+      button(t('process'), 'reply', 'solid', async (e) => {
         const text = area.value.trim();
         if (!text) return area.focus();
-        e.currentTarget.disabled = true;
+        const b = e.currentTarget;
+        b.disabled = true;
         try {
           await api('/api/reply', { project: S.project, chat: S.chat, text });
           S.reply = '';
@@ -525,7 +574,7 @@
           toast(t('processed'));
           await loadChat(true);
           loadState().catch(() => {});
-        } catch (err) { toast(err.message); } finally { e.currentTarget.disabled = false; }
+        } catch (err) { toast(err.message); } finally { b.disabled = false; }
       }),
       button(t('paste'), 'clip', '', async () => {
         try {
@@ -533,7 +582,7 @@
           S.reply = area.value;
         } catch { area.focus(); }
       }),
-      button(t('cancelTurn'), null, 'danger', async () => {
+      button(t('cancelTurn'), 'x', 'danger', async () => {
         try {
           await api('/api/cancel', { project: S.project, chat: S.chat });
           S.reply = '';
@@ -541,7 +590,7 @@
         } catch (err) { toast(err.message); }
       }),
     );
-    card.append(head, actions, view, area, replyActions);
+    card.append(head, copy, body, replyActions);
     return card;
   }
 
@@ -556,17 +605,8 @@
 
   function reviewCard(review) {
     const card = el('div', 'card');
-    const head = el('div', 'card-head');
     const waiting = review.steps.filter((s) => s.state === 'approval').length;
-    const txt = el('div');
-    txt.append(el('b', null, waiting ? t('wantsChanges') : t('running')));
-    head.append(icon('shieldCheck'), txt);
-    card.append(head);
-    if (waiting > 1) {
-      const all = el('div', 'actions');
-      all.append(button(t('approveAll'), 'check', 'solid', () => act('/api/approve-all', {})));
-      card.append(all);
-    }
+    card.append(cardHead(waiting ? t('wantsChanges') : t('running'), waiting ? t('pending', { n: waiting }) : ''));
     for (const s of review.steps) {
       const step = el('div', 'step');
       const row = el('div', 'step-head');
@@ -577,13 +617,18 @@
         if (s.detail) step.append(diffView(s.detail));
         const acts = el('div', 'actions');
         acts.append(
-          button(t('approve'), 'check', 'solid grow', () => act('/api/decide', { index: s.index, approve: true })),
-          button(t('skip'), 'x', 'grow', () => act('/api/decide', { index: s.index, approve: false })),
+          button(t('approve'), 'check', 'solid', () => act('/api/decide', { index: s.index, approve: true })),
+          button(t('skip'), 'x', '', () => act('/api/decide', { index: s.index, approve: false })),
         );
         step.append(acts);
       }
       if (s.state === 'done' && s.result) step.append(el('div', 'step-result', s.result));
       card.append(step);
+    }
+    if (waiting > 1) {
+      const all = el('div', 'actions');
+      all.append(button(t('approveAll'), 'check', 'solid', () => act('/api/approve-all', {})));
+      card.append(all);
     }
     return card;
   }
@@ -621,21 +666,23 @@
     return S.skills;
   }
   async function updateSlash() {
-    const q = slashQuery(input.value);
+    const q = S.browse ? { start: 0, query: '' } : slashQuery(input.value);
     const box = $('slash');
     if (!q) {
       box.hidden = true;
       return;
     }
     let list;
-    try { list = await skills(); } catch { return; }
-    if (slashQuery(input.value)?.query !== q.query) return;
+    try { list = await skills(); } catch (err) { toast(err.message); return; }
+    if (!S.browse && slashQuery(input.value)?.query !== q.query) return;
     S.slash = list
       .filter((s) => !q.query || s.name.toLowerCase().includes(q.query) || s.description.toLowerCase().includes(q.query))
-      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.query)) - Number(!b.name.toLowerCase().startsWith(q.query)))
-      .slice(0, 30);
+      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.query)) - Number(!b.name.toLowerCase().startsWith(q.query)) || a.name.localeCompare(b.name));
     S.slashIndex = Math.min(S.slashIndex, Math.max(0, S.slash.length - 1));
-    box.replaceChildren(el('div', 'slash-title', t('skills')));
+    const title = el('div', 'micro pop-title');
+    title.append(el('span', null, t('skills')), el('span', null, t('count', { n: S.slash.length })));
+    $('access-menu').hidden = true;
+    box.replaceChildren(title);
     if (!S.slash.length) box.append(el('div', 'muted', t('noSkills')));
     S.slash.forEach((s, i) => {
       const b = el('button', i === S.slashIndex ? 'on' : '');
@@ -649,10 +696,11 @@
   }
   function pickSkill(i) {
     const s = S.slash[i];
+    if (!s) return;
     const q = slashQuery(input.value);
-    if (!s || !q) return;
-    input.value = input.value.slice(0, q.start) + '/' + s.name + ' ';
-    $('slash').hidden = true;
+    if (S.browse || !q) input.value = '/' + s.name + ' ' + input.value.trimStart();
+    else input.value = input.value.slice(0, q.start) + '/' + s.name + ' ';
+    closePopovers();
     S.slashIndex = 0;
     autosize();
     input.focus();
@@ -660,6 +708,7 @@
   }
   input.addEventListener('input', () => {
     S.slashIndex = 0;
+    S.browse = false;
     autosize();
     updateSlash();
   });
