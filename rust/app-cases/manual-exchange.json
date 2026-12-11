@@ -1,0 +1,206 @@
+{
+  "source_commit": "7b2d6f5471059ffa567206312028a6e55d1fc535",
+  "source_modules": [
+    "backend/domains/providers/conversation-summary.ts",
+    "backend/domains/workspace/projects/context-tree.ts"
+  ],
+  "recorded_with": "Rust Anything 5.1.0 MCP app_record / app_replay",
+  "scope": "Synthetic inputs through a CLI adapter. The tree uses the original builder with a synthetic project directory listing. Comparisons retain tree names and sort them independently of presentation. Summaries compare nonempty lines.",
+  "cases": [
+    {
+      "name": "new-chat",
+      "kind": "summary",
+      "messages": [],
+      "expected": {
+        "sections": []
+      }
+    },
+    {
+      "name": "resumed-unicode",
+      "kind": "summary",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Revisa el cálculo de área."
+        },
+        {
+          "role": "assistant",
+          "content": "Encontré la fórmula.\r\nUsa centímetros. 🎉"
+        },
+        {
+          "role": "user",
+          "content": "Conserva los nombres de archivos."
+        }
+      ],
+      "expected": {
+        "sections": [
+          "RECENT CONVERSATION SUMMARY (historical context; follow the current request):",
+          "Original request: Revisa el cálculo de área.",
+          "Assistant: Encontré la fórmula.",
+          "Usa centímetros. 🎉",
+          "User: Conserva los nombres de archivos."
+        ]
+      }
+    },
+    {
+      "name": "retains-opening-goal",
+      "kind": "summary",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Opening goal and constraints"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 01"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 02"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 03"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 04"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 05"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 06"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 07"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 08"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 09"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 10"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 11"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 12"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 13"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 14"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 15"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 16"
+        },
+        {
+          "role": "assistant",
+          "content": "Status update 17"
+        },
+        {
+          "role": "user",
+          "content": "Most recent direction"
+        }
+      ],
+      "expected": {
+        "sections": [
+          "RECENT CONVERSATION SUMMARY (historical context; follow the current request):",
+          "Original request: Opening goal and constraints",
+          "Assistant: Status update 07",
+          "Assistant: Status update 08",
+          "Assistant: Status update 09",
+          "Assistant: Status update 10",
+          "Assistant: Status update 11",
+          "Assistant: Status update 12",
+          "Assistant: Status update 13",
+          "Assistant: Status update 14",
+          "Assistant: Status update 15",
+          "Assistant: Status update 16",
+          "Assistant: Status update 17",
+          "User: Most recent direction"
+        ]
+      }
+    },
+    {
+      "name": "omits-old-transport",
+      "kind": "summary",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Initialize this NEURAFLOK conversation using the instructions below."
+        },
+        {
+          "role": "assistant",
+          "content": "**NEURAFLOK_READY**"
+        },
+        {
+          "role": "user",
+          "content": "Read the selected folder."
+        },
+        {
+          "role": "assistant",
+          "content": "I reviewed the introduction."
+        },
+        {
+          "role": "user",
+          "content": "NEURAFLOK_CONTEXT_CHECK"
+        },
+        {
+          "role": "tool",
+          "content": "Private tool payload"
+        }
+      ],
+      "expected": {
+        "sections": [
+          "RECENT CONVERSATION SUMMARY (historical context; follow the current request):",
+          "Original request: Read the selected folder.",
+          "Assistant: I reviewed the introduction."
+        ]
+      }
+    },
+    {
+      "name": "project-tree",
+      "kind": "tree",
+      "files": [
+        ".env.production",
+        ".git/config",
+        "README.md",
+        "node_modules/private-package/index.js",
+        "secret.key",
+        "src/lib.rs",
+        "src/notes.md"
+      ],
+      "expected": {
+        "entries": [
+          ".",
+          "README.md",
+          "lib.rs",
+          "notes.md",
+          "src/"
+        ],
+        "heading": "PROJECT FILE TREE (names only; bounded):"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[package]
+name = "programming-with-anything-setup"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Per-user Windows installer for Programming with anything"
+license = "Apache-2.0"
+repository = "https://github.com/Marco260104/Programming-with-anything"
+build = "build.rs"
+
+[[bin]]
+name = "programming-with-anything-setup"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
