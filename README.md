@@ -7,6 +7,30 @@
 
 <h1 align="center">Programming with anything</h1>
 
+<table align="center">
+  <tr>
+    <td align="center" width="200">
+      <img src="docs/assets/platform-icons/windows.svg" height="34" alt="Windows logo"><br>
+      <strong>Windows</strong><br>
+      <sub>x64</sub><br><br>
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/programming-with-anything.exe">Download EXE</a> ·
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Windows-x64.zip">ZIP</a>
+    </td>
+    <td align="center" width="200">
+      <img src="docs/assets/platform-icons/macos.svg" height="34" alt="Apple logo"><br>
+      <strong>macOS</strong><br>
+      <sub>Apple silicon · Intel</sub><br><br>
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest#assets">Release downloads</a>
+    </td>
+    <td align="center" width="200">
+      <img src="docs/assets/platform-icons/linux.svg" height="34" alt="Linux Tux logo"><br>
+      <strong>Linux</strong><br>
+      <sub>x64 · ARM64</sub><br><br>
+      <a href="https://github.com/Marco260104/Programming-with-anything/releases/latest#assets">Release downloads</a>
+    </td>
+  </tr>
+</table>
+
 <p align="center"><strong>A light, native harness for coding with any AI chat.</strong></p>
 <p align="center">Pick a project folder, copy a ready-made prompt into the assistant you already use, paste its reply back, and let the app apply the edits and run the commands — under the access level you choose.</p>
 
@@ -51,13 +75,13 @@ File tools are confined to the project folder (`/workspace`), refuse `..` and `.
 
 Everything is stored locally in `%APPDATA%\Programming-with-anything\native\workspace.json` (or the platform equivalent). The app has no account, telemetry or network service of its own.
 
-## Download for Windows
+## Portable downloads
 
-[Download the Windows x64 portable ZIP](https://github.com/Marco260104/Programming-with-anything/releases/latest/download/Programming-with-anything-Portable-Windows-x64.zip), extract it to a folder, and open `programming-with-anything.exe`. The app runs without installation or administrator rights.
+On Windows x64, run the direct EXE, or extract the ZIP and run the same executable. The app runs without installation or administrator rights. For macOS and Linux, check the release assets for platform packages. On macOS, extract the universal ZIP and open **Programming with anything.app**. On Linux, extract the TAR.GZ for your architecture and run `programming-with-anything` from the extracted folder.
 
 To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier Electron app, download the ZIP manually. The native app can import compatible projects and chats from that version.
 
-The portable executable is unsigned, so Windows SmartScreen may still show a warning. You can verify the ZIP against `SHA256SUMS.txt` on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest).
+An unsigned Windows executable can show “Unknown publisher” or a SmartScreen warning. On macOS, an app without Developer ID notarization may be blocked by Gatekeeper. Verify the downloads against the checksum files on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest). See [release signing](docs/release-signing.md) for publisher verification.
 
 ## Build from source
 
@@ -74,6 +98,8 @@ Build the Windows x64 portable ZIP and its SHA-256 checksum in `dist/`:
 ```powershell
 powershell -File scripts/build-portable.ps1
 ```
+
+On macOS or Linux, run `bash scripts/build-portable-unix.sh` for the corresponding portable package.
 
 Regenerate the third-party notices after changing dependencies:
 
