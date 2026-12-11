@@ -82,7 +82,7 @@ On Windows x64, run the direct EXE, or extract the ZIP and run the same executab
 
 To update, close the app and extract the new version. Projects and chats stay in the same Windows user profile. If you are switching from the earlier Electron app, download the ZIP manually. The native app can import compatible projects and chats from that version.
 
-An unsigned Windows executable can show “Unknown publisher” or a SmartScreen warning. On macOS, an app without Developer ID notarization may be blocked by Gatekeeper. Verify the downloads against the checksum files on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest). See [release signing](docs/release-signing.md) for publisher verification.
+An unsigned Windows executable can show “Unknown publisher” or a SmartScreen warning. On macOS, an app without Developer ID notarization may be blocked by Gatekeeper. Verify the downloads against the checksum files on the [release page](https://github.com/Marco260104/Programming-with-anything/releases/latest). See the [Code signing policy](docs/release-signing.md) for publisher verification.
 
 ## Build from source
 
