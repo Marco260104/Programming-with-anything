@@ -87,6 +87,7 @@ pub fn start_request(
         role: Role::User,
         content: request.to_owned(),
         timestamp: timestamp(),
+        changes: None,
     });
     chat.pending_prompt = Some(packet.copy_text());
     chat.phase = Phase::AwaitingResponse;
@@ -112,6 +113,7 @@ pub fn read_reply(chat: &mut Chat, reply: &str, access: Access) -> ReplyOutcome 
             role: Role::Assistant,
             content: visible.to_owned(),
             timestamp: timestamp(),
+            changes: None,
         });
     }
     chat.updated_at = timestamp();
@@ -177,10 +179,16 @@ pub fn finish_steps(chat: &mut Chat, steps: &[Step], language: PromptLanguage) -
             continue;
         };
         let block = actions::format_result(step.action.name(), result);
+        // Keep what an edit changed, so it can be reviewed later (on the phone too).
+        let changes = match (&step.action, &step.state) {
+            (Action::ApplyPatch { patch }, StepState::Done { ok: true, .. }) => Some(patch.clone()),
+            _ => None,
+        };
         chat.messages.push(Message {
             role: Role::Tool,
             content: block.clone(),
             timestamp: timestamp(),
+            changes,
         });
         blocks.push(block);
     }
@@ -291,7 +299,7 @@ mod tests {
         let mut c = chat();
         let first = start_request(&mut c, dir.path(), "Primera petición", Access::Approval, PromptLanguage::Spanish, "", &[]);
         assert!(first.summary.is_empty(), "a new chat must not carry a summary");
-        c.messages.push(Message { role: Role::Assistant, content: "Hecho.".into(), timestamp: 0 });
+        c.messages.push(Message { role: Role::Assistant, content: "Hecho.".into(), timestamp: 0, changes: None });
         let second = start_request(&mut c, dir.path(), "Segunda petición", Access::Approval, PromptLanguage::Spanish, "", &[]);
         assert!(!second.summary.is_empty(), "an existing chat carries a summary");
         assert!(second.summary.contains("Primera petición"));

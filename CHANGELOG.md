@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 - Keep only project chats; a project holds any number of chats. Existing chats send a summary of the earlier conversation, new chats send none.
 - Replace the model picker with the access level: Full access, Run with approval, or Read only.
 
+### Added
+
+- Mobile access: a "Mobile access" button opens a temporary Cloudflare tunnel (installing a SHA-256-verified `cloudflared` when needed) to a lightweight mobile site where a phone signs in with a one-time key and works with the same projects and chats: send requests, copy prompts, paste replies, approve or skip steps, and pick skills. Everything sent between the phone and the computer after sign-in is end-to-end encrypted with AES-256-GCM.
+- Mobile access lists the signed-in devices and can sign one or all of them out, turns itself off after a chosen idle time (or never), and tells the computer when a phone signs in or a wrong key is used. Tunnels left by a forced close are stopped on the next start.
+- The mobile site shows what each edit changed (files, added and removed lines), can search, rename and delete chats, and has a light theme that follows the phone or is picked from the menu.
+- Typing `/` in the composer opens the skills menu, filtered as you type; arrows, Enter or Tab and Esc work from the keyboard.
+
 ### Removed
 
 - The Electron app, the browser companion extension, the integrated browser, provider sessions and API connections.
