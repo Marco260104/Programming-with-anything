@@ -73,10 +73,12 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
-        if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x92)
+        if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x92 | 0x95..=0x97)
             && u16::from(a) >= registers)
-            || (matches!(op, 0x12 | 0x01 | 0xb0..=0xb2) && u16::from(a & 0xf) >= registers)
-            || (matches!(op, 0x01 | 0xb0..=0xb2) && u16::from(a >> 4) >= registers)
+            || (matches!(op, 0x12 | 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
+                && u16::from(a & 0xf) >= registers)
+            || (matches!(op, 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
+                && u16::from(a >> 4) >= registers)
             || (matches!(op, 0x0e | 0x0f | 0x11) && pc + 1 != count)
             || (op == 0x0e && a != 0)
         {
@@ -126,16 +128,79 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {literal};")),
                 )
             }
-            0x01 => {
+            0x01 | 0x07 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
+                let name = if op == 0x07 { "move-object" } else { "move" };
                 (
                     1,
-                    format!("move v{dest}, v{src}"),
+                    format!("{name} v{dest}, v{src}"),
                     Some(format!("v{dest} = v{src};")),
                 )
             }
-            0x90..=0x92 if pc + 1 < count => {
+            0x7b | 0x7c => {
+                let dest = a & 0xf;
+                let src = a >> 4;
+                let (name, expr) = if op == 0x7b {
+                    ("neg-int", format!("i32::wrapping_neg(v{src})"))
+                } else {
+                    ("not-int", format!("!v{src}"))
+                };
+                (
+                    1,
+                    format!("{name} v{dest}, v{src}"),
+                    Some(format!("v{dest} = {expr};")),
+                )
+            }
+            0x1a if pc + 1 < count => {
+                complete = false;
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                (2, format!("const-string v{a}, string@{index}"), None)
+            }
+            0x28 | 0x29 | 0x2a
+                if (op == 0x28)
+                    || (op == 0x29 && pc + 1 < count)
+                    || (op == 0x2a && pc + 2 < count) =>
+            {
+                complete = false;
+                let (width, displacement) = match op {
+                    0x28 => (1, i32::from(a as i8)),
+                    0x29 => (2, i32::from(u16_at(bytes, start + (pc + 1) * 2)? as i16)),
+                    _ => {
+                        let lo = u32::from(u16_at(bytes, start + (pc + 1) * 2)?);
+                        let hi = u32::from(u16_at(bytes, start + (pc + 2) * 2)?);
+                        (3, (lo | (hi << 16)) as i32)
+                    }
+                };
+                let target = pc as i64 + i64::from(displacement);
+                if displacement == 0 || target < 0 || target >= count as i64 {
+                    return Err("Invalid DEX branch target".into());
+                }
+                (width, format!("goto {target}"), None)
+            }
+            0x32..=0x3d if pc + 1 < count => {
+                complete = false;
+                let displacement = u16_at(bytes, start + (pc + 1) * 2)? as i16;
+                let target = pc as i64 + i64::from(displacement);
+                if displacement == 0 || target < 0 || target >= count as i64 {
+                    return Err("Invalid DEX branch target".into());
+                }
+                let condition = match op {
+                    0x32 | 0x38 => "eq",
+                    0x33 | 0x39 => "ne",
+                    0x34 | 0x3a => "lt",
+                    0x35 | 0x3b => "ge",
+                    0x36 | 0x3c => "gt",
+                    _ => "le",
+                };
+                let operands = if op <= 0x37 {
+                    format!("v{}, v{}", a & 15, a >> 4)
+                } else {
+                    format!("v{a}, 0")
+                };
+                (2, format!("if-{condition} {operands}, {target}"), None)
+            }
+            0x90..=0x92 | 0x95..=0x97 if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = args as u8;
                 let right = (args >> 8) as u8;
@@ -145,26 +210,44 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 let (name, operation) = match op {
                     0x90 => ("add-int", "wrapping_add"),
                     0x91 => ("sub-int", "wrapping_sub"),
-                    _ => ("mul-int", "wrapping_mul"),
+                    0x92 => ("mul-int", "wrapping_mul"),
+                    0x95 => ("and-int", "bitand"),
+                    0x96 => ("or-int", "bitor"),
+                    _ => ("xor-int", "bitxor"),
+                };
+                let expr = match operation {
+                    "bitand" => format!("v{left} & v{right}"),
+                    "bitor" => format!("v{left} | v{right}"),
+                    "bitxor" => format!("v{left} ^ v{right}"),
+                    _ => format!("i32::{operation}(v{left}, v{right})"),
                 };
                 (
                     2,
                     format!("{name} v{a}, v{left}, v{right}"),
-                    Some(format!("v{a} = i32::{operation}(v{left}, v{right});")),
+                    Some(format!("v{a} = {expr};")),
                 )
             }
-            0xb0..=0xb2 => {
+            0xb0..=0xb2 | 0xb5..=0xb7 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
                 let (name, operation) = match op {
                     0xb0 => ("add-int/2addr", "wrapping_add"),
                     0xb1 => ("sub-int/2addr", "wrapping_sub"),
-                    _ => ("mul-int/2addr", "wrapping_mul"),
+                    0xb2 => ("mul-int/2addr", "wrapping_mul"),
+                    0xb5 => ("and-int/2addr", "bitand"),
+                    0xb6 => ("or-int/2addr", "bitor"),
+                    _ => ("xor-int/2addr", "bitxor"),
+                };
+                let expr = match operation {
+                    "bitand" => format!("v{dest} & v{src}"),
+                    "bitor" => format!("v{dest} | v{src}"),
+                    "bitxor" => format!("v{dest} ^ v{src}"),
+                    _ => format!("i32::{operation}(v{dest}, v{src})"),
                 };
                 (
                     1,
                     format!("{name} v{dest}, v{src}"),
-                    Some(format!("v{dest} = i32::{operation}(v{dest}, v{src});")),
+                    Some(format!("v{dest} = {expr};")),
                 )
             }
             _ => {
@@ -189,7 +272,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Limited move, constants, integer arithmetic and returns; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
     )
 }
 
@@ -293,5 +376,33 @@ mod tests {
         assert_eq!(result["pseudocode"][2], "v0 = i32::wrapping_add(v0, v1);");
         bytes[23] = 3;
         assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
+    }
+    #[test]
+    fn disassembles_branches_without_claiming_pseudocode() {
+        let mut bytes = vec![0u8; 24];
+        bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x0038u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&3u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x1012u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x000fu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["instructions"][0]["instruction"], "if-eq v0, 0, 3");
+        assert!(result["pseudocode"].is_null());
+        bytes[18..20].copy_from_slice(&8u16.to_le_bytes());
+        assert!(instructions(&bytes, 0).is_err());
+    }
+    #[test]
+    fn reconstructs_unary_and_bitwise_operations() {
+        let mut bytes = vec![0u8; 24];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x5012u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x017bu16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x10b5u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x000fu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["pseudocode"][1], "v1 = i32::wrapping_neg(v0);");
+        assert_eq!(result["pseudocode"][2], "v0 = v0 & v1;");
     }
 }
