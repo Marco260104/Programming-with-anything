@@ -307,6 +307,9 @@ pub fn apk_with_options(
     let mut manifest_details = Value::Null;
     let mut resources_entry: Option<Vec<u8>> = None;
     let mut dex_entries = Vec::new();
+    let mut native_count = 0usize;
+    let mut native_entries = Vec::new();
+    let mut native_names = std::collections::HashSet::new();
     for _ in 0..count {
         if cursor + 46 > directory.len() || &directory[cursor..cursor + 4] != b"PK\x01\x02" {
             return Err("Malformed ZIP central directory.".into());
@@ -347,6 +350,18 @@ pub fn apk_with_options(
             dex_count += 1;
             if dex_entries.len() < 4 {
                 dex_entries.push((name.to_string(), directory[cursor..next].to_vec()));
+            }
+        }
+        if name.starts_with("lib/") && name.ends_with(".so") {
+            let mut parts = name.split('/');
+            let valid = parts.next() == Some("lib")
+                && parts.next().is_some_and(|abi| !abi.is_empty())
+                && parts.next().is_some_and(|file| file.len() > 3)
+                && parts.next().is_none();
+            if valid {
+                if !native_names.insert(name.to_string()) { return Err("Duplicate native library entry in APK".into()); }
+                native_count += 1;
+                if native_entries.len() < 4 { native_entries.push((name.to_string(), directory[cursor..next].to_vec())); }
             }
         }
         if name == "resources.arsc" {
@@ -418,7 +433,27 @@ pub fn apk_with_options(
             Err(error) => json!({"name":name,"error":error}),
         });
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX entries up to 8 MiB each are decoded in memory. Signatures and CRCs are not verified; resource and DEX analysis are partial."})).map_err(|e| e.to_string())
+    let mut native_results = Vec::new();
+    for (name, entry) in native_entries {
+        let result = zip_entry(file, &entry, central_offset, &name, 8 * 1024 * 1024).and_then(|data| {
+            let size = data.len() as u64;
+            if data.len() < 20 || !data.starts_with(b"\x7fELF") { return Err("Native library is not an ELF file".into()); }
+            let machine = match data[5] {
+                1 => u16::from_le_bytes([data[18], data[19]]),
+                2 => u16::from_be_bytes([data[18], data[19]]),
+                _ => return Err("Unsupported ELF byte order".into()),
+            };
+            let mut cursor = std::io::Cursor::new(data);
+            let mut analysis = super::elf::inspect(&mut cursor, size)?;
+            analysis["machine"] = json!(match machine { 3=>"x86",62=>"x86_64",40=>"ARM",183=>"ARM64",243=>"RISC-V",_=>"unknown" });
+            Ok(analysis)
+        });
+        native_results.push(match result {
+            Ok(value) => json!({"name":name,"analysis":value}),
+            Err(error) => json!({"name":name,"error":error}),
+        });
+    }
+    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries up to 8 MiB each are decoded sequentially. Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
 }
 
 pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, String> {
@@ -598,6 +633,31 @@ mod tests {
             ok && output.contains("resolved_default") && output.contains("return v0;"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn apk_inspects_native_libraries_with_bounded_errors() {
+        let mut elf = vec![0u8; 64];
+        elf[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        elf[18..20].copy_from_slice(&183u16.to_le_bytes());
+        elf[24..32].copy_from_slice(&0x1234u64.to_le_bytes());
+        let zip = sample_zip(&[("lib/arm64-v8a/libsample.so", elf), ("lib/x86/broken.so", b"bad".to_vec())]);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&zip).unwrap();
+        let result: Value = serde_json::from_str(&apk(&mut file, zip.len() as u64, "app.apk").unwrap()).unwrap();
+        assert_eq!(result["native_library_count"], 2);
+        assert_eq!(result["native_libraries"][0]["analysis"]["machine"], "ARM64");
+        assert_eq!(result["native_libraries"][0]["analysis"]["entry_point"], 0x1234);
+        assert!(result["native_libraries"][1]["error"].as_str().unwrap().contains("not an ELF"));
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("app.apk"), &zip).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/app.apk inspecciona bibliotecas nativas").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("libsample.so") && output.contains("ARM64"), "{output}");
+        let duplicate = sample_zip(&[("lib/x86/a.so", vec![]), ("lib/x86/a.so", vec![])]);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&duplicate).unwrap();
+        assert!(apk(&mut file, duplicate.len() as u64, "duplicate.apk").unwrap_err().contains("Duplicate native"));
     }
 
     #[test]
