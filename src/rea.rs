@@ -20,6 +20,8 @@ mod idmap;
 pub mod javascript;
 #[path = "rea_manifest.rs"]
 mod manifest;
+#[path = "rea_pe.rs"]
+mod pe;
 #[path = "rea_resources.rs"]
 pub(crate) mod resources;
 
@@ -151,6 +153,10 @@ pub fn inspect_with_options(
                     _ => "unknown",
                 });
                 facts["sections"] = json!(u16le(&pe, 6));
+                match pe::inspect(&mut file, metadata.len(), u64::from(offset), &pe) {
+                    Ok(details) => facts["pe_details"] = details,
+                    Err(error) => facts["pe_details_error"] = json!(error),
+                }
             }
         }
     } else if b.starts_with(b"ANDROID!") {
@@ -324,6 +330,10 @@ mod tests {
         let v: Value = serde_json::from_str(&inspect(&p, "/workspace/a.exe").unwrap()).unwrap();
         assert_eq!(v["format"], "PE");
         assert_eq!(v["machine"], "x86_64");
+        assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");
+        assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);
+        assert!(v["pe_details"]["sections"].as_array().unwrap().iter().any(|s| s["name"] == ".text" && s["executable"] == true));
+        assert!(v["pe_details"]["entry_section_index"].is_u64());
         assert_eq!(v["sections"], 3);
     }
 
