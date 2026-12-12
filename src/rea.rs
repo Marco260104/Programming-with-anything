@@ -379,4 +379,13 @@ mod tests {
         assert!(v["pe_details"]["entry_section_index"].is_u64());
         assert!(v["pe_details"]["imports"]["libraries"].as_array().is_some_and(|a| !a.is_empty()), "{}", v["pe_details"]);
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn inspects_real_windows_dll_exports() {
+        let path = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("kernel32.dll");
+        let result: Value = serde_json::from_str(&inspect(&path, "/workspace/kernel32.dll").unwrap()).unwrap();
+        assert!(result["pe_details"]["exports"]["entries"].as_array().is_some_and(|entries| !entries.is_empty()), "{}", result["pe_details"]);
+        assert!(result["pe_details"]["exports"]["name_count"].as_u64().unwrap() > 0);
+    }
 }

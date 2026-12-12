@@ -82,6 +82,46 @@ fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: 
     Ok(json!({"libraries":libraries,"truncated":truncated,"limitations":"Static standard imports only; delay-loaded and dynamically resolved symbols are not included."}))
 }
 
+fn exports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: u32, dir_size: u32) -> Result<Value, String> {
+    let mut header = [0u8; 40];
+    read_rva(file, size, sections, dir, &mut header)?;
+    let base = u32le(&header, 16);
+    let function_count = u32le(&header, 20);
+    let name_count = u32le(&header, 24);
+    let functions = u32le(&header, 28);
+    let names = u32le(&header, 32);
+    let ordinals = u32le(&header, 36);
+    let max_functions = function_count.min(128);
+    let mut labels = vec![Vec::<String>::new(); max_functions as usize];
+    for i in 0..name_count.min(256) {
+        let mut index = [0u8; 2];
+        read_rva(file, size, sections, ordinals.checked_add(i * 2).ok_or("PE export ordinal overflow")?, &mut index)?;
+        let index = u32::from(u16le(&index, 0));
+        if index >= function_count { return Err("PE export ordinal index out of bounds".into()); }
+        if index >= max_functions { continue; }
+        let mut pointer = [0u8; 4];
+        read_rva(file, size, sections, names.checked_add(i * 4).ok_or("PE export name overflow")?, &mut pointer)?;
+        labels[index as usize].push(name_at(file, size, sections, u32le(&pointer, 0))?);
+    }
+    let mut entries = Vec::new();
+    let end = u64::from(dir) + u64::from(dir_size);
+    for i in 0..max_functions {
+        let mut pointer = [0u8; 4];
+        read_rva(file, size, sections, functions.checked_add(i * 4).ok_or("PE export address overflow")?, &mut pointer)?;
+        let rva = u32le(&pointer, 0);
+        if rva == 0 { continue; }
+        let ordinal = base.checked_add(i).ok_or("PE export ordinal overflow")?;
+        let mut item = json!({"ordinal":ordinal,"names":labels[i as usize],"rva":rva});
+        if u64::from(rva) >= u64::from(dir) && u64::from(rva) < end {
+            item["forwarder"] = json!(name_at(file, size, sections, rva)?);
+        }
+        entries.push(item);
+    }
+    Ok(json!({"entries":entries,"function_count":function_count,"name_count":name_count,
+        "truncated":function_count > max_functions || name_count > 256,
+        "limitations":"Static export table only; exported addresses and forwarders are not executed or validated as code."}))
+}
+
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24]) -> Result<Value, String> {
     let count = u16le(coff, 6);
     let optional_size = u16le(coff, 20) as u64;
@@ -92,19 +132,25 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     }
     let mut optional = [0u8; 32];
     let mut result = json!({"section_count":count,"section_list_truncated":count > 96,
-        "limitations":"Static headers and bounded imports; exports, signatures and code semantics are not validated."});
+        "limitations":"Static headers and bounded imports and exports; signatures and code semantics are not validated."});
     let mut entry = None;
     let mut import_directory = None;
+    let mut export_directory = None;
     if optional_size >= 32 {
         read_at(file, size, optional_offset, &mut optional)?;
         match u16le(&optional, 0) {
             0x10b | 0x20b => {
                 let is_64 = u16le(&optional, 0) == 0x20b;
                 let (count_offset, directory_offset) = if is_64 { (108u64, 120u64) } else { (92, 104) };
-                if optional_size >= directory_offset + 8 {
+                if optional_size >= count_offset + 4 {
                     let mut dirs = [0u8; 4];
                     read_at(file, size, optional_offset + count_offset, &mut dirs)?;
-                    if u32le(&dirs, 0) > 1 {
+                    if u32le(&dirs, 0) > 0 && optional_size >= directory_offset {
+                        let mut directory = [0u8; 8];
+                        read_at(file, size, optional_offset + directory_offset - 8, &mut directory)?;
+                        export_directory = Some((u32le(&directory, 0), u32le(&directory, 4)));
+                    }
+                    if u32le(&dirs, 0) > 1 && optional_size >= directory_offset + 8 {
                         let mut directory = [0u8; 8];
                         read_at(file, size, optional_offset + directory_offset, &mut directory)?;
                         import_directory = Some((u32le(&directory, 0), u32le(&directory, 4), is_64));
@@ -144,6 +190,17 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
             "writable":flags & 0x80000000 != 0,"executable":flags & 0x20000000 != 0}));
     }
     result["sections"] = json!(sections);
+    if let Some((rva, length)) = export_directory {
+        if rva == 0 && length == 0 { result["exports"] = json!({"entries":[],"truncated":false}); }
+        else if rva == 0 || length < 40 { result["exports_error"] = json!("Invalid PE export directory"); }
+        else if count > 96 { result["exports_error"] = json!("Section limit prevents reliable export mapping"); }
+        else {
+            match exports(file, size, &mappings, rva, length) {
+                Ok(value) => result["exports"] = value,
+                Err(error) => result["exports_error"] = json!(error),
+            }
+        }
+    }
     if let Some((rva, length, is_64)) = import_directory {
         if rva == 0 && length == 0 { result["imports"] = json!({"libraries":[],"truncated":false}); }
         else if rva == 0 || length < 20 { result["imports_error"] = json!("Invalid PE import directory"); }
@@ -217,5 +274,23 @@ mod tests {
         assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, true).is_err());
         let overlapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }, Section { rva:0x1000, raw_offset:0, raw_size:512 }];
         assert!(imports(&mut Cursor::new(&data), data.len() as u64, &overlapping, 0x1000, 40, true).unwrap_err().contains("Ambiguous"));
+    }
+
+    #[test]
+    fn reads_named_ordinal_and_forwarded_exports() {
+        let mut data = vec![0u8; 512];
+        for (at, value) in [(16, 10u32), (20, 2), (24, 1), (28, 0x1040), (32, 0x1050), (36, 0x1060), (64, 0x2000), (68, 0x1080), (80, 0x1070)] {
+            data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        data[112..118].copy_from_slice(b"hello\0");
+        data[128..141].copy_from_slice(b"OTHER.target\0");
+        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        let result = exports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 0x100).unwrap();
+        assert_eq!(result["entries"][0]["names"][0], "hello");
+        assert_eq!(result["entries"][0]["ordinal"], 10);
+        assert_eq!(result["entries"][1]["ordinal"], 11);
+        assert_eq!(result["entries"][1]["forwarder"], "OTHER.target");
+        data[96..98].copy_from_slice(&2u16.to_le_bytes());
+        assert!(exports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 0x100).unwrap_err().contains("bounds"));
     }
 }
