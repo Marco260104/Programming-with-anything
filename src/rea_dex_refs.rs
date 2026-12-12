@@ -21,7 +21,12 @@ pub(super) fn text(bytes: &[u8], header: &[u8], index: u32) -> Result<String, St
         return Err("String index out of bounds".into());
     }
     let at = u32_at(header, 60)? as usize + index as usize * 4;
-    let mut pos = u32_at(bytes, at)? as usize;
+    let pos = u32_at(bytes, at)? as usize;
+    decode_string(bytes.get(pos..).ok_or("Invalid string offset")?)
+}
+
+pub(super) fn decode_string(bytes: &[u8]) -> Result<String, String> {
+    let mut pos = 0usize;
     let mut length = 0u32;
     let mut terminated = false;
     for i in 0..5 {

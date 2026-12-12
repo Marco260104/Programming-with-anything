@@ -21,6 +21,13 @@ fn be32(bytes: &[u8], at: usize) -> u32 {
     u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap())
 }
 
+fn dex_string(file: &mut (impl Read + Seek), size: u64, start: u64) -> Result<String, String> {
+    if start >= size { return Err("Invalid DEX string offset".into()); }
+    let mut data = vec![0; (size - start).min(1542) as usize];
+    read_at(file, start, &mut data)?;
+    super::dex_refs::decode_string(&data)
+}
+
 fn dex_class_names(
     file: &mut (impl Read + Seek),
     size: u64,
@@ -56,25 +63,8 @@ fn dex_class_names(
             &mut word,
         )?;
         let start = u64::from(le32(&word, 0));
-        if start >= size {
-            return Err("Class descriptor offset is out of bounds".into());
-        }
-        let mut bytes = vec![0; (size - start).min(1024) as usize];
-        read_at(file, start, &mut bytes)?;
-        let prefix = bytes
-            .iter()
-            .take(5)
-            .position(|b| b & 0x80 == 0)
-            .ok_or("Invalid class descriptor length")?;
-        let raw = &bytes[prefix + 1..];
-        let end = raw
-            .iter()
-            .position(|&b| b == 0)
-            .ok_or("Class descriptor exceeds inspection limit")?;
-        if !raw[..end].is_ascii() {
-            return Err("Non-ASCII class descriptor is not supported".into());
-        }
-        names.push(json!({"class_index":index,"descriptor":String::from_utf8_lossy(&raw[..end])}));
+        let descriptor = dex_string(file, size, start)?;
+        names.push(json!({"class_index":index,"descriptor":descriptor}));
     }
     Ok(json!({"entries":names,"total":class_count,"truncated":class_count > 200}))
 }
@@ -109,34 +99,26 @@ pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<St
         tables.insert(name.into(), json!({"count":count,"offset":offset}));
     }
     let mut strings = Vec::<Value>::new();
+    let mut decoded_strings = Vec::<Value>::new();
     let count = le32(&header, 56).min(40);
     let offset = u64::from(le32(&header, 60));
     for index in 0..count {
         let mut pointer = [0u8; 4];
         read_at(file, offset + u64::from(index) * 4, &mut pointer)?;
         let start = u64::from(le32(&pointer, 0));
-        if start >= size {
-            return Err("Invalid DEX string offset.".into());
-        }
-        let take = (size - start).min(1024) as usize;
-        let mut data = vec![0; take];
-        read_at(file, start, &mut data)?;
-        let prefix = data.iter().take(5).position(|b| b & 0x80 == 0);
-        if let Some(prefix) = prefix {
-            let content = &data[prefix + 1..];
-            if let Some(end) = content.iter().position(|&b| b == 0) {
-                if content[..end].is_ascii() {
-                    strings.push(
-                        json!({"index":index,"text":String::from_utf8_lossy(&content[..end])}),
-                    );
-                }
+        if start >= size { return Err("Invalid DEX string offset.".into()); }
+        match dex_string(file, size, start) {
+            Ok(text) => {
+                if text.is_ascii() { strings.push(json!({"index":index,"text":text})); }
+                decoded_strings.push(json!({"index":index,"text":text}));
             }
+            Err(error) => decoded_strings.push(json!({"index":index,"error":error})),
         }
     }
     let class_names =
         dex_class_names(file, size, &header).unwrap_or_else(|error| json!({"error":error}));
     let code = super::dex_code::inspect(file, size, &header)?;
-    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"class_names":class_names,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed."})).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"strings":decoded_strings,"strings_truncated":le32(&header,56)>count,"class_names":class_names,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed. String and class previews are bounded; isolated UTF-16 surrogates are reported as errors."})).map_err(|e| e.to_string())
 }
 
 fn zip_entry(
@@ -553,6 +535,12 @@ mod tests {
             result["class_names"]["entries"][0]["descriptor"],
             "Lnotes/Note;"
         );
+        bytes[204..219].copy_from_slice(b"\x0cLnotes/\xc3\x91ote;\0");
+        let unicode: Value = serde_json::from_str(
+            &dex(&mut std::io::Cursor::new(&bytes), bytes.len() as u64, "notes.dex").unwrap(),
+        ).unwrap();
+        assert_eq!(unicode["class_names"]["entries"][0]["descriptor"], "Lnotes/Ñote;");
+        assert_eq!(unicode["strings"][1]["text"], "Lnotes/Ñote;");
         bytes[124..128].copy_from_slice(&2u32.to_le_bytes());
         let result: Value = serde_json::from_str(
             &dex(
@@ -576,10 +564,12 @@ mod tests {
         manifest[len - 12..len - 8].copy_from_slice(&u32::MAX.to_le_bytes());
         manifest[len - 5] = 1;
         manifest[len - 4..].copy_from_slice(&0x7f010000u32.to_le_bytes());
+        let mut unicode_dex = sample_dex();
+        unicode_dex[164..171].copy_from_slice(b"\x04caf\xc3\xa9\0");
         let zip = sample_zip(&[
             ("AndroidManifest.xml", manifest),
             ("classes.dex", sample_dex()),
-            ("classes2.dex", sample_dex()),
+            ("classes2.dex", unicode_dex),
             ("resources.arsc", super::super::resources::sample_table()),
         ]);
         let mut file = tempfile::tempfile().unwrap();
@@ -587,6 +577,8 @@ mod tests {
         let result: Value =
             serde_json::from_str(&apk(&mut file, zip.len() as u64, "app.apk").unwrap()).unwrap();
         assert_eq!(result["dex_entry_count"], 2);
+        assert_eq!(result["dex"][1]["analysis"]["strings"][0]["text"], "café");
+        assert_eq!(result["dex"][1]["analysis"]["code"]["methods"][0]["name"], "café");
         assert_eq!(
             result["dex"][1]["analysis"]["code"]["methods"][0]["code"]["pseudocode"][1],
             "return v0;"
