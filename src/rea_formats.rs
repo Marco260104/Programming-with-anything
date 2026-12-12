@@ -213,7 +213,7 @@ pub fn apk_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    apk_with_options(file, size, display, resource_config_hex, &[])
+    apk_with_options(file, size, display, resource_config_hex, &[], &[])
 }
 
 pub fn apk_with_options(
@@ -222,6 +222,7 @@ pub fn apk_with_options(
     display: &str,
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
+    resource_package_map: &[super::resources::PackageRemap],
 ) -> Result<String, String> {
     if size < 22 {
         return Err("Truncated ZIP end record.".into());
@@ -340,13 +341,18 @@ pub fn apk_with_options(
         match tables_result {
             Ok(tables) if !tables.is_empty() => {
                 let refs: Vec<&[u8]> = tables.iter().map(Vec::as_slice).collect();
-                if let Err(error) = super::resources::resolve_tables(
+                if let Err(error) = super::resources::resolve_tables_mapped(
                     &refs,
                     &mut manifest_details,
                     resource_config_hex,
+                    resource_package_map,
                 ) {
                     manifest_details["resource_resolution"] = json!({"error":error});
                 }
+            }
+            Ok(_) if !resource_package_map.is_empty() => {
+                manifest_details["resource_resolution"] =
+                    json!({"error":"Dynamic package mappings require resource tables"})
             }
             Ok(_) => {
                 manifest_details["resource_resolution"] =

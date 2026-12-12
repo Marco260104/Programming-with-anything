@@ -1,0 +1,109 @@
+use serde_json::Value;
+
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 || text.len() > 504 {
+        return None;
+    }
+    text.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let high = (pair[0] as char).to_digit(16)?;
+            let low = (pair[1] as char).to_digit(16)?;
+            Some((high * 16 + low) as u8)
+        })
+        .collect()
+}
+
+fn word(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([
+        *bytes.get(offset).unwrap_or(&0),
+        *bytes.get(offset + 1).unwrap_or(&0),
+    ])
+}
+
+pub fn supported(candidate_hex: &str) -> bool {
+    from_hex(candidate_hex).is_some_and(|candidate| {
+        candidate
+            .iter()
+            .enumerate()
+            .all(|(i, &byte)| matches!(i, 0..=3 | 8 | 20..=21) || byte == 0)
+    })
+}
+
+pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u16)> {
+    let candidate = from_hex(candidate_hex)?;
+    let device = from_hex(device_hex)?;
+    if !supported(candidate_hex) {
+        return None;
+    }
+    let mcc = word(&candidate, 0);
+    let mnc = word(&candidate, 2);
+    let orientation = candidate.get(8).copied().unwrap_or(0);
+    let sdk = word(&candidate, 20);
+    if (mcc != 0 && mcc != word(&device, 0))
+        || (mnc != 0 && mnc != word(&device, 2))
+        || (orientation != 0 && orientation != device.get(8).copied().unwrap_or(0))
+        || (sdk != 0 && sdk > word(&device, 20))
+    {
+        return None;
+    }
+    Some((
+        u8::from(mcc != 0),
+        u8::from(mnc != 0),
+        u8::from(orientation != 0),
+        sdk,
+    ))
+}
+
+pub fn best_index(variants: &[Value], device_hex: &str) -> Option<usize> {
+    variants
+        .iter()
+        .enumerate()
+        .filter_map(|(index, variant)| {
+            let config = variant["configuration_hex"].as_str()?;
+            let score = rank(config, device_hex)?;
+            let source = variant["source_table"].as_u64().unwrap_or(0);
+            Some((index, score, source))
+        })
+        .max_by_key(|&(_, score, source)| (score, source))
+        .map(|(index, _, _)| index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn config(mcc: u16, mnc: u16, orientation: u8, sdk: u16) -> String {
+        let mut bytes = [0u8; 24];
+        bytes[..2].copy_from_slice(&mcc.to_le_bytes());
+        bytes[2..4].copy_from_slice(&mnc.to_le_bytes());
+        bytes[8] = orientation;
+        bytes[20..22].copy_from_slice(&sdk.to_le_bytes());
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+    #[test]
+    fn selects_matching_qualifiers_and_highest_compatible_sdk() {
+        let device = config(310, 260, 1, 33);
+        let variants = vec![
+            json!({"configuration_hex":"","source_table":0}),
+            json!({"configuration_hex":config(310, 0, 0, 0),"source_table":0}),
+            json!({"configuration_hex":config(310, 0, 1, 30),"source_table":0}),
+            json!({"configuration_hex":config(310, 0, 1, 34),"source_table":1}),
+        ];
+        assert_eq!(best_index(&variants, &device), Some(2));
+        assert_eq!(rank(&config(311, 0, 0, 0), &device), None);
+    }
+    #[test]
+    fn excludes_unsupported_qualifiers_and_breaks_ties_by_table_order() {
+        let device = config(310, 0, 1, 33);
+        let mut unsupported = vec![0u8; 24];
+        unsupported[4] = b'e';
+        let text: String = unsupported.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(rank(&text, &device), None);
+        let variants = vec![
+            json!({"configuration_hex":"","source_table":0}),
+            json!({"configuration_hex":"","source_table":2}),
+        ];
+        assert_eq!(best_index(&variants, &device), Some(1));
+    }
+}

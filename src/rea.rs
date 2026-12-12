@@ -4,6 +4,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "rea_configuration.rs"]
+mod configuration;
 #[path = "rea_dex_code.rs"]
 mod dex_code;
 #[path = "rea_formats.rs"]
@@ -13,7 +15,7 @@ pub mod javascript;
 #[path = "rea_manifest.rs"]
 mod manifest;
 #[path = "rea_resources.rs"]
-mod resources;
+pub(crate) mod resources;
 
 // REA src/domain/binaryContainer.ts and src/domain/dosMz.ts, MIT, morluto.
 fn has_elf_magic(bytes: &[u8]) -> bool {
@@ -41,7 +43,7 @@ pub fn inspect_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    inspect_with_options(path, display, resource_config_hex, &[])
+    inspect_with_options(path, display, resource_config_hex, &[], &[])
 }
 
 pub fn inspect_with_options(
@@ -49,6 +51,7 @@ pub fn inspect_with_options(
     display: &str,
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
+    resource_package_map: &[resources::PackageRemap],
 ) -> Result<String, String> {
     if let Some(config) = resource_config_hex {
         if config.len() > 504
@@ -77,9 +80,13 @@ pub fn inspect_with_options(
             display,
             resource_config_hex,
             resource_apks,
+            resource_package_map,
         );
     }
-    if resource_config_hex.is_some() || !resource_apks.is_empty() {
+    if resource_config_hex.is_some()
+        || !resource_apks.is_empty()
+        || !resource_package_map.is_empty()
+    {
         return Err("Resource options require an APK target.".into());
     }
     if b.starts_with(b"dex\n") && n >= 8 && metadata.len() >= 112 {

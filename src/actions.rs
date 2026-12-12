@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>> }
+pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -325,14 +325,14 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
-            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths)
+            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]))
         },
         Action::SearchBinaryStrings(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.resource_config_hex.is_some() || args.resource_apks.is_some() { return Err("Resource options are only supported by inspect_binary.".into()); }
+            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() { return Err("Resource options are only supported by inspect_binary.".into()); }
             let path = workspace.resolve(&args.path)?;
             crate::rea::javascript::inspect(&path, &workspace.display(&path))
         },

@@ -181,6 +181,61 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 (2, format!("const-string v{a}, string@{index}"), None)
             }
+            0x6e..=0x72 if pc + 2 < count => {
+                complete = false;
+                let argument_count = usize::from(a >> 4);
+                if argument_count > 5 {
+                    return Err("Invalid DEX invoke argument count".into());
+                }
+                let method = u16_at(bytes, start + (pc + 1) * 2)?;
+                let packed = u16_at(bytes, start + (pc + 2) * 2)?;
+                let args = [
+                    (packed & 15) as u8,
+                    ((packed >> 4) & 15) as u8,
+                    ((packed >> 8) & 15) as u8,
+                    ((packed >> 12) & 15) as u8,
+                    a & 15,
+                ];
+                if args[..argument_count]
+                    .iter()
+                    .any(|&r| u16::from(r) >= registers)
+                {
+                    return Err("DEX invoke register out of bounds".into());
+                }
+                let name = match op {
+                    0x6e => "invoke-virtual",
+                    0x6f => "invoke-super",
+                    0x70 => "invoke-direct",
+                    0x71 => "invoke-static",
+                    _ => "invoke-interface",
+                };
+                let operands = args[..argument_count]
+                    .iter()
+                    .map(|r| format!("v{r}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                (3, format!("{name} {{{operands}}}, method@{method}"), None)
+            }
+            0x74..=0x78 if pc + 2 < count => {
+                complete = false;
+                let method = u16_at(bytes, start + (pc + 1) * 2)?;
+                let first = u16_at(bytes, start + (pc + 2) * 2)?;
+                if u32::from(first) + u32::from(a) > u32::from(registers) {
+                    return Err("DEX invoke range out of bounds".into());
+                }
+                let name = match op {
+                    0x74 => "invoke-virtual/range",
+                    0x75 => "invoke-super/range",
+                    0x76 => "invoke-direct/range",
+                    0x77 => "invoke-static/range",
+                    _ => "invoke-interface/range",
+                };
+                (
+                    3,
+                    format!("{name} first=v{first}, count={a}, method@{method}"),
+                    None,
+                )
+            }
             0x28 | 0x29 | 0x2a
                 if (op == 0x28)
                     || (op == 0x29 && pc + 1 < count)
@@ -446,5 +501,23 @@ mod tests {
         );
         assert_eq!(result["instructions"][1]["instruction"], "aget v0, v0, v1");
         assert!(result["pseudocode"].is_null());
+    }
+    #[test]
+    fn disassembles_invokes_and_rejects_bad_registers() {
+        let mut bytes = vec![0u8; 24];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x206eu16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&3u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x0010u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x000eu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(
+            result["instructions"][0]["instruction"],
+            "invoke-virtual {v0, v1}, method@3"
+        );
+        assert!(result["pseudocode"].is_null());
+        bytes[20] = 0x30;
+        assert!(instructions(&bytes, 0).is_err());
     }
 }

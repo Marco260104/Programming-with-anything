@@ -1,6 +1,14 @@
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
+#[derive(Debug, Clone, serde::Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PackageRemap {
+    pub table: usize,
+    pub from: u8,
+    pub to: u8,
+}
+
 fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
     Ok(u16::from_le_bytes(
         b.get(at..at + 2)
@@ -32,6 +40,8 @@ fn resource_value(
     at: usize,
     strings: &[String],
     wanted: &mut HashSet<u32>,
+    table: usize,
+    remaps: &[PackageRemap],
 ) -> Result<Value, String> {
     if u16_at(bytes, at)? != 8 {
         return Err("Invalid resource value".into());
@@ -44,6 +54,18 @@ fn resource_value(
                 wanted.insert(data);
             }
             json!({"reference":format!("0x{data:08x}")})
+        }
+        7 => {
+            let source = (data >> 24) as u8;
+            if let Some(map) = remaps.iter().find(|m| m.table == table && m.from == source) {
+                let mapped = (data & 0x00ff_ffff) | (u32::from(map.to) << 24);
+                if wanted.len() < 512 {
+                    wanted.insert(mapped);
+                }
+                json!({"reference":format!("0x{mapped:08x}"),"dynamic_original":format!("0x{data:08x}")})
+            } else {
+                json!({"dynamic_reference":format!("0x{data:08x}"),"unsupported":true})
+            }
         }
         3 => json!(
             strings
@@ -131,13 +153,34 @@ pub fn resolve_with_config(
     resolve_tables(&[table], manifest, resource_config_hex)
 }
 
+#[cfg(test)]
 pub fn resolve_tables(
     tables: &[&[u8]],
     manifest: &mut Value,
     resource_config_hex: Option<&str>,
 ) -> Result<(), String> {
+    resolve_tables_mapped(tables, manifest, resource_config_hex, &[])
+}
+
+pub fn resolve_tables_mapped(
+    tables: &[&[u8]],
+    manifest: &mut Value,
+    resource_config_hex: Option<&str>,
+    remaps: &[PackageRemap],
+) -> Result<(), String> {
     if tables.len() > 5 {
         return Err("Too many resource tables".into());
+    }
+    if remaps.len() > 64
+        || remaps
+            .iter()
+            .any(|m| m.table >= tables.len() || m.from == 0 || m.to == 0)
+    {
+        return Err("Invalid dynamic package remapping".into());
+    }
+    let mut unique = HashSet::new();
+    if remaps.iter().any(|m| !unique.insert((m.table, m.from))) {
+        return Err("Duplicate dynamic package remapping".into());
     }
     for table in tables {
         let (_, root_header, root_size) = chunk(table, 0)?;
@@ -288,11 +331,18 @@ pub fn resolve_tables(
                                         let mut items = Vec::new();
                                         for n in 0..count {
                                             let at = value_at + n * 12;
-                                            items.push(json!({"name_id":format!("0x{:08x}",u32_at(ty,at)?),"value":resource_value(ty, at + 4, &strings, &mut wanted)?}));
+                                            items.push(json!({"name_id":format!("0x{:08x}",u32_at(ty,at)?),"value":resource_value(ty, at + 4, &strings, &mut wanted, table_index, remaps)?}));
                                         }
                                         json!({"kind":"complex","parent":format!("0x{parent:08x}"),"items":items})
                                     } else {
-                                        resource_value(ty, value_at, &strings, &mut wanted)?
+                                        resource_value(
+                                            ty,
+                                            value_at,
+                                            &strings,
+                                            &mut wanted,
+                                            table_index,
+                                            remaps,
+                                        )?
                                     };
                                     if default_config {
                                         values.insert(id, value.clone());
@@ -324,14 +374,20 @@ pub fn resolve_tables(
         }
     }
     let mut selected_values = values.clone();
+    let mut selection_incomplete = !truncated_variants.is_empty();
     if let Some(config) = resource_config_hex {
         for (&id, list) in &variants {
-            if let Some(variant) = list.iter().rev().find(|item| {
+            if list.iter().any(|item| {
                 item["configuration_hex"]
                     .as_str()
-                    .is_some_and(|s| s.eq_ignore_ascii_case(config))
+                    .is_none_or(|s| !super::configuration::supported(s))
             }) {
-                selected_values.insert(id, variant["value"].clone());
+                selection_incomplete = true;
+            }
+            if let Some(index) = super::configuration::best_index(list, config) {
+                selected_values.insert(id, list[index]["value"].clone());
+            } else {
+                selected_values.remove(&id);
             }
         }
     }
@@ -372,17 +428,30 @@ pub fn resolve_tables(
                                 json!(resolve_value(id, &values, &mut HashSet::new()).unwrap_err());
                         }
                         if resource_config_hex.is_some() {
-                            let exact = variants.get(&id).is_some_and(|list| {
-                                list.iter().any(|item| {
-                                    item["configuration_hex"].as_str().is_some_and(|s| {
-                                        s.eq_ignore_ascii_case(
-                                            resource_config_hex.unwrap_or_default(),
-                                        )
-                                    })
-                                })
-                            });
-                            reference["selection_match"] =
-                                json!(if exact { "exact" } else { "default_fallback" });
+                            if selection_incomplete {
+                                reference["selection_error"] = json!(
+                                    "Unsupported qualifiers or truncated variants prevent a reliable selection"
+                                );
+                                continue;
+                            }
+                            if let Some(selected) = variants.get(&id).and_then(|list| {
+                                super::configuration::best_index(
+                                    list,
+                                    resource_config_hex.unwrap_or_default(),
+                                )
+                                .map(|index| &list[index])
+                            }) {
+                                let raw = selected["configuration_hex"].as_str().unwrap_or("");
+                                reference["selection_match"] = json!(if raw
+                                    .eq_ignore_ascii_case(resource_config_hex.unwrap_or_default())
+                                {
+                                    "exact"
+                                } else if selected["default"] == true {
+                                    "default_fallback"
+                                } else {
+                                    "compatible"
+                                });
+                            }
                             match resolve_value(id, &selected_values, &mut HashSet::new()) {
                                 Ok(value) => reference["selected_value"] = value,
                                 Err(error) => reference["selection_error"] = json!(error),
@@ -393,7 +462,7 @@ pub fn resolve_tables(
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"scope":"Optional exact raw configuration with default fallback; Android qualifier matching is not implemented. Explicitly supplied resource tables are scanned in order; later defaults override earlier ones. Sparse tables, dynamic package remapping and Android overlay precedence are not implemented."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"scope":"Selection supports MCC, MNC, orientation and minimum SDK only; unsupported qualifiers prevent selected_value. Dynamic references require caller-provided table-specific package mappings. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
     Ok(())
 }
 
@@ -615,5 +684,54 @@ mod tests {
             manifest["elements"][0]["resource_references"][0]["selected_value"],
             "Demo"
         );
+    }
+    #[test]
+    fn remaps_dynamic_references_only_with_explicit_table_mapping() {
+        let base = table_with_types(&[type_chunk(&[], &[scalar(7, 0x02010000)])]);
+        let mut framework = sample_table();
+        framework[60..64].copy_from_slice(&1u32.to_le_bytes());
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_tables_mapped(&[&base, &framework], &mut manifest, None, &[]).unwrap();
+        assert!(manifest["elements"][0]["resource_references"][0]["resolved_default"].is_null());
+        let remap = PackageRemap {
+            table: 0,
+            from: 2,
+            to: 1,
+        };
+        resolve_tables_mapped(&[&base, &framework], &mut manifest, None, &[remap.clone()]).unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["resolved_default"],
+            "Demo"
+        );
+        assert!(
+            resolve_tables_mapped(
+                &[&base, &framework],
+                &mut manifest,
+                None,
+                &[remap.clone(), remap]
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn unsupported_qualifiers_do_not_produce_a_guess() {
+        let mut locale = [0u8; 8];
+        locale[4] = b'e';
+        locale[5] = b'n';
+        let table = table_with_types(&[
+            type_chunk(&[], &[scalar(3, 0)]),
+            type_chunk(&locale, &[scalar(0x10, 5)]),
+        ]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_tables_mapped(&[&table], &mut manifest, Some(""), &[]).unwrap();
+        let reference = &manifest["elements"][0]["resource_references"][0];
+        assert!(reference["selected_value"].is_null());
+        assert!(
+            reference["selection_error"]
+                .as_str()
+                .unwrap()
+                .contains("Unsupported")
+        );
+        assert_eq!(reference["resolved_default"], "Demo");
     }
 }
