@@ -55,7 +55,8 @@ fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: 
         if descriptor.iter().all(|&b| b == 0) { terminated = true; break; }
         let name = name_at(file, size, sections, u32le(&descriptor, 12))?;
         let original = u32le(&descriptor, 0);
-        let thunk = if original == 0 { u32le(&descriptor, 16) } else { original };
+        let iat = u32le(&descriptor, 16);
+        let thunk = if original == 0 { iat } else { original };
         if thunk == 0 { return Err("PE import lookup table is missing".into()); }
         let width = if is_64 { 8u32 } else { 4u32 };
         let mut symbols = Vec::new();
@@ -66,13 +67,14 @@ fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: 
             let value = u64::from_le_bytes(value);
             if value == 0 { symbols_terminated = true; break; }
             let ordinal_bit = if is_64 { 1u64 << 63 } else { 1u64 << 31 };
-            if value & ordinal_bit != 0 { symbols.push(json!({"ordinal":value & 0xffff})); }
+            let slot = iat.checked_add(n * width).filter(|_| iat != 0).filter(|&rva| rva_offset(sections,size,rva,u64::from(width)).is_ok());
+            if value & ordinal_bit != 0 { symbols.push(json!({"ordinal":value & 0xffff,"iat_rva":slot})); }
             else {
                 let address = u32::try_from(value).map_err(|_| "Invalid PE import name RVA")?;
                 let mut hint = [0u8; 2];
                 read_rva(file, size, sections, address, &mut hint)?;
                 let symbol = name_at(file, size, sections, address.checked_add(2).ok_or("PE import name overflow")?)?;
-                symbols.push(json!({"name":symbol,"hint":u16le(&hint,0)}));
+                symbols.push(json!({"name":symbol,"hint":u16le(&hint,0),"iat_rva":slot}));
             }
         }
         if !symbols_terminated { truncated = true; }
@@ -120,6 +122,38 @@ fn exports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: 
     Ok(json!({"entries":entries,"function_count":function_count,"name_count":name_count,
         "truncated":function_count > max_functions || name_count > 256,
         "limitations":"Static export table only; exported addresses and forwarders are not executed or validated as code."}))
+}
+
+fn annotate_imports(code: &mut Value, imports: &Value, base: u64) {
+    let mut slots = std::collections::HashMap::<u64, Option<Value>>::new();
+    if let Some(libraries) = imports["libraries"].as_array() {
+        for library in libraries {
+            if let Some(symbols) = library["symbols"].as_array() {
+                for symbol in symbols {
+                    let Some(address) = symbol["iat_rva"].as_u64().and_then(|rva| base.checked_add(rva)) else { continue };
+                    let info = json!({"library":library["library"],"name":symbol["name"],"ordinal":symbol["ordinal"],"iat_address":address,
+                        "limitations":"Static IAT reference; the runtime destination may differ."});
+                    slots.entry(address).and_modify(|v| *v = None).or_insert(Some(info));
+                }
+            }
+        }
+    }
+    fn annotate(block: &mut Value, slots: &std::collections::HashMap<u64, Option<Value>>) {
+        if let Some(instructions) = block["instructions"].as_array_mut() {
+            for instruction in instructions {
+                let Some(address) = instruction["indirect_memory_address"].as_u64() else { continue };
+                match slots.get(&address) {
+                    Some(Some(info)) => instruction["import_reference"] = info.clone(),
+                    Some(None) => instruction["import_resolution_error"] = json!("Ambiguous IAT slot"),
+                    None => {}
+                }
+            }
+        }
+    }
+    annotate(code, &slots);
+    if let Some(blocks) = code["reference_trace"]["candidate_blocks"].as_array_mut() {
+        for block in blocks { annotate(block, &slots); }
+    }
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24]) -> Result<Value, String> {
@@ -238,7 +272,10 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                     Ok(data)
                 }))
             })();
-            match decode { Ok(value) => result["entry_disassembly"] = value, Err(error) => result["entry_disassembly_error"] = json!(error) }
+            match decode { Ok(mut value) => {
+                annotate_imports(&mut value, &result["imports"], base);
+                result["entry_disassembly"] = value;
+            }, Err(error) => result["entry_disassembly_error"] = json!(error) }
         }
     }
     Ok(result)
@@ -304,8 +341,21 @@ mod tests {
         assert_eq!(result["libraries"][0]["library"], "KERNEL32.dll");
         assert_eq!(result["libraries"][0]["symbols"][0]["name"], "CreateFileW");
         assert_eq!(result["libraries"][0]["symbols"][0]["hint"], 7);
+        assert_eq!(result["libraries"][0]["symbols"][0]["iat_rva"], 0x1080);
         assert_eq!(result["libraries"][0]["symbols"][1]["ordinal"], 42);
         assert_eq!(result["truncated"], false);
+        let mut code = super::super::x86::disassemble(&[0xff,0x15,0x7a,0,0,0,0xc3],64,0x140001000);
+        annotate_imports(&mut code, &result, 0x140000000);
+        assert_eq!(code["instructions"][0]["import_reference"]["library"], "KERNEL32.dll");
+        assert_eq!(code["instructions"][0]["import_reference"]["name"], "CreateFileW");
+        let nested = code.clone();
+        code["reference_trace"] = json!({"candidate_blocks":[nested]});
+        annotate_imports(&mut code, &result, 0x140000000);
+        assert_eq!(code["reference_trace"]["candidate_blocks"][0]["instructions"][0]["import_reference"]["name"], "CreateFileW");
+        let duplicate = json!({"libraries":[{"library":"a","symbols":[{"name":"x","iat_rva":0x1080}]},{"library":"b","symbols":[{"name":"y","iat_rva":0x1080}]}]});
+        let mut ambiguous = super::super::x86::disassemble(&[0xff,0x15,0x7a,0,0,0],64,0x140001000);
+        annotate_imports(&mut ambiguous, &duplicate, 0x140000000);
+        assert_eq!(ambiguous["instructions"][0]["import_resolution_error"], "Ambiguous IAT slot");
         let partial = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 20, true).unwrap();
         assert_eq!(partial["truncated"], true);
         assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, true).is_err());
