@@ -6,6 +6,8 @@ use std::path::Path;
 
 #[path = "rea_configuration.rs"]
 mod configuration;
+#[path = "rea_arm64.rs"]
+mod arm64;
 #[path = "rea_dex_code.rs"]
 mod dex_code;
 #[path = "rea_dex_refs.rs"]

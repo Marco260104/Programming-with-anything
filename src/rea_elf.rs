@@ -86,7 +86,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
     if count > 128 { result["dependencies_error"] = json!("Program header limit prevents reliable dependency mapping"); }
     else { match dependencies(file,size,&segments,wide,le) { Ok(value)=>result["dependencies"]=value, Err(error)=>result["dependencies_error"]=json!(error) } }
     let machine = u16at(&header,18,le);
-    if count <= 128 && entry != 0 && le && matches!((machine,wide), (3,false) | (62,true)) {
+    if count <= 128 && entry != 0 && le && matches!((machine,wide), (3,false) | (62,true) | (183,true)) {
         let decode = (|| -> Result<Value, String> {
             let mut selected = None;
             for segment in segments.iter().filter(|s| s.kind == 1) {
@@ -102,7 +102,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
             let available = (segment.file_size - delta).min(size - offset).min(256);
             let mut bytes = vec![0u8; available as usize];
             read(file,size,offset,&mut bytes)?;
-            Ok(super::x86::disassemble(&bytes, if wide {64} else {32}, entry))
+            Ok(if machine == 183 { super::arm64::disassemble(&bytes, entry) } else { super::x86::disassemble(&bytes, if wide {64} else {32}, entry) })
         })();
         match decode { Ok(value)=>result["entry_disassembly"]=value, Err(error)=>result["entry_disassembly_error"]=json!(error) }
     }
@@ -147,6 +147,11 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app examina dependencias").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("libc.so.6") && output.contains("push rbp"), "{output}");
+        bytes[18..20].copy_from_slice(&183u16.to_le_bytes());
+        bytes[320..328].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
+        let arm = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert_eq!(arm["entry_disassembly"]["architecture"], "ARM64");
+        assert_eq!(arm["entry_disassembly"]["stop_reason"], "control_flow_boundary");
         bytes[68..72].copy_from_slice(&4u32.to_le_bytes());
         let non_executable = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert!(non_executable["entry_disassembly_error"].as_str().unwrap().contains("not executable"));

@@ -199,7 +199,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             Err(error) => value["symbols_error"] = json!(error),
         }
     }
-    if let Some(relative) = entry.filter(|_| little && matches!((cpu,is_64), (7,false) | (0x01000007,true))) {
+    if let Some(relative) = entry.filter(|_| little && matches!((cpu,is_64), (7,false) | (0x01000007,true) | (0x0100000c,true))) {
         let decode = (|| -> Result<Value, String> {
             if commands > 256 { return Err("Load command limit prevents reliable entry mapping".into()); }
             if encrypted == Some(true) { return Err("Mach-O reports encrypted content".into()); }
@@ -213,7 +213,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             let count = (file_size-relative).min(virtual_size-relative).min(size-position).min(256);
             let mut bytes = vec![0; count as usize];
             read(file,size,position,&mut bytes)?;
-            Ok(super::x86::disassemble(&bytes, if is_64 {64} else {32}, ip))
+            Ok(if cpu == 0x0100000c { super::arm64::disassemble(&bytes, ip) } else { super::x86::disassemble(&bytes, if is_64 {64} else {32}, ip) })
         })();
         match decode { Ok(data) => value["entry_disassembly"] = data, Err(error) => value["entry_disassembly_error"] = json!(error) }
     }
@@ -287,6 +287,11 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app analiza el inicio").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("push rbp"), "{output}");
+        bytes[4..8].copy_from_slice(&0x0100000cu32.to_le_bytes());
+        bytes[128..136].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
+        let arm: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
+        assert_eq!(arm["entry_disassembly"]["architecture"], "ARM64");
+        assert_eq!(arm["entry_disassembly"]["stop_reason"], "control_flow_boundary");
         bytes[92..96].copy_from_slice(&1u32.to_le_bytes());
         let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
         assert!(result["entry_disassembly_error"].as_str().unwrap().contains("not executable"));

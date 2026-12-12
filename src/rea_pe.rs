@@ -217,7 +217,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     }
     if count <= 96 && entry_matches.len() == 1 { result["entry_section_index"] = json!(entry_matches[0]); }
     if entry_matches.len() > 1 { result["entry_section_error"] = json!("Entry point overlaps multiple sections"); }
-    if count <= 96 && matches!(machine, 0x14c | 0x8664) {
+    if count <= 96 && matches!(machine, 0x14c | 0x8664 | 0xaa64) {
         if let (Some(rva), Some(base)) = (entry.filter(|&value| value != 0), image_base) {
             let decode = (|| -> Result<Value, String> {
                 let offset = rva_offset(&mappings, size, rva, 1)?;
@@ -227,7 +227,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                 let mut bytes = vec![0; available as usize];
                 read_at(file, size, offset, &mut bytes)?;
                 let address = base.checked_add(u64::from(rva)).ok_or("Entry point address overflow")?;
-                Ok(super::x86::disassemble(&bytes, if machine == 0x8664 {64} else {32}, address))
+                Ok(if machine == 0xaa64 { super::arm64::disassemble(&bytes, address) } else { super::x86::disassemble(&bytes, if machine == 0x8664 {64} else {32}, address) })
             })();
             match decode { Ok(value) => result["entry_disassembly"] = value, Err(error) => result["entry_disassembly_error"] = json!(error) }
         }
@@ -267,6 +267,12 @@ mod tests {
         assert_eq!(result["sections"][0]["file_range_valid"], true);
         assert_eq!(result["entry_disassembly"]["instructions"][0]["instruction"], "push rbp");
         assert_eq!(result["entry_disassembly"]["stop_reason"], "control_flow_boundary");
+        data[68..70].copy_from_slice(&0xaa64u16.to_le_bytes());
+        data[272..280].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
+        let arm_coff: [u8; 24] = data[64..88].try_into().unwrap();
+        let arm = inspect(&mut Cursor::new(&data), data.len() as u64, 64, &arm_coff).unwrap();
+        assert_eq!(arm["entry_disassembly"]["architecture"], "ARM64");
+        assert_eq!(arm["entry_disassembly"]["stop_reason"], "control_flow_boundary");
         assert!(inspect(&mut Cursor::new(&data), 130, 64, &coff).is_err());
         data[140..144].copy_from_slice(&500u32.to_le_bytes());
         let result = inspect(&mut Cursor::new(&data), data.len() as u64, 64, &coff).unwrap();
