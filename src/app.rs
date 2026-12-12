@@ -762,17 +762,55 @@ impl App {
 
     fn tools_view(&mut self, ui: &mut Ui) {
         let p = self.palette;
-        ui.add_space(28.0);
-        ui.vertical_centered(|ui| {
-            ui.set_max_width(720.0);
-            ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
-            ui.add_space(18.0);
-            section(ui, &p, self.t("Inspección de binarios · basada en REA", "Binary inspection · based on REA"), |ui| {
-                ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Coloca el archivo en tu proyecto y solicita su inspección en el chat.", "Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. Put the file in your project and ask to inspect it in chat."));
-                ui.add_space(8.0);
-                ui.label(self.t("Análisis estático básico; no descompila código. REA: licencia MIT.", "Basic static analysis; it does not decompile code. REA: MIT license."));
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.add_space(28.0);
+            let width = (ui.available_width() - 48.0).clamp(120.0, 720.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(self.t("Elige una herramienta para usarla en tu chat.", "Choose a tool to use in your chat.")).color(p.soft));
+                    ui.add_space(18.0);
+                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        ui.set_min_width((width - 38.0).max(80.0));
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(ph::MAGNIFYING_GLASS).font(theme::icon(20.0)).color(p.ink));
+                            ui.label(RichText::new(self.t("Inspección de binarios", "Binary inspection")).font(theme::semibold(px(15.0))).color(p.ink));
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
+                        ui.add_space(10.0);
+                        ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Es un análisis básico y no descompila código.", "Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. This basic analysis does not decompile code."));
+                        ui.add_space(14.0);
+                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
+                            let request = self.t("Inspecciona el archivo /workspace/", "Inspect the file /workspace/");
+                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
+                            self.composer.push_str(request);
+                            self.view = View::Chat;
+                        }
+                    });
+                    ui.add_space(12.0);
+                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        ui.set_min_width((width - 38.0).max(80.0));
+                        ui.label(RichText::new(self.t("Búsqueda de cadenas", "String search")).font(theme::semibold(px(15.0))).color(p.ink));
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(self.t("Inspirada en REA · análisis local en Rust", "Inspired by REA · local Rust analysis")).color(p.faint));
+                        ui.add_space(10.0);
+                        ui.label(self.t("Busca texto ASCII en los primeros 16 MiB del archivo sin ejecutarlo.", "Search ASCII text in the first 16 MiB of a file without executing it."));
+                        ui.add_space(14.0);
+                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
+                            let request = self.t("Busca la cadena [texto] en /workspace/", "Search for the string [text] in /workspace/");
+                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
+                            self.composer.push_str(request);
+                            self.view = View::Chat;
+                        }
+                    });
+                    ui.add_space(16.0);
+                    ui.label(RichText::new(self.t("Más capacidades de REA se incorporarán por etapas.", "More REA capabilities will be added in stages.")).color(p.faint));
+                });
             });
-            if widgets::text_button(ui, &p, self.t("Volver al chat", "Back to chat"), false, None).clicked() { self.view = View::Chat; }
         });
     }
 
@@ -1078,6 +1116,7 @@ impl App {
             "read" => ph::FILE_TEXT,
             "find" => ph::MAGNIFYING_GLASS,
             "inspect_binary" => ph::WRENCH,
+            "search_binary_strings" => ph::MAGNIFYING_GLASS,
             "apply_patch" => ph::PENCIL_SIMPLE_LINE,
             "exec_command" => ph::TERMINAL_WINDOW,
             "update_plan" => ph::LIST_CHECKS,
@@ -1090,6 +1129,8 @@ impl App {
             ("find", false) => "Searched",
             ("inspect_binary", true) => "Inspección de binario",
             ("inspect_binary", false) => "Binary inspection",
+            ("search_binary_strings", true) => "Búsqueda de cadenas",
+            ("search_binary_strings", false) => "String search",
             ("apply_patch", true) => "Edición",
             ("apply_patch", false) => "Edited",
             ("exec_command", true) => "Comando",

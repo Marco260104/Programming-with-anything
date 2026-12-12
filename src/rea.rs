@@ -85,6 +85,77 @@ pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
     serde_json::to_string_pretty(&facts).map_err(|e| e.to_string())
 }
 
+pub fn search_strings(path: &Path, display: &str, query: &str) -> Result<String, String> {
+    const SCAN_LIMIT: u64 = 16 * 1024 * 1024;
+    const STRING_LIMIT: usize = 512;
+    const RESULT_LIMIT: usize = 40;
+    if query.is_empty()
+        || query.len() > 128
+        || !query.is_ascii()
+        || query.bytes().any(|b| !(0x20..=0x7e).contains(&b))
+    {
+        return Err("Query must contain 1–128 printable ASCII characters.".into());
+    }
+    let file = File::open(path).map_err(|e| format!("Cannot open {display}: {e}"))?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() {
+        return Err("The target must be a regular file.".into());
+    }
+    let needle = query.to_ascii_lowercase();
+    let mut reader = file.take(SCAN_LIMIT);
+    let mut buf = [0u8; 8192];
+    let mut text = Vec::with_capacity(STRING_LIMIT);
+    let mut start = 0u64;
+    let mut offset = 0u64;
+    let mut truncated_string = false;
+    let mut results = Vec::new();
+    let mut clipped = false;
+    loop {
+        let count = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        for &byte in &buf[..count] {
+            if (0x20..=0x7e).contains(&byte) {
+                if text.is_empty() && !truncated_string {
+                    start = offset;
+                }
+                if text.len() < STRING_LIMIT {
+                    text.push(byte);
+                } else {
+                    truncated_string = true;
+                    clipped = true;
+                }
+            } else {
+                if !text.is_empty() {
+                    let value = String::from_utf8_lossy(&text);
+                    if value.to_ascii_lowercase().contains(&needle) {
+                        if results.len() < RESULT_LIMIT {
+                            results.push(json!({"offset": start, "text": value, "truncated": truncated_string}));
+                        } else {
+                            clipped = true;
+                        }
+                    }
+                }
+                text.clear();
+                truncated_string = false;
+            }
+            offset += 1;
+        }
+    }
+    if !text.is_empty() {
+        let value = String::from_utf8_lossy(&text);
+        if value.to_ascii_lowercase().contains(&needle) {
+            if results.len() < RESULT_LIMIT {
+                results.push(json!({"offset": start, "text": value, "truncated": truncated_string || offset < metadata.len()}));
+            } else {
+                clipped = true;
+            }
+        }
+    }
+    serde_json::to_string_pretty(&json!({"path":display,"query":query,"scanned_bytes":offset,"file_size_bytes":metadata.len(),"truncated":clipped || offset < metadata.len(),"limitations":"Printable ASCII only; at most 512 bytes per string and 40 matches. Text after a truncated string prefix is not searched.","matches":results})).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +174,34 @@ mod tests {
         for &(bytes, elf, mz) in cases {
             assert_eq!((has_elf_magic(bytes), has_dos_mz_magic(bytes)), (elf, mz));
         }
+    }
+    #[test]
+    fn searches_ascii_strings_across_buffer_boundaries() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.bin");
+        let mut bytes = vec![0u8; 8190];
+        bytes.extend_from_slice(b"Hello Endpoint\0not included\0ENDPOINT-tail");
+        std::fs::write(&p, bytes).unwrap();
+        let v: Value =
+            serde_json::from_str(&search_strings(&p, "/workspace/a.bin", "endpoint").unwrap())
+                .unwrap();
+        assert_eq!(v["matches"].as_array().unwrap().len(), 2);
+        assert_eq!(v["matches"][0]["offset"], 8190);
+        assert_eq!(v["matches"][1]["text"], "ENDPOINT-tail");
+    }
+
+    #[test]
+    fn string_search_limits_results_and_rejects_non_ascii_queries() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("many.bin");
+        std::fs::write(&p, b"match\0".repeat(45)).unwrap();
+        let value: Value =
+            serde_json::from_str(&search_strings(&p, "/workspace/many.bin", "match").unwrap())
+                .unwrap();
+        assert_eq!(value["matches"].as_array().unwrap().len(), 40);
+        assert_eq!(value["truncated"], true);
+        assert!(search_strings(&p, "/workspace/many.bin", "á").is_err());
+        assert!(search_strings(&p, "/workspace/many.bin", "").is_err());
     }
     #[test]
     fn identifies_elf_and_truncated_files() {

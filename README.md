@@ -81,6 +81,7 @@ The agent asks for actions with `programming-with-anything-tool` blocks. What ru
 | `find` | Searches file names or contents | ✅ | ✅ | ✅ |
 | `update_plan` | Shows the agent's step list | ✅ | ✅ | ✅ |
 | `inspect_binary` | Inspects local binary headers without running the file | ✅ | ✅ | ✅ |
+| `search_binary_strings` | Searches printable ASCII in a local binary | ✅ | ✅ | ✅ |
 | `apply_patch` | Creates, edits or deletes files | ✅ | Asks first | ❌ |
 | `exec_command` | Runs a shell command in the project | ✅ | Asks first | ❌ |
 
@@ -88,7 +89,7 @@ The agent asks for actions with `programming-with-anything-tool` blocks. What ru
 
 File tools are confined to the project folder (`/workspace`), refuse `..` and `.git`, and validate every patch target before writing.
 
-The Tools menu includes basic binary-header inspection based on [REA](https://github.com/morluto/rea), licensed under MIT. It identifies ELF, PE, DOS MZ and WebAssembly headers and reports available architecture details; it does not decompile programs. Targets must be inside the selected project. REA attribution and license are in `NOTICE` and `docs/licenses/REA-MIT.txt`.
+The Tools menu includes basic binary-header inspection based on [REA](https://github.com/morluto/rea), licensed under MIT, and an ASCII string search inspired by REA. Inspection identifies ELF, PE, DOS MZ and WebAssembly headers and reports available architecture details; it does not decompile programs. String search examines up to 16 MiB and reports truncation. Targets must be inside the selected project. REA attribution and license are in `NOTICE` and `docs/licenses/REA-MIT.txt`.
 
 ### Architecture
 

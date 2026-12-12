@@ -36,6 +36,7 @@ pub enum Action {
     Read(ReadArgs),
     Find(FindArgs),
     InspectBinary(InspectBinaryArgs),
+    SearchBinaryStrings(SearchBinaryStringsArgs),
     ApplyPatch { patch: String },
     ExecCommand(ExecArgs),
     WriteStdin,
@@ -45,6 +46,10 @@ pub enum Action {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct InspectBinaryArgs { path: String }
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SearchBinaryStringsArgs { path: String, query: String }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ExecArgs {
@@ -101,6 +106,7 @@ impl Action {
             Self::Read(_) => "read",
             Self::Find(_) => "find",
             Self::InspectBinary(_) => "inspect_binary",
+            Self::SearchBinaryStrings(_) => "search_binary_strings",
             Self::ApplyPatch { .. } => "apply_patch",
             Self::ExecCommand(_) => "exec_command",
             Self::WriteStdin => "write_stdin",
@@ -123,6 +129,7 @@ impl Action {
             ),
             Self::ApplyPatch { patch } => patch.clone(),
             Self::InspectBinary(args) => args.path.clone(),
+            Self::SearchBinaryStrings(args) => format!("{} · {}", args.path, args.query),
             Self::ExecCommand(args) => args.cmd.clone(),
             Self::WriteStdin => String::new(),
             Self::UpdatePlan(plan) => plan_text(plan),
@@ -277,6 +284,7 @@ fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
         "read" => serde_json::from_value(args).map(Action::Read),
         "find" => serde_json::from_value(args).map(Action::Find),
         "inspect_binary" => serde_json::from_value(args).map(Action::InspectBinary),
+        "search_binary_strings" => serde_json::from_value(args).map(Action::SearchBinaryStrings),
         "apply_patch" => serde_json::from_value::<PatchArgs>(args)
             .map(|args| Action::ApplyPatch { patch: args.patch }),
         "exec_command" => serde_json::from_value(args).map(Action::ExecCommand),
@@ -311,6 +319,10 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::InspectBinary(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::inspect(&path, &workspace.display(&path))
+        },
+        Action::SearchBinaryStrings(args) => {
+            let path = workspace.resolve(&args.path)?;
+            crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
         Action::ExecCommand(args) => exec_command(&workspace, args),

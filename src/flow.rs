@@ -270,6 +270,7 @@ pub fn step_title(action: &Action, spanish: bool) -> String {
         Action::Read(_) => format!("{} {}", pick("Leer", "Read"), action.description()),
         Action::Find(_) => format!("{} {}", pick("Buscar", "Search"), action.description()),
         Action::InspectBinary(_) => format!("{} {}", pick("Inspeccionar binario", "Inspect binary"), action.description()),
+        Action::SearchBinaryStrings(_) => format!("{} {}", pick("Buscar cadenas", "Search strings"), action.description()),
         Action::ApplyPatch { patch } => {
             let files: Vec<&str> = patch
                 .lines()
@@ -330,6 +331,17 @@ mod tests {
         assert!(prompt.contains("inspect_binary") && prompt.contains("ELF"));
         assert!(matches!(read_reply(&mut chat, "El archivo es ELF de 64 bits para x86_64.", Access::ReadOnly), ReplyOutcome::Final));
         assert_eq!(chat.phase, Phase::Draft);
+        std::fs::write(dir.path().join("messages.bin"), b"\0Connection failed\0").unwrap();
+        let packet = start_request(&mut chat, dir.path(), "Busca connection en messages.bin", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
+        assert!(packet.instructions.contains("search_binary_strings"));
+        let reply = "<programming-with-anything-tool>\n{\"name\":\"search_binary_strings\",\"arguments\":{\"path\":\"/workspace/messages.bin\",\"query\":\"connection\"}}\n</programming-with-anything-tool>";
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok && result.contains("Connection failed"));
+        steps[0].state = StepState::Done { ok, result };
+        let prompt = finish_steps(&mut chat, &steps, PromptLanguage::Spanish);
+        assert!(prompt.contains("search_binary_strings") && prompt.contains("Connection failed"));
+        assert!(matches!(read_reply(&mut chat, "Encontré Connection failed.", Access::ReadOnly), ReplyOutcome::Final));
         let outside = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"../outside.exe\"}}\n</programming-with-anything-tool>";
         let ReplyOutcome::Steps(steps) = read_reply(&mut chat, outside, Access::ReadOnly) else { panic!("tool was not parsed") };
         assert!(!run_step(dir.path(), &steps[0].action).0);

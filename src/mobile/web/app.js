@@ -13,6 +13,12 @@
     tools: ['Herramientas', 'Tools'],
     binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
     binaryToolHint: ['Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Colócalo en el proyecto y solicita su inspección en el chat. No descompila código. REA: licencia MIT.', 'Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. Put it in the project and ask to inspect it in chat. It does not decompile code. REA: MIT license.'],
+    useInChat: ['Usar en el chat', 'Use in chat'],
+    binaryRequest: ['Inspecciona el archivo /workspace/', 'Inspect the file /workspace/'],
+    moreRea: ['Más capacidades de REA se incorporarán por etapas.', 'More REA capabilities will be added in stages.'],
+    stringTool: ['Búsqueda de cadenas · inspirada en REA', 'String search · inspired by REA'],
+    stringToolHint: ['Busca texto ASCII en los primeros 16 MiB del archivo sin ejecutarlo.', 'Search ASCII text in the first 16 MiB of a file without executing it.'],
+    stringRequest: ['Busca la cadena [texto] en /workspace/', 'Search for the string [text] in /workspace/'],
     logout: ['Cerrar sesión', 'Sign out'],
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
@@ -67,7 +73,7 @@
     skills: ['Habilidades', 'Skills'],
     noSkills: ['No hay habilidades con ese nombre.', 'No skills with that name.'],
     read: ['Leído', 'Read'], find: ['Búsqueda', 'Searched'], apply_patch: ['Edición', 'Edited'],
-    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'], inspect_binary: ['Inspección de binario', 'Binary inspection'],
+    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'], inspect_binary: ['Inspección de binario', 'Binary inspection'], search_binary_strings: ['Búsqueda de cadenas', 'String search'],
     now: ['ahora', 'now'],
     searchChats: ['Buscar chats', 'Search chats'],
     noResults: ['Ningún chat coincide.', 'No chats match.'],
@@ -489,8 +495,25 @@
   $('tools-btn').addEventListener('click', () => {
     closeDrawer();
     sheet((box, close) => {
-      box.append(el('h3', null, t('tools')), el('strong', null, t('binaryTool')), el('p', 'muted', t('binaryToolHint')),
-        button(t('cancel'), 'x', 'row-btn', close));
+      const card = el('article', 'card');
+      card.append(el('strong', null, t('binaryTool')), el('p', 'muted', t('binaryToolHint')),
+        button(t('useInChat'), 'search', 'solid', () => {
+          close();
+          const input = $('input');
+          input.value += (input.value.trim() ? '\n' : '') + t('binaryRequest');
+          autosize();
+          input.focus();
+        }));
+      const stringCard = el('article', 'card');
+      stringCard.append(el('strong', null, t('stringTool')), el('p', 'muted', t('stringToolHint')),
+        button(t('useInChat'), 'search', 'solid', () => {
+          close();
+          const input = $('input');
+          input.value += (input.value.trim() ? '\n' : '') + t('stringRequest');
+          autosize();
+          input.focus();
+        }));
+      box.append(el('h3', null, t('tools')), card, stringCard, el('p', 'muted', t('moreRea')));
     });
   });
   function chatMenu(project, chat) {
