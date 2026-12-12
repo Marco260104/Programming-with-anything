@@ -8,6 +8,8 @@ use std::path::Path;
 mod configuration;
 #[path = "rea_dex_code.rs"]
 mod dex_code;
+#[path = "rea_dynamic.rs"]
+mod dynamic;
 #[path = "rea_formats.rs"]
 mod formats;
 #[path = "rea_javascript.rs"]

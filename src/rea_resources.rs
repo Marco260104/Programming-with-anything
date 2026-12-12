@@ -188,6 +188,8 @@ pub fn resolve_tables_mapped(
             return Err("Expected Android resource table".into());
         }
     }
+    let (combined_remaps, auto_remap_issues) = super::dynamic::discover(tables, remaps)?;
+    let remaps = combined_remaps.as_slice();
     let mut wanted = HashSet::new();
     if let Some(elements) = manifest["elements"].as_array() {
         for element in elements {
@@ -462,7 +464,7 @@ pub fn resolve_tables_mapped(
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"scope":"Selection supports MCC, MNC, orientation and minimum SDK only; unsupported qualifiers prevent selected_value. Dynamic references require caller-provided table-specific package mappings. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, orientation, touch, keyboard, navigation and minimum SDK only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
     Ok(())
 }
 
@@ -711,6 +713,50 @@ mod tests {
                 &[remap.clone(), remap]
             )
             .is_err()
+        );
+    }
+    #[test]
+    fn discovers_dynamic_library_names_and_refuses_ambiguity() {
+        fn set_name(table: &mut [u8], value: &str) {
+            let start = 52 + 12;
+            for (index, unit) in value.encode_utf16().enumerate() {
+                table[start + index * 2..start + index * 2 + 2]
+                    .copy_from_slice(&unit.to_le_bytes());
+            }
+        }
+        let mut base = table_with_types(&[type_chunk(&[], &[scalar(7, 0x02010000)])]);
+        let mut lib = vec![0u8; 272];
+        lib[..2].copy_from_slice(&0x203u16.to_le_bytes());
+        lib[2..4].copy_from_slice(&12u16.to_le_bytes());
+        lib[4..8].copy_from_slice(&272u32.to_le_bytes());
+        lib[8..12].copy_from_slice(&1u32.to_le_bytes());
+        lib[12..16].copy_from_slice(&2u32.to_le_bytes());
+        for (index, unit) in "android".encode_utf16().enumerate() {
+            lib[16 + index * 2..18 + index * 2].copy_from_slice(&unit.to_le_bytes());
+        }
+        base.extend(lib);
+        let len = base.len() as u32;
+        base[4..8].copy_from_slice(&len.to_le_bytes());
+        base[56..60].copy_from_slice(&(len - 52).to_le_bytes());
+        let mut framework = sample_table();
+        framework[60..64].copy_from_slice(&1u32.to_le_bytes());
+        set_name(&mut framework, "android");
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_tables_mapped(&[&base, &framework], &mut manifest, None, &[]).unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["resolved_default"],
+            "Demo"
+        );
+        let mut conflicting = framework.clone();
+        conflicting[60..64].copy_from_slice(&3u32.to_le_bytes());
+        resolve_tables_mapped(&[&base, &framework, &conflicting], &mut manifest, None, &[])
+            .unwrap();
+        assert!(manifest["elements"][0]["resource_references"][0]["resolved_default"].is_null());
+        assert!(
+            manifest["resource_resolution"]["package_mapping_issues"][0]
+                .as_str()
+                .unwrap()
+                .contains("ambiguous")
         );
     }
     #[test]

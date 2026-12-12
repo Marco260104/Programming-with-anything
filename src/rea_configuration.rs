@@ -26,11 +26,11 @@ pub fn supported(candidate_hex: &str) -> bool {
         candidate
             .iter()
             .enumerate()
-            .all(|(i, &byte)| matches!(i, 0..=3 | 8 | 20..=21) || byte == 0)
+            .all(|(i, &byte)| matches!(i, 0..=3 | 8..=9 | 12..=13 | 20..=21) || byte == 0)
     })
 }
 
-pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u16)> {
+pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u8, u8, u8, u16)> {
     let candidate = from_hex(candidate_hex)?;
     let device = from_hex(device_hex)?;
     if !supported(candidate_hex) {
@@ -39,10 +39,16 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u16)> 
     let mcc = word(&candidate, 0);
     let mnc = word(&candidate, 2);
     let orientation = candidate.get(8).copied().unwrap_or(0);
+    let touch = candidate.get(9).copied().unwrap_or(0);
+    let keyboard = candidate.get(12).copied().unwrap_or(0);
+    let navigation = candidate.get(13).copied().unwrap_or(0);
     let sdk = word(&candidate, 20);
     if (mcc != 0 && mcc != word(&device, 0))
         || (mnc != 0 && mnc != word(&device, 2))
         || (orientation != 0 && orientation != device.get(8).copied().unwrap_or(0))
+        || (touch != 0 && touch != device.get(9).copied().unwrap_or(0))
+        || (keyboard != 0 && keyboard != device.get(12).copied().unwrap_or(0))
+        || (navigation != 0 && navigation != device.get(13).copied().unwrap_or(0))
         || (sdk != 0 && sdk > word(&device, 20))
     {
         return None;
@@ -51,6 +57,9 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u16)> 
         u8::from(mcc != 0),
         u8::from(mnc != 0),
         u8::from(orientation != 0),
+        u8::from(touch != 0),
+        u8::from(keyboard != 0),
+        u8::from(navigation != 0),
         sdk,
     ))
 }
@@ -105,5 +114,22 @@ mod tests {
             json!({"configuration_hex":"","source_table":2}),
         ];
         assert_eq!(best_index(&variants, &device), Some(1));
+    }
+    #[test]
+    fn prefers_matching_input_qualifiers() {
+        let mut device = vec![0u8; 24];
+        device[9] = 3;
+        device[12] = 2;
+        device[20] = 33;
+        let mut touch = vec![0u8; 24];
+        touch[9] = 3;
+        let encode = |b: &[u8]| b.iter().map(|v| format!("{v:02x}")).collect::<String>();
+        let variants = vec![
+            json!({"configuration_hex":"","source_table":0}),
+            json!({"configuration_hex":encode(&touch),"source_table":0}),
+        ];
+        assert_eq!(best_index(&variants, &encode(&device)), Some(1));
+        touch[9] = 2;
+        assert!(rank(&encode(&touch), &encode(&device)).is_none());
     }
 }

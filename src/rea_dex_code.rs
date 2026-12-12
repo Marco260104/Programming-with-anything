@@ -306,6 +306,32 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {expr};")),
                 )
             }
+            0xd8 | 0xda | 0xdd..=0xdf if pc + 1 < count => {
+                let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                let source = operands as u8;
+                let literal = ((operands >> 8) as u8) as i8;
+                if u16::from(a) >= registers || u16::from(source) >= registers {
+                    complete = false;
+                }
+                let (name, expression) = match op {
+                    0xd8 => (
+                        "add-int/lit8",
+                        format!("i32::wrapping_add(v{source}, {literal})"),
+                    ),
+                    0xda => (
+                        "mul-int/lit8",
+                        format!("i32::wrapping_mul(v{source}, {literal})"),
+                    ),
+                    0xdd => ("and-int/lit8", format!("v{source} & {literal}")),
+                    0xde => ("or-int/lit8", format!("v{source} | {literal}")),
+                    _ => ("xor-int/lit8", format!("v{source} ^ {literal}")),
+                };
+                (
+                    2,
+                    format!("{name} v{a}, v{source}, {literal}"),
+                    Some(format!("v{a} = {expression};")),
+                )
+            }
             0xb0..=0xb2 | 0xb5..=0xb7 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -519,5 +545,17 @@ mod tests {
         assert!(result["pseudocode"].is_null());
         bytes[20] = 0x30;
         assert!(instructions(&bytes, 0).is_err());
+    }
+    #[test]
+    fn reconstructs_signed_literal_arithmetic() {
+        let mut bytes = vec![0u8; 24];
+        bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x5012u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x00d8u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0xff00u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x000fu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["pseudocode"][1], "v0 = i32::wrapping_add(v0, -1);");
     }
 }
