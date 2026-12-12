@@ -133,7 +133,96 @@ fn zip_entry(
     Ok(decoded)
 }
 
+fn resource_archive(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let mut file = File::open(path).map_err(|e| format!("Cannot open resource APK: {e}"))?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || metadata.len() < 22 {
+        return Err("Resource APK must be a regular ZIP file".into());
+    }
+    let size = metadata.len();
+    let tail_size = size.min(65_557) as usize;
+    let mut tail = vec![0; tail_size];
+    read_at(&mut file, size - tail_size as u64, &mut tail)?;
+    let end = (0..=tail_size - 22)
+        .rev()
+        .find(|&i| {
+            &tail[i..i + 4] == b"PK\x05\x06"
+                && i + 22 + usize::from(le16(&tail, i + 20)) == tail_size
+        })
+        .ok_or("ZIP end record not found")?;
+    let count = le16(&tail, end + 10);
+    let directory_size = le32(&tail, end + 12);
+    let directory_offset = le32(&tail, end + 16);
+    if le16(&tail, end + 4) != 0
+        || le16(&tail, end + 6) != 0
+        || le16(&tail, end + 8) != count
+        || count > 4096
+        || directory_size > 1024 * 1024
+        || directory_offset == u32::MAX
+        || u64::from(directory_offset) + u64::from(directory_size)
+            > size - tail_size as u64 + end as u64
+    {
+        return Err("Unsupported or invalid resource APK directory".into());
+    }
+    let mut directory = vec![0; directory_size as usize];
+    read_at(&mut file, u64::from(directory_offset), &mut directory)?;
+    let mut cursor = 0;
+    let mut found = None;
+    for _ in 0..count {
+        if cursor + 46 > directory.len() || &directory[cursor..cursor + 4] != b"PK\x01\x02" {
+            return Err("Malformed resource APK directory".into());
+        }
+        let length = usize::from(le16(&directory, cursor + 28));
+        let next = cursor
+            + 46
+            + length
+            + usize::from(le16(&directory, cursor + 30))
+            + usize::from(le16(&directory, cursor + 32));
+        if next > directory.len() {
+            return Err("Truncated resource APK directory".into());
+        }
+        if &directory[cursor + 46..cursor + 46 + length] == b"resources.arsc" {
+            if found.is_some() {
+                return Err("Duplicate resources.arsc in resource APK".into());
+            }
+            found = Some(directory[cursor..next].to_vec());
+        }
+        cursor = next;
+    }
+    if cursor != directory.len() {
+        return Err("Unexpected resource APK directory data".into());
+    }
+    zip_entry(
+        &mut file,
+        &found.ok_or("Resource APK has no resources.arsc")?,
+        directory_offset,
+        "resources.arsc",
+        8 * 1024 * 1024,
+    )
+}
+
+#[cfg(test)]
 pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> {
+    apk_with_config(file, size, display, None)
+}
+
+#[cfg(test)]
+pub fn apk_with_config(
+    file: &mut File,
+    size: u64,
+    display: &str,
+    resource_config_hex: Option<&str>,
+) -> Result<String, String> {
+    apk_with_options(file, size, display, resource_config_hex, &[])
+}
+
+pub fn apk_with_options(
+    file: &mut File,
+    size: u64,
+    display: &str,
+    resource_config_hex: Option<&str>,
+    resource_apks: &[std::path::PathBuf],
+) -> Result<String, String> {
     if size < 22 {
         return Err("Truncated ZIP end record.".into());
     }
@@ -231,22 +320,40 @@ pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     if cursor != directory.len() {
         return Err("Unexpected data in ZIP central directory.".into());
     }
-    if let Some(entry) = resources_entry {
-        if manifest_details.get("elements").is_some() {
-            if let Err(error) = zip_entry(
-                file,
-                &entry,
-                central_offset,
-                "resources.arsc",
-                8 * 1024 * 1024,
-            )
-            .and_then(|data| super::resources::resolve(&data, &mut manifest_details))
-            {
-                manifest_details["resource_resolution"] = json!({"error":error});
+    if manifest_details.get("elements").is_some() {
+        let tables_result = (|| -> Result<Vec<Vec<u8>>, String> {
+            let mut tables = Vec::new();
+            if let Some(entry) = resources_entry {
+                tables.push(zip_entry(
+                    file,
+                    &entry,
+                    central_offset,
+                    "resources.arsc",
+                    8 * 1024 * 1024,
+                )?);
             }
+            for path in resource_apks {
+                tables.push(resource_archive(path)?);
+            }
+            Ok(tables)
+        })();
+        match tables_result {
+            Ok(tables) if !tables.is_empty() => {
+                let refs: Vec<&[u8]> = tables.iter().map(Vec::as_slice).collect();
+                if let Err(error) = super::resources::resolve_tables(
+                    &refs,
+                    &mut manifest_details,
+                    resource_config_hex,
+                ) {
+                    manifest_details["resource_resolution"] = json!({"error":error});
+                }
+            }
+            Ok(_) => {
+                manifest_details["resource_resolution"] =
+                    json!({"unresolved":"No resources.arsc provided"})
+            }
+            Err(error) => manifest_details["resource_resolution"] = json!({"error":error}),
         }
-    } else if manifest_details.get("elements").is_some() {
-        manifest_details["resource_resolution"] = json!({"unresolved":"resources.arsc is absent; framework or split resources may be unavailable"});
     }
     let mut dex_results = Vec::new();
     for (name, entry) in dex_entries {
@@ -387,6 +494,38 @@ mod tests {
             ok && output.contains("resolved_default") && output.contains("return v0;"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn supplied_framework_and_split_apks_resolve_resources() {
+        let project = tempfile::tempdir().unwrap();
+        let mut manifest = super::super::manifest::sample_manifest();
+        let len = manifest.len();
+        manifest[len - 12..len - 8].copy_from_slice(&u32::MAX.to_le_bytes());
+        manifest[len - 5] = 1;
+        manifest[len - 4..].copy_from_slice(&0x01010000u32.to_le_bytes());
+        let base = sample_zip(&[("AndroidManifest.xml", manifest)]);
+        let mut framework_table = super::super::resources::sample_table();
+        framework_table[60..64].copy_from_slice(&1u32.to_le_bytes());
+        let framework = sample_zip(&[("resources.arsc", framework_table)]);
+        let base_path = project.path().join("base.apk");
+        let framework_path = project.path().join("framework.apk");
+        std::fs::write(&base_path, base).unwrap();
+        std::fs::write(&framework_path, framework).unwrap();
+        let parsed = crate::actions::parse_reply(
+            "<programming-with-anything-tool>{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/base.apk\",\"resource_apks\":[\"/workspace/framework.apk\"]}}</programming-with-anything-tool>",
+        );
+        let (ok, text) = crate::flow::run_step(project.path(), &parsed.actions[0]);
+        assert!(ok, "{text}");
+        let result: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            result["manifest"]["elements"][0]["resource_references"][0]["resolved_default"],
+            "Demo"
+        );
+        let parsed = crate::actions::parse_reply(
+            "<programming-with-anything-tool>{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/base.apk\",\"resource_apks\":[\"/workspace/../outside.apk\"]}}</programming-with-anything-tool>",
+        );
+        assert!(!crate::flow::run_step(project.path(), &parsed.actions[0]).0);
     }
 
     #[test]

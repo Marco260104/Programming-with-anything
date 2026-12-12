@@ -57,33 +57,93 @@ fn resource_value(
     })
 }
 
-fn follow_alias(id: u32, values: &HashMap<u32, Value>) -> Result<Value, &'static str> {
-    let mut current = id;
-    let mut seen = HashSet::new();
-    for _ in 0..16 {
-        if !seen.insert(current) {
-            return Err("Alias cycle");
-        }
-        let value = values
-            .get(&current)
-            .ok_or("Default value or alias target unavailable")?;
-        if value.get("unsupported") == Some(&json!(true)) {
-            return Err("Unsupported resource value type");
-        }
-        if let Some(reference) = value.get("reference").and_then(Value::as_str) {
-            current = u32::from_str_radix(reference.strip_prefix("0x").ok_or("Invalid alias")?, 16)
-                .map_err(|_| "Invalid alias")?;
-        } else {
-            return Ok(value.clone());
-        }
-    }
-    Err("Alias depth limit exceeded")
+fn resource_id(text: &str) -> Option<u32> {
+    u32::from_str_radix(text.strip_prefix("0x")?, 16).ok()
 }
 
+fn resolve_value(
+    id: u32,
+    values: &HashMap<u32, Value>,
+    visited: &mut HashSet<u32>,
+) -> Result<Value, &'static str> {
+    if visited.len() >= 16 {
+        return Err("Resource depth limit exceeded");
+    }
+    if !visited.insert(id) {
+        return Err("Alias or style inheritance cycle");
+    }
+    let value = values
+        .get(&id)
+        .ok_or("Default value or alias target unavailable")?;
+    if value.get("unsupported") == Some(&json!(true)) {
+        return Err("Unsupported resource value type");
+    }
+    let result = if let Some(reference) = value.get("reference").and_then(Value::as_str) {
+        resolve_value(
+            resource_id(reference).ok_or("Invalid alias")?,
+            values,
+            visited,
+        )?
+    } else if value["kind"] == "complex" {
+        let mut merged = std::collections::BTreeMap::new();
+        let parent = value["parent"]
+            .as_str()
+            .and_then(resource_id)
+            .ok_or("Invalid style parent")?;
+        if parent != 0 {
+            let inherited = resolve_value(parent, values, visited)?;
+            let items = inherited["merged_items"]
+                .as_array()
+                .ok_or("Style parent is not a complex resource")?;
+            for item in items {
+                let name = item["name_id"].as_str().ok_or("Invalid style item")?;
+                merged.insert(name.to_owned(), item.clone());
+            }
+        }
+        for item in value["items"]
+            .as_array()
+            .ok_or("Invalid complex resource")?
+        {
+            let name = item["name_id"].as_str().ok_or("Invalid style item")?;
+            merged.insert(name.to_owned(), item.clone());
+        }
+        let mut expanded = value.clone();
+        expanded["merged_items"] = json!(merged.into_values().collect::<Vec<_>>());
+        expanded
+    } else {
+        value.clone()
+    };
+    visited.remove(&id);
+    Ok(result)
+}
+
+#[cfg(test)]
 pub fn resolve(table: &[u8], manifest: &mut Value) -> Result<(), String> {
-    let (_, root_header, root_size) = chunk(table, 0)?;
-    if u16_at(table, 0)? != 2 || root_header < 12 || root_size != table.len() {
-        return Err("Expected Android resource table".into());
+    resolve_with_config(table, manifest, None)
+}
+
+#[cfg(test)]
+pub fn resolve_with_config(
+    table: &[u8],
+    manifest: &mut Value,
+    resource_config_hex: Option<&str>,
+) -> Result<(), String> {
+    resolve_tables(&[table], manifest, resource_config_hex)
+}
+
+pub fn resolve_tables(
+    tables: &[&[u8]],
+    manifest: &mut Value,
+    resource_config_hex: Option<&str>,
+) -> Result<(), String> {
+    if tables.len() > 5 {
+        return Err("Too many resource tables".into());
+    }
+    for table in tables {
+        let (_, root_header, root_size) = chunk(table, 0)?;
+        if u16_at(table, 0)? != 2 || root_header < 12 || root_size != table.len() {
+            return Err("Expected Android resource table".into());
+        }
     }
     let mut wanted = HashSet::new();
     if let Some(elements) = manifest["elements"].as_array() {
@@ -113,146 +173,166 @@ pub fn resolve(table: &[u8], manifest: &mut Value) -> Result<(), String> {
     let mut processed_items = 0usize;
     for _ in 0..16 {
         let previous_wanted = wanted.len();
-        let mut strings = Vec::new();
-        let mut chunk_count = 0usize;
-        let mut pos = root_header;
-        while pos < root_size {
-            let (kind, head, size) = chunk(table, pos)?;
-            chunk_count += 1;
-            if chunk_count > 4096 {
-                return Err("Resource chunk limit exceeded".into());
-            }
-            let part = &table[pos..pos + size];
-            if kind == 1 {
-                strings = super::manifest::pool(part)?;
-            }
-            if kind == 0x200 {
-                if head < 284 {
-                    return Err("Invalid resource package header".into());
+        for (table_index, table) in tables.iter().enumerate() {
+            let (_, root_header, root_size) = chunk(table, 0)?;
+            let mut strings = Vec::new();
+            let mut chunk_count = 0usize;
+            let mut pos = root_header;
+            while pos < root_size {
+                let (kind, head, size) = chunk(table, pos)?;
+                chunk_count += 1;
+                if chunk_count > 4096 {
+                    return Err("Resource chunk limit exceeded".into());
                 }
-                let package_id = u32_at(part, 8)?;
-                if package_id > 255 {
-                    return Err("Invalid resource package ID".into());
+                let part = &table[pos..pos + size];
+                if kind == 1 {
+                    strings = super::manifest::pool(part)?;
                 }
-                let type_offset = if head >= 288 { u32_at(part, 284)? } else { 0 };
-                let mut inner = head;
-                while inner < part.len() {
-                    let (child_kind, child_head, child_size) = chunk(part, inner)?;
-                    chunk_count += 1;
-                    if chunk_count > 4096 {
-                        return Err("Resource chunk limit exceeded".into());
+                if kind == 0x200 {
+                    if head < 284 {
+                        return Err("Invalid resource package header".into());
                     }
-                    let ty = &part[inner..inner + child_size];
-                    if child_kind == 0x201 {
-                        if child_head < 24 {
-                            return Err("Invalid resource type header".into());
+                    let package_id = u32_at(part, 8)?;
+                    if package_id > 255 {
+                        return Err("Invalid resource package ID".into());
+                    }
+                    let type_offset = if head >= 288 { u32_at(part, 284)? } else { 0 };
+                    let mut inner = head;
+                    while inner < part.len() {
+                        let (child_kind, child_head, child_size) = chunk(part, inner)?;
+                        chunk_count += 1;
+                        if chunk_count > 4096 {
+                            return Err("Resource chunk limit exceeded".into());
                         }
-                        let type_id = u32::from(ty[8])
-                            .checked_add(type_offset)
-                            .ok_or("Resource type overflow")?;
-                        let flags = ty[9];
-                        let count = u32_at(ty, 12)? as usize;
-                        let start = u32_at(ty, 16)? as usize;
-                        let config_size = u32_at(ty, 20)? as usize;
-                        if config_size < 4
-                            || config_size > 256
-                            || 20usize
-                                .checked_add(config_size)
-                                .is_none_or(|x| x > child_head)
-                        {
-                            return Err("Invalid resource configuration".into());
-                        }
-                        let default_config = ty[24..20 + config_size].iter().all(|&x| x == 0);
-                        if flags == 0 && type_id <= 255 {
-                            if count > 65536
-                                || child_head
-                                    .checked_add(count * 4)
-                                    .is_none_or(|x| x > ty.len())
-                                || start > ty.len()
-                                || start < child_head + count * 4
-                            {
-                                return Err("Invalid resource entry offsets".into());
+                        let ty = &part[inner..inner + child_size];
+                        if child_kind == 0x201 {
+                            if child_head < 24 {
+                                return Err("Invalid resource type header".into());
                             }
-                            let requested: Vec<u32> = wanted.iter().copied().collect();
-                            for id in requested {
-                                if id >> 24 != package_id || (id >> 16) & 255 != type_id {
-                                    continue;
+                            let type_id = u32::from(ty[8])
+                                .checked_add(type_offset)
+                                .ok_or("Resource type overflow")?;
+                            let flags = ty[9];
+                            let count = u32_at(ty, 12)? as usize;
+                            let start = u32_at(ty, 16)? as usize;
+                            let config_size = u32_at(ty, 20)? as usize;
+                            if config_size < 4
+                                || config_size > 256
+                                || 20usize
+                                    .checked_add(config_size)
+                                    .is_none_or(|x| x > child_head)
+                            {
+                                return Err("Invalid resource configuration".into());
+                            }
+                            let default_config = ty[24..20 + config_size].iter().all(|&x| x == 0);
+                            if flags == 0 && type_id <= 255 {
+                                if count > 65536
+                                    || child_head
+                                        .checked_add(count * 4)
+                                        .is_none_or(|x| x > ty.len())
+                                    || start > ty.len()
+                                    || start < child_head + count * 4
+                                {
+                                    return Err("Invalid resource entry offsets".into());
                                 }
-                                let index = (id & 0xffff) as usize;
-                                if index >= count {
-                                    continue;
-                                }
-                                let offset = u32_at(ty, child_head + index * 4)?;
-                                if offset == u32::MAX {
-                                    continue;
-                                }
-                                let entry = start
-                                    .checked_add(offset as usize)
-                                    .ok_or("Resource offset overflow")?;
-                                let entry_size = u16_at(ty, entry)? as usize;
-                                let entry_flags = u16_at(ty, entry + 2)?;
-                                if entry_size < 8 {
-                                    return Err("Invalid resource entry".into());
-                                }
-                                let value_at = entry
-                                    .checked_add(entry_size)
-                                    .ok_or("Resource offset overflow")?;
-                                processed_items += 1;
-                                if processed_items > 8192 {
-                                    return Err("Resource inspection budget exceeded".into());
-                                }
-                                let value = if entry_flags & 1 != 0 {
-                                    if entry_size < 16 {
-                                        return Err("Invalid complex resource entry".into());
+                                let requested: Vec<u32> = wanted.iter().copied().collect();
+                                for id in requested {
+                                    if id >> 24 != package_id || (id >> 16) & 255 != type_id {
+                                        continue;
                                     }
-                                    let parent = u32_at(ty, entry + 8)?;
-                                    let count = u32_at(ty, entry + 12)? as usize;
-                                    processed_items += count;
+                                    let index = (id & 0xffff) as usize;
+                                    if index >= count {
+                                        continue;
+                                    }
+                                    let offset = u32_at(ty, child_head + index * 4)?;
+                                    if offset == u32::MAX {
+                                        continue;
+                                    }
+                                    let entry = start
+                                        .checked_add(offset as usize)
+                                        .ok_or("Resource offset overflow")?;
+                                    let entry_size = u16_at(ty, entry)? as usize;
+                                    let entry_flags = u16_at(ty, entry + 2)?;
+                                    if entry_size < 8 {
+                                        return Err("Invalid resource entry".into());
+                                    }
+                                    let value_at = entry
+                                        .checked_add(entry_size)
+                                        .ok_or("Resource offset overflow")?;
+                                    processed_items += 1;
                                     if processed_items > 8192 {
                                         return Err("Resource inspection budget exceeded".into());
                                     }
-                                    if count > 64
-                                        || value_at
-                                            .checked_add(count * 12)
-                                            .is_none_or(|n| n > ty.len())
-                                    {
-                                        return Err("Complex resource exceeds limits".into());
-                                    }
-                                    let mut items = Vec::new();
-                                    for n in 0..count {
-                                        let at = value_at + n * 12;
-                                        items.push(json!({"name_id":format!("0x{:08x}",u32_at(ty,at)?),"value":resource_value(ty, at + 4, &strings, &mut wanted)?}));
-                                    }
-                                    json!({"kind":"complex","parent":format!("0x{parent:08x}"),"items":items})
-                                } else {
-                                    resource_value(ty, value_at, &strings, &mut wanted)?
-                                };
-                                if default_config {
-                                    values.insert(id, value.clone());
-                                }
-                                let list = variants.entry(id).or_default();
-                                let config = ty[24..20 + config_size]
-                                    .iter()
-                                    .map(|b| format!("{b:02x}"))
-                                    .collect::<String>();
-                                let item = json!({"default":default_config,"configuration_hex":config,"value":value});
-                                if !list.contains(&item) {
-                                    if list.len() < 32 {
-                                        list.push(item);
+                                    let value = if entry_flags & 1 != 0 {
+                                        if entry_size < 16 {
+                                            return Err("Invalid complex resource entry".into());
+                                        }
+                                        let parent = u32_at(ty, entry + 8)?;
+                                        if parent != 0 && wanted.len() < 512 {
+                                            wanted.insert(parent);
+                                        }
+                                        let count = u32_at(ty, entry + 12)? as usize;
+                                        processed_items += count;
+                                        if processed_items > 8192 {
+                                            return Err(
+                                                "Resource inspection budget exceeded".into()
+                                            );
+                                        }
+                                        if count > 64
+                                            || value_at
+                                                .checked_add(count * 12)
+                                                .is_none_or(|n| n > ty.len())
+                                        {
+                                            return Err("Complex resource exceeds limits".into());
+                                        }
+                                        let mut items = Vec::new();
+                                        for n in 0..count {
+                                            let at = value_at + n * 12;
+                                            items.push(json!({"name_id":format!("0x{:08x}",u32_at(ty,at)?),"value":resource_value(ty, at + 4, &strings, &mut wanted)?}));
+                                        }
+                                        json!({"kind":"complex","parent":format!("0x{parent:08x}"),"items":items})
                                     } else {
-                                        truncated_variants.insert(id);
+                                        resource_value(ty, value_at, &strings, &mut wanted)?
+                                    };
+                                    if default_config {
+                                        values.insert(id, value.clone());
+                                    }
+                                    let list = variants.entry(id).or_default();
+                                    let config = ty[24..20 + config_size]
+                                        .iter()
+                                        .map(|b| format!("{b:02x}"))
+                                        .collect::<String>();
+                                    let item = json!({"default":default_config,"configuration_hex":config,"source_table":table_index,"value":value});
+                                    if !list.contains(&item) {
+                                        if list.len() < 32 {
+                                            list.push(item);
+                                        } else {
+                                            truncated_variants.insert(id);
+                                        }
                                     }
                                 }
                             }
                         }
+                        inner += child_size;
                     }
-                    inner += child_size;
                 }
+                pos += size;
             }
-            pos += size;
         }
         if wanted.len() == previous_wanted {
             break;
+        }
+    }
+    let mut selected_values = values.clone();
+    if let Some(config) = resource_config_hex {
+        for (&id, list) in &variants {
+            if let Some(variant) = list.iter().rev().find(|item| {
+                item["configuration_hex"]
+                    .as_str()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(config))
+            }) {
+                selected_values.insert(id, variant["value"].clone());
+            }
         }
     }
     let mut resolved_count = 0usize;
@@ -260,6 +340,19 @@ pub fn resolve(table: &[u8], manifest: &mut Value) -> Result<(), String> {
         for element in elements {
             if let Some(refs) = element["resource_references"].as_array_mut() {
                 for reference in refs {
+                    if let Some(object) = reference.as_object_mut() {
+                        for field in [
+                            "resolved_default",
+                            "selected_value",
+                            "selection_error",
+                            "selection_match",
+                            "unresolved",
+                            "variants",
+                            "variants_truncated",
+                        ] {
+                            object.remove(field);
+                        }
+                    }
                     if let Some(id) = reference["id"]
                         .as_str()
                         .and_then(|s| s.strip_prefix("0x"))
@@ -271,18 +364,36 @@ pub fn resolve(table: &[u8], manifest: &mut Value) -> Result<(), String> {
                         if truncated_variants.contains(&id) {
                             reference["variants_truncated"] = json!(true);
                         }
-                        if let Ok(value) = follow_alias(id, &values) {
+                        if let Ok(value) = resolve_value(id, &values, &mut HashSet::new()) {
                             reference["resolved_default"] = value;
                             resolved_count += 1;
                         } else {
-                            reference["unresolved"] = json!(follow_alias(id, &values).unwrap_err());
+                            reference["unresolved"] =
+                                json!(resolve_value(id, &values, &mut HashSet::new()).unwrap_err());
+                        }
+                        if resource_config_hex.is_some() {
+                            let exact = variants.get(&id).is_some_and(|list| {
+                                list.iter().any(|item| {
+                                    item["configuration_hex"].as_str().is_some_and(|s| {
+                                        s.eq_ignore_ascii_case(
+                                            resource_config_hex.unwrap_or_default(),
+                                        )
+                                    })
+                                })
+                            });
+                            reference["selection_match"] =
+                                json!(if exact { "exact" } else { "default_fallback" });
+                            match resolve_value(id, &selected_values, &mut HashSet::new()) {
+                                Ok(value) => reference["selected_value"] = value,
+                                Err(error) => reference["selection_error"] = json!(error),
+                            }
                         }
                     }
                 }
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"scope":"Variants are reported with raw configuration bytes; default aliases are followed up to 16 links. Complex entries list parent and raw items. Sparse tables, inherited styles, framework and split resources are not resolved."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"scope":"Optional exact raw configuration with default fallback; Android qualifier matching is not implemented. Explicitly supplied resource tables are scanned in order; later defaults override earlier ones. Sparse tables, dynamic package remapping and Android overlay precedence are not implemented."});
     Ok(())
 }
 
@@ -391,12 +502,31 @@ mod tests {
         assert_eq!(result["resolved_default"], "Demo");
         assert_eq!(result["variants"].as_array().unwrap().len(), 2);
         assert_eq!(result["variants"][1]["value"], 42);
+        let mut selected = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_with_config(&table, &mut selected, Some("656e0000")).unwrap();
+        assert_eq!(
+            selected["elements"][0]["resource_references"][0]["selected_value"],
+            42
+        );
+        assert_eq!(
+            selected["elements"][0]["resource_references"][0]["selection_match"],
+            "exact"
+        );
+        resolve_with_config(&table, &mut selected, Some("01020304")).unwrap();
+        assert_eq!(
+            selected["elements"][0]["resource_references"][0]["selected_value"],
+            "Demo"
+        );
+        assert_eq!(
+            selected["elements"][0]["resource_references"][0]["selection_match"],
+            "default_fallback"
+        );
         let cyclic = type_chunk(&[], &[scalar(1, 0x7f010001), scalar(1, 0x7f010000)]);
         let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
         resolve(&table_with_types(&[cyclic]), &mut manifest).unwrap();
         assert_eq!(
             manifest["elements"][0]["resource_references"][0]["unresolved"],
-            "Alias cycle"
+            "Alias or style inheritance cycle"
         );
     }
     #[test]
@@ -421,5 +551,69 @@ mod tests {
         );
         bag[12..16].copy_from_slice(&2u32.to_le_bytes());
         assert!(resolve(&table_with_types(&[type_chunk(&[], &[bag])]), &mut manifest).is_err());
+    }
+    #[test]
+    fn inherits_style_items_and_child_overrides_parent() {
+        fn style(parent: u32, items: &[(u32, u32)]) -> Vec<u8> {
+            let mut bag = vec![0; 16];
+            bag[..2].copy_from_slice(&16u16.to_le_bytes());
+            bag[2..4].copy_from_slice(&1u16.to_le_bytes());
+            bag[8..12].copy_from_slice(&parent.to_le_bytes());
+            bag[12..16].copy_from_slice(&(items.len() as u32).to_le_bytes());
+            for (name, value) in items {
+                bag.extend_from_slice(&name.to_le_bytes());
+                bag.extend_from_slice(&8u16.to_le_bytes());
+                bag.extend_from_slice(&[0, 0x10]);
+                bag.extend_from_slice(&value.to_le_bytes());
+            }
+            bag
+        }
+        let child = style(0x7f010001, &[(1, 9)]);
+        let parent = style(0, &[(1, 2), (2, 3)]);
+        let table = table_with_types(&[type_chunk(&[], &[child, parent])]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve(&table, &mut manifest).unwrap();
+        let merged =
+            &manifest["elements"][0]["resource_references"][0]["resolved_default"]["merged_items"];
+        assert_eq!(merged[0]["value"], 9);
+        assert_eq!(merged[1]["value"], 3);
+        let cyclic = table_with_types(&[type_chunk(&[], &[style(0x7f010000, &[])])]);
+        resolve(&cyclic, &mut manifest).unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["unresolved"],
+            "Alias or style inheritance cycle"
+        );
+    }
+    #[test]
+    fn resolves_parent_across_supplied_tables_and_applies_order() {
+        let child = type_chunk(&[], &[scalar(1, 0x01010000)]);
+        let base = table_with_types(&[child]);
+        let mut framework = sample_table();
+        framework[60..64].copy_from_slice(&1u32.to_le_bytes());
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_tables(&[&base, &framework], &mut manifest, None).unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["resolved_default"],
+            "Demo"
+        );
+        let mut overlay = sample_table();
+        let at = overlay.windows(4).position(|w| w == b"Demo").unwrap();
+        overlay[at..at + 4].copy_from_slice(b"Test");
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve_tables(&[&sample_table(), &overlay], &mut manifest, Some("")).unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["selected_value"],
+            "Test"
+        );
+        resolve_tables(
+            &[&sample_table(), &overlay, &sample_table()],
+            &mut manifest,
+            Some(""),
+        )
+        .unwrap();
+        assert_eq!(
+            manifest["elements"][0]["resource_references"][0]["selected_value"],
+            "Demo"
+        );
     }
 }

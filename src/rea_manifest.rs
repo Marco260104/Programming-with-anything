@@ -180,7 +180,7 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
         return Err("Missing binary XML string pool".into());
     }
     Ok(
-        json!({"format":"Android binary XML","elements":elements,"element_count":seen,"truncated":seen > 100,"limitations":"Static attributes only; resource references are not resolved and APK authenticity is not verified."}),
+        json!({"format":"Android binary XML","elements":elements,"element_count":seen,"truncated":seen > 100,"limitations":"Static attributes only; resource resolution is reported separately and APK authenticity is not verified."}),
     )
 }
 

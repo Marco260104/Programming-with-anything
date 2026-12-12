@@ -138,6 +138,30 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{dest} = v{src};")),
                 )
             }
+            0x02 | 0x08 if pc + 1 < count => {
+                let source = u16_at(bytes, start + (pc + 1) * 2)?;
+                if u16::from(a) >= registers || source >= registers {
+                    complete = false;
+                }
+                let name = if op == 0x02 {
+                    "move/from16"
+                } else {
+                    "move-object/from16"
+                };
+                (
+                    2,
+                    format!("{name} v{a}, v{source}"),
+                    Some(format!("v{a} = v{source};")),
+                )
+            }
+            0x44 | 0x4b if pc + 1 < count => {
+                complete = false;
+                let args = u16_at(bytes, start + (pc + 1) * 2)?;
+                let array = args as u8;
+                let index = (args >> 8) as u8;
+                let name = if op == 0x44 { "aget" } else { "aput" };
+                (2, format!("{name} v{a}, v{array}, v{index}"), None)
+            }
             0x7b | 0x7c => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -404,5 +428,23 @@ mod tests {
         let result = instructions(&bytes, 0).unwrap();
         assert_eq!(result["pseudocode"][1], "v1 = i32::wrapping_neg(v0);");
         assert_eq!(result["pseudocode"][2], "v0 = v0 & v1;");
+    }
+    #[test]
+    fn handles_extended_move_and_disassembles_array_access() {
+        let mut bytes = vec![0u8; 26];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&5u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x0002u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&1u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x0044u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x0100u16.to_le_bytes());
+        bytes[24..26].copy_from_slice(&0x000fu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(
+            result["instructions"][0]["instruction"],
+            "move/from16 v0, v1"
+        );
+        assert_eq!(result["instructions"][1]["instruction"], "aget v0, v0, v1");
+        assert!(result["pseudocode"].is_null());
     }
 }

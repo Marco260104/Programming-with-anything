@@ -30,7 +30,34 @@ fn u32le(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
+#[cfg(test)]
 pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
+    inspect_with_config(path, display, None)
+}
+
+#[cfg(test)]
+pub fn inspect_with_config(
+    path: &Path,
+    display: &str,
+    resource_config_hex: Option<&str>,
+) -> Result<String, String> {
+    inspect_with_options(path, display, resource_config_hex, &[])
+}
+
+pub fn inspect_with_options(
+    path: &Path,
+    display: &str,
+    resource_config_hex: Option<&str>,
+    resource_apks: &[std::path::PathBuf],
+) -> Result<String, String> {
+    if let Some(config) = resource_config_hex {
+        if config.len() > 504
+            || config.len() % 2 != 0
+            || !config.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("resource_config_hex must be an even-length hexadecimal string of at most 504 characters.".into());
+        }
+    }
     let mut file = File::open(path).map_err(|e| format!("Cannot open {display}: {e}"))?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() {
@@ -39,15 +66,24 @@ pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
-    if b.starts_with(b"dex\n") && n >= 8 && metadata.len() >= 112 {
-        return formats::dex(&mut file, metadata.len(), display);
-    }
     if b.starts_with(b"PK\x03\x04")
         && path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("apk"))
     {
-        return formats::apk(&mut file, metadata.len(), display);
+        return formats::apk_with_options(
+            &mut file,
+            metadata.len(),
+            display,
+            resource_config_hex,
+            resource_apks,
+        );
+    }
+    if resource_config_hex.is_some() || !resource_apks.is_empty() {
+        return Err("Resource options require an APK target.".into());
+    }
+    if b.starts_with(b"dex\n") && n >= 8 && metadata.len() >= 112 {
+        return formats::dex(&mut file, metadata.len(), display);
     }
     if b.starts_with(&[0x27, 0x05, 0x19, 0x56]) {
         return formats::uimage(&mut file, metadata.len(), display);
