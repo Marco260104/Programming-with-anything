@@ -227,7 +227,16 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                 let mut bytes = vec![0; available as usize];
                 read_at(file, size, offset, &mut bytes)?;
                 let address = base.checked_add(u64::from(rva)).ok_or("Entry point address overflow")?;
-                Ok(super::trace::inspect(&bytes, address, |data, ip| if machine == 0xaa64 { super::arm64::disassemble(data, ip) } else { super::x86::disassemble(data, if machine == 0x8664 {64} else {32}, ip) }))
+                Ok(super::trace::inspect(&bytes, address, |data, ip| if machine == 0xaa64 { super::arm64::disassemble(data, ip) } else { super::x86::disassemble(data, if machine == 0x8664 {64} else {32}, ip) }, |target| {
+                    let target_rva = u32::try_from(target.checked_sub(base).ok_or("Target precedes image base")?).map_err(|_| "Target exceeds PE address range")?;
+                    let offset = rva_offset(&mappings, size, target_rva, 1)?;
+                    let section = mappings.iter().find(|s| target_rva >= s.rva && u64::from(target_rva-s.rva) < u64::from(s.raw_size)).ok_or("Target is not file-backed")?;
+                    if !section.executable { return Err("Target section is not executable".into()); }
+                    let length = (u64::from(section.raw_size)-u64::from(target_rva-section.rva)).min(size-offset).min(256);
+                    let mut data = vec![0; length as usize];
+                    read_at(file,size,offset,&mut data)?;
+                    Ok(data)
+                }))
             })();
             match decode { Ok(value) => result["entry_disassembly"] = value, Err(error) => result["entry_disassembly_error"] = json!(error) }
         }

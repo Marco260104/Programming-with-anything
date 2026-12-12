@@ -102,7 +102,21 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
             let available = (segment.file_size - delta).min(size - offset).min(256);
             let mut bytes = vec![0u8; available as usize];
             read(file,size,offset,&mut bytes)?;
-            Ok(super::trace::inspect(&bytes, entry, |data, address| if machine == 183 { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if wide {64} else {32}, address) }))
+            Ok(super::trace::inspect(&bytes, entry, |data, address| if machine == 183 { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if wide {64} else {32}, address) }, |target| {
+                let mut selected = None;
+                for segment in segments.iter().filter(|s| s.kind == 1) {
+                    let Some(delta) = target.checked_sub(segment.address) else { continue };
+                    if delta >= segment.file_size { continue; }
+                    let offset = segment.offset.checked_add(delta).ok_or("ELF target offset overflow")?;
+                    if offset >= size { continue; }
+                    if selected.replace((segment,delta,offset)).is_some() { return Err("Ambiguous ELF target mapping".into()); }
+                }
+                let (segment,delta,offset) = selected.ok_or("ELF target is not file-backed")?;
+                if !segment.executable { return Err("ELF target segment is not executable".into()); }
+                let mut data = vec![0; (segment.file_size-delta).min(size-offset).min(256) as usize];
+                read(file,size,offset,&mut data)?;
+                Ok(data)
+            }))
         })();
         match decode { Ok(value)=>result["entry_disassembly"]=value, Err(error)=>result["entry_disassembly_error"]=json!(error) }
     }
@@ -147,6 +161,12 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app examina dependencias").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("libc.so.6") && output.contains("push rbp"), "{output}");
+        bytes[192] = 0xc3;
+        bytes[320..326].copy_from_slice(&[0xe8,0x7b,0xff,0xff,0xff,0xc3]);
+        let cross_window = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["to"], 0x10c0);
+        assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["within_window"], false);
+        assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["candidate_blocks"][0]["start_address"], 0x10c0);
         bytes[18..20].copy_from_slice(&183u16.to_le_bytes());
         bytes[320..328].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
         let arm = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();

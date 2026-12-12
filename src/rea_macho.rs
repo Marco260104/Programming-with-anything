@@ -213,7 +213,15 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             let count = (file_size-relative).min(virtual_size-relative).min(size-position).min(256);
             let mut bytes = vec![0; count as usize];
             read(file,size,position,&mut bytes)?;
-            Ok(super::trace::inspect(&bytes, ip, |data, address| if cpu == 0x0100000c { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if is_64 {64} else {32}, address) }))
+            Ok(super::trace::inspect(&bytes, ip, |data, address| if cpu == 0x0100000c { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if is_64 {64} else {32}, address) }, |target| {
+                let delta = target.checked_sub(address).ok_or("Target precedes __TEXT")?;
+                if delta >= file_size || delta >= virtual_size { return Err("Target is outside __TEXT".into()); }
+                let position = file_offset.checked_add(delta).ok_or("Mach-O target overflow")?;
+                if position >= size { return Err("Mach-O target exceeds file bounds".into()); }
+                let mut data = vec![0; (file_size-delta).min(virtual_size-delta).min(size-position).min(256) as usize];
+                read(file,size,position,&mut data)?;
+                Ok(data)
+            }))
         })();
         match decode { Ok(data) => value["entry_disassembly"] = data, Err(error) => value["entry_disassembly_error"] = json!(error) }
     }
