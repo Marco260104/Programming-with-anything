@@ -57,7 +57,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
     let mut cursor = 24;
     let target_path = string(&bytes, &mut cursor)?;
     let overlay_path = string(&bytes, &mut cursor)?;
-    let overlay_name = string(&bytes, &mut cursor)?;
+    let target_name = string(&bytes, &mut cursor)?;
     let debug_info = string(&bytes, &mut cursor)?;
     let mut body = json!({"status":"missing","limitations":"No data header present; this is not a complete idmap."});
     if cursor < bytes.len() {
@@ -101,7 +101,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
         }
         body = json!({"status":"target mappings read","target_entry_count":count,"target_mappings":mappings,"truncated":count > 100,"inline_entry_count":inline_count,"inline_value_count":inline_value_count,"configuration_count":config_count,"reverse_entry_count":reverse_count,"string_pool_index":pool_index,"limitations":"Only the data header and target mapping arrays are checked; the remaining body, APK CRCs, enabled state and overlay priority are not verified or applied."});
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"Android idmap","version":version,"target_crc":format!("0x{target_crc:08x}"),"overlay_crc":format!("0x{overlay_crc:08x}"),"fulfilled_policies":format!("0x{policies:08x}"),"enforce_overlayable":enforce != 0,"target_path":target_path,"overlay_path":overlay_path,"overlay_name":overlay_name,"debug_info":debug_info,"body":body})).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&json!({"path":display,"format":"Android idmap","version":version,"target_crc":format!("0x{target_crc:08x}"),"overlay_crc":format!("0x{overlay_crc:08x}"),"fulfilled_policies":format!("0x{policies:08x}"),"enforce_overlayable":enforce != 0,"target_path":target_path,"overlay_path":overlay_path,"target_name":target_name,"debug_info":debug_info,"body":body})).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -125,6 +125,7 @@ mod tests {
             serde_json::from_str(&inspect(&mut cursor, data.len() as u64, "test.idmap").unwrap())
                 .unwrap();
         assert_eq!(result["target_path"], "target.apk");
+        assert_eq!(result["target_name"], "overlay");
         assert_eq!(result["enforce_overlayable"], true);
         assert!(inspect(&mut std::io::Cursor::new(&data[..20]), 20, "bad").is_err());
         data[4..8].copy_from_slice(&9u32.to_le_bytes());
