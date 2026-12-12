@@ -26,7 +26,7 @@ pub fn supported(candidate_hex: &str) -> bool {
         candidate
             .iter()
             .enumerate()
-            .all(|(i, &byte)| matches!(i, 0..=5 | 8..=9 | 12..=13 | 20..=21) || byte == 0)
+            .all(|(i, &byte)| matches!(i, 0..=5 | 8..=9 | 12..=13 | 20..=21 | 26..=27) || byte == 0)
             && candidate
                 .get(4)
                 .is_none_or(|&c| c == 0 || c.is_ascii_lowercase())
@@ -38,7 +38,10 @@ pub fn supported(candidate_hex: &str) -> bool {
     })
 }
 
-pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u8, u8, u8, u8, u16)> {
+pub fn rank(
+    candidate_hex: &str,
+    device_hex: &str,
+) -> Option<(u8, u8, u8, u16, u8, u8, u8, u8, u16)> {
     let candidate = from_hex(candidate_hex)?;
     let device = from_hex(device_hex)?;
     if !supported(candidate_hex) {
@@ -47,6 +50,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u8, u8
     let mcc = word(&candidate, 0);
     let mnc = word(&candidate, 2);
     let language = word(&candidate, 4);
+    let smallest_width = word(&candidate, 26);
     let orientation = candidate.get(8).copied().unwrap_or(0);
     let touch = candidate.get(9).copied().unwrap_or(0);
     let keyboard = candidate.get(12).copied().unwrap_or(0);
@@ -55,6 +59,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u8, u8
     if (mcc != 0 && mcc != word(&device, 0))
         || (mnc != 0 && mnc != word(&device, 2))
         || (language != 0 && language != word(&device, 4))
+        || (smallest_width != 0 && smallest_width > word(&device, 26))
         || (orientation != 0 && orientation != device.get(8).copied().unwrap_or(0))
         || (touch != 0 && touch != device.get(9).copied().unwrap_or(0))
         || (keyboard != 0 && keyboard != device.get(12).copied().unwrap_or(0))
@@ -67,6 +72,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<(u8, u8, u8, u8, u8
         u8::from(mcc != 0),
         u8::from(mnc != 0),
         u8::from(language != 0),
+        smallest_width,
         u8::from(orientation != 0),
         u8::from(touch != 0),
         u8::from(keyboard != 0),
@@ -160,5 +166,20 @@ mod tests {
         english[6..8].fill(0);
         english[4] = 0x81;
         assert!(!supported(&encode(&english)));
+    }
+    #[test]
+    fn selects_largest_compatible_smallest_width() {
+        let encode = |width: u16| {
+            let mut bytes = [0u8; 28];
+            bytes[26..28].copy_from_slice(&width.to_le_bytes());
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        let variants = vec![
+            json!({"configuration_hex":encode(0)}),
+            json!({"configuration_hex":encode(600)}),
+            json!({"configuration_hex":encode(720)}),
+        ];
+        assert_eq!(best_index(&variants, &encode(650)), Some(1));
+        assert_eq!(rank(&encode(720), &encode(650)), None);
     }
 }
