@@ -516,6 +516,22 @@
       box.append(choose);
     });
   }
+  function insertReaTarget(draft, path) {
+    const hasRea = draft.split(/\s+/).some((word) => word.toLowerCase() === '@rea');
+    if (hasRea) {
+      const pattern = /(?:"(\/workspace\/[^"\r\n]+)"|`(\/workspace\/[^`\r\n]+)`|(\/workspace\/[^\s"`]+))/gi;
+      const iterator = draft.matchAll(pattern);
+      const matches = [iterator.next().value, iterator.next().value].filter(Boolean);
+      if (matches.length === 1) {
+        const match = matches[0];
+        const length = match[3] ? match[0].replace(/[,;:)]+$/, '').length : match[0].length;
+        const end = match.index + length;
+        return draft.slice(0, match.index) + '"' + path + '"' + draft.slice(end) + (end === draft.length ? ' ' : '');
+      }
+    }
+    const separator = draft.trim() && !/\s$/.test(draft) ? ' ' : '';
+    return draft + separator + (hasRea ? '' : '@rea ') + '"' + path + '" ';
+  }
   function openReaPicker(initialPath) {
     if (!S.project) { toast(t('pickProject')); return; }
     sheet((box, close) => {
@@ -544,8 +560,7 @@
           row.addEventListener('click', () => {
             if (entry.directory) return load(entry.path);
             if (/["\r\n]/.test(entry.path)) return toast(t('reaBadName'));
-            const hasRea = input.value.split(/\s+/).some((word) => word.toLowerCase() === '@rea');
-            input.value = (input.value.trim() ? input.value.trimEnd() + ' ' : '') + (hasRea ? '' : '@rea ') + '"' + entry.path + '" ';
+            input.value = insertReaTarget(input.value, entry.path);
             close(); autosize(); input.focus();
           });
           list.append(row);

@@ -785,11 +785,7 @@ impl App {
         let Some(file) = rfd::FileDialog::new().set_directory(&root).pick_file() else { return };
         match crate::actions::rea_target(&root, &file) {
             Ok(path) => {
-                if !self.composer.trim().is_empty() && !self.composer.ends_with(' ') { self.composer.push(' '); }
-                if !crate::exchange::mentions_rea(&self.composer) { self.composer.push_str("@rea "); }
-                self.composer.push('"');
-                self.composer.push_str(&path);
-                self.composer.push_str("\" ");
+                self.composer = crate::actions::rea_insert_target(&self.composer, &path);
                 self.view = View::Chat;
             }
             Err(error) => self.notify(&error),

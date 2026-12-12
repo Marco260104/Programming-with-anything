@@ -304,9 +304,41 @@ fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
     .map_err(|error| format!("Invalid {name} arguments: {error}"))
 }
 
+fn rea_path_pattern() -> Regex {
+    Regex::new(r#"(?i)(?:"(/workspace/[^"\r\n]+)"|`(/workspace/[^`\r\n]+)`|(/workspace/[^\s"`]+))"#).expect("valid REA path pattern")
+}
+
+pub fn rea_insert_target(draft: &str, path: &str) -> String {
+    if crate::exchange::mentions_rea(draft) {
+        let pattern = rea_path_pattern();
+        let matches: Vec<_> = pattern.captures_iter(draft).take(2).collect();
+        if let [selected] = matches.as_slice() {
+            let whole = selected.get(0).expect("match exists");
+            let end = if let Some(unquoted) = selected.get(3) {
+                unquoted.start() + unquoted.as_str().trim_end_matches([',', ';', ':', ')']).len()
+            } else { whole.end() };
+            let mut result = String::with_capacity(draft.len() + path.len() + 2);
+            result.push_str(&draft[..whole.start()]);
+            result.push('"');
+            result.push_str(path);
+            result.push('"');
+            result.push_str(&draft[end..]);
+            if end == draft.len() { result.push(' '); }
+            return result;
+        }
+    }
+    let mut result = draft.to_owned();
+    if !result.trim().is_empty() && !result.ends_with(char::is_whitespace) { result.push(' '); }
+    if !crate::exchange::mentions_rea(&result) { result.push_str("@rea "); }
+    result.push('"');
+    result.push_str(path);
+    result.push_str("\" ");
+    result
+}
+
 pub fn rea_initial_action(request: &str) -> Option<Action> {
     if !crate::exchange::mentions_rea(request) { return None; }
-    let paths = Regex::new(r#"(?i)(?:"(/workspace/[^"\r\n]+)"|`(/workspace/[^`\r\n]+)`|(/workspace/[^\s"`]+))"#).ok()?;
+    let paths = rea_path_pattern();
     let mut candidates = Vec::new();
     for captures in paths.captures_iter(request) {
         let raw = (1..=3).find_map(|i| captures.get(i))?.as_str();
@@ -1539,6 +1571,19 @@ mod tests {
         assert!(rea_files(root.path(), "/workspace/../").is_err());
         assert!(rea_files(root.path(), "/workspace/.git").is_err());
         assert!(rea_target(root.path(), &root.path().join("../outside.apk")).is_err());
+    }
+
+    #[test]
+    fn rea_reselection_preserves_draft_and_replaces_a_single_target() {
+        let first = rea_insert_target("Investiga el inicio", "/workspace/one app.exe");
+        assert_eq!(first, "Investiga el inicio @rea \"/workspace/one app.exe\" ");
+        let second = rea_insert_target(&format!("{first}y sus llamadas"), "/workspace/second.apk");
+        assert_eq!(second, "Investiga el inicio @rea \"/workspace/second.apk\" y sus llamadas");
+        assert!(matches!(rea_initial_action(&second), Some(Action::InspectBinary(args)) if args.path == "/workspace/second.apk"));
+        assert_eq!(rea_insert_target("@rea revisa /workspace/old.exe, por favor", "/workspace/new.exe"),
+            "@rea revisa \"/workspace/new.exe\", por favor");
+        assert_eq!(rea_insert_target("@rea /workspace/a y /workspace/b", "/workspace/c"),
+            "@rea /workspace/a y /workspace/b \"/workspace/c\" ");
     }
 
     #[test]
