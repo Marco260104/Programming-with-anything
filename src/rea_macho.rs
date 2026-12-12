@@ -213,7 +213,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             let count = (file_size-relative).min(virtual_size-relative).min(size-position).min(256);
             let mut bytes = vec![0; count as usize];
             read(file,size,position,&mut bytes)?;
-            Ok(if cpu == 0x0100000c { super::arm64::disassemble(&bytes, ip) } else { super::x86::disassemble(&bytes, if is_64 {64} else {32}, ip) })
+            Ok(super::trace::inspect(&bytes, ip, |data, address| if cpu == 0x0100000c { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if is_64 {64} else {32}, address) }))
         })();
         match decode { Ok(data) => value["entry_disassembly"] = data, Err(error) => value["entry_disassembly_error"] = json!(error) }
     }

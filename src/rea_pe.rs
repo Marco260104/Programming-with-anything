@@ -227,7 +227,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                 let mut bytes = vec![0; available as usize];
                 read_at(file, size, offset, &mut bytes)?;
                 let address = base.checked_add(u64::from(rva)).ok_or("Entry point address overflow")?;
-                Ok(if machine == 0xaa64 { super::arm64::disassemble(&bytes, address) } else { super::x86::disassemble(&bytes, if machine == 0x8664 {64} else {32}, address) })
+                Ok(super::trace::inspect(&bytes, address, |data, ip| if machine == 0xaa64 { super::arm64::disassemble(data, ip) } else { super::x86::disassemble(data, if machine == 0x8664 {64} else {32}, ip) }))
             })();
             match decode { Ok(value) => result["entry_disassembly"] = value, Err(error) => result["entry_disassembly_error"] = json!(error) }
         }

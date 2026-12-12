@@ -28,6 +28,8 @@ mod manifest;
 mod macho;
 #[path = "rea_pe.rs"]
 mod pe;
+#[path = "rea_trace.rs"]
+mod trace;
 #[path = "rea_x86.rs"]
 mod x86;
 #[path = "rea_resources.rs"]

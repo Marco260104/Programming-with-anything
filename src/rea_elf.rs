@@ -102,7 +102,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
             let available = (segment.file_size - delta).min(size - offset).min(256);
             let mut bytes = vec![0u8; available as usize];
             read(file,size,offset,&mut bytes)?;
-            Ok(if machine == 183 { super::arm64::disassemble(&bytes, entry) } else { super::x86::disassemble(&bytes, if wide {64} else {32}, entry) })
+            Ok(super::trace::inspect(&bytes, entry, |data, address| if machine == 183 { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if wide {64} else {32}, address) }))
         })();
         match decode { Ok(value)=>result["entry_disassembly"]=value, Err(error)=>result["entry_disassembly_error"]=json!(error) }
     }
