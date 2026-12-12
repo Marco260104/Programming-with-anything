@@ -12,6 +12,8 @@ mod dex_code;
 mod dynamic;
 #[path = "rea_formats.rs"]
 mod formats;
+#[path = "rea_idmap.rs"]
+mod idmap;
 #[path = "rea_javascript.rs"]
 pub mod javascript;
 #[path = "rea_manifest.rs"]
@@ -90,6 +92,9 @@ pub fn inspect_with_options(
         || !resource_package_map.is_empty()
     {
         return Err("Resource options require an APK target.".into());
+    }
+    if b.starts_with(b"IDMP") {
+        return idmap::inspect(&mut file, metadata.len(), display);
     }
     if b.starts_with(b"dex\n") && n >= 8 && metadata.len() >= 112 {
         return formats::dex(&mut file, metadata.len(), display);
