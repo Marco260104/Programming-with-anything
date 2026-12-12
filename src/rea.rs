@@ -4,10 +4,14 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "rea_dex_code.rs"]
+mod dex_code;
 #[path = "rea_formats.rs"]
 mod formats;
 #[path = "rea_javascript.rs"]
 pub mod javascript;
+#[path = "rea_manifest.rs"]
+mod manifest;
 
 // REA src/domain/binaryContainer.ts and src/domain/dosMz.ts, MIT, morluto.
 fn has_elf_magic(bytes: &[u8]) -> bool {

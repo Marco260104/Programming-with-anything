@@ -368,11 +368,17 @@ mod tests {
     #[test]
     fn dex_inspection_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        let mut bytes = vec![0u8; 112];
+        let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
-        bytes[32..36].copy_from_slice(&112u32.to_le_bytes());
-        bytes[36..40].copy_from_slice(&112u32.to_le_bytes());
-        bytes[40..44].copy_from_slice(&0x12345678u32.to_le_bytes());
+        for (offset, value) in [(32, 192u32), (36, 112), (40, 0x12345678), (56, 1), (60, 112), (88, 1), (92, 116), (96, 1), (100, 124), (112, 164), (148, 156)] {
+            bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[156..164].copy_from_slice(&[0, 0, 1, 0, 0, 1, 0xac, 1]);
+        bytes[164..170].copy_from_slice(b"\x04test\0");
+        bytes[172..174].copy_from_slice(&1u16.to_le_bytes());
+        bytes[184..188].copy_from_slice(&2u32.to_le_bytes());
+        bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
+        bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         std::fs::write(dir.path().join("classes.dex"), bytes).unwrap();
         let mut chat = chat();
         let packet = start_request(&mut chat, dir.path(), "Analiza classes.dex", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
@@ -380,11 +386,11 @@ mod tests {
         let reply = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/classes.dex\"}}\n</programming-with-anything-tool>";
         let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
         let (ok, result) = run_step(dir.path(), &steps[0].action);
-        assert!(ok && result.contains("Android DEX") && result.contains("tables"), "{result}");
+        assert!(ok && result.contains("Android DEX") && result.contains("v0 = 5;"), "{result}");
         steps[0].state = StepState::Done { ok, result };
         let next = finish_steps(&mut chat, &steps, PromptLanguage::Spanish);
-        assert!(next.contains("Android DEX"));
-        assert!(matches!(read_reply(&mut chat, "El archivo contiene cero clases.", Access::ReadOnly), ReplyOutcome::Final));
+        assert!(next.contains("v0 = 5;"));
+        assert!(matches!(read_reply(&mut chat, "El método devuelve 5.", Access::ReadOnly), ReplyOutcome::Final));
     }
 
     #[test]

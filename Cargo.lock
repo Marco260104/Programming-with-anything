@@ -2468,6 +2468,7 @@ dependencies = [
  "egui-phosphor",
  "egui_commonmark",
  "egui_extras",
+ "flate2",
  "getrandom",
  "image",
  "qrcodegen",

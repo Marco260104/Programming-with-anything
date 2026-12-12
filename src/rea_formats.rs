@@ -75,7 +75,55 @@ pub fn dex(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             }
         }
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"limitations":"Header and table bounds plus up to 40 ASCII string entries only; checksums, UTF-8 variants, bytecode and decompilation are not validated."})).map_err(|e| e.to_string())
+    let code = super::dex_code::inspect(file, size, &header)?;
+    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed."})).map_err(|e| e.to_string())
+}
+
+fn apk_manifest(file: &mut File, entry: &[u8], central_offset: u32) -> Result<Value, String> {
+    const LIMIT: usize = 1024 * 1024;
+    let flags = le16(entry, 8);
+    let method = le16(entry, 10);
+    let compressed = le32(entry, 20) as usize;
+    let expanded = le32(entry, 24) as usize;
+    let local_offset = u64::from(le32(entry, 42));
+    if flags & 1 != 0 || compressed > LIMIT || expanded > LIMIT {
+        return Err("Encrypted manifest or manifest exceeds 1 MiB limit".into());
+    }
+    let mut local = [0u8; 30];
+    read_at(file, local_offset, &mut local)?;
+    if &local[..4] != b"PK\x03\x04" || le16(&local, 8) != method || le16(&local, 6) != flags {
+        return Err("Invalid manifest local ZIP header".into());
+    }
+    let name_length = le16(&local, 26) as usize;
+    let extra = le16(&local, 28) as usize;
+    let data_offset = local_offset + 30 + name_length as u64 + extra as u64;
+    if data_offset + compressed as u64 > u64::from(central_offset)
+        || name_length != b"AndroidManifest.xml".len()
+    {
+        return Err("Invalid manifest ZIP bounds".into());
+    }
+    let mut name = vec![0u8; name_length];
+    read_at(file, local_offset + 30, &mut name)?;
+    if name != b"AndroidManifest.xml" {
+        return Err("Manifest ZIP header name mismatch".into());
+    }
+    let mut data = vec![0u8; compressed];
+    read_at(file, data_offset, &mut data)?;
+    let mut decoded = Vec::new();
+    match method {
+        0 => decoded = data,
+        8 => {
+            flate2::read::DeflateDecoder::new(&data[..])
+                .take((LIMIT + 1) as u64)
+                .read_to_end(&mut decoded)
+                .map_err(|e| format!("Invalid manifest compression: {e}"))?;
+        }
+        _ => return Err(format!("Unsupported manifest compression method {method}")),
+    }
+    if decoded.len() != expanded || decoded.len() > LIMIT {
+        return Err("Manifest decompressed size does not match the ZIP directory".into());
+    }
+    super::manifest::parse(&decoded)
 }
 
 pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> {
@@ -117,6 +165,7 @@ pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     let mut entries = Vec::new();
     let mut dex_count = 0usize;
     let mut manifest = false;
+    let mut manifest_details = Value::Null;
     for _ in 0..count {
         if cursor + 46 > directory.len() || &directory[cursor..cursor + 4] != b"PK\x01\x02" {
             return Err("Malformed ZIP central directory.".into());
@@ -129,7 +178,16 @@ pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             return Err("Truncated ZIP central directory entry.".into());
         }
         let name = String::from_utf8_lossy(&directory[cursor + 46..cursor + 46 + name_len]);
-        manifest |= name == "AndroidManifest.xml";
+        if name == "AndroidManifest.xml" {
+            if manifest {
+                return Err("Duplicate AndroidManifest.xml entries".into());
+            }
+            manifest = true;
+            manifest_details = match apk_manifest(file, &directory[cursor..next], central_offset) {
+                Ok(value) => value,
+                Err(error) => json!({"error":error}),
+            };
+        }
         if name.starts_with("classes") && name.ends_with(".dex") && !name.contains('/') {
             dex_count += 1;
         }
@@ -141,7 +199,7 @@ pub fn apk(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     if cursor != directory.len() {
         return Err("Unexpected data in ZIP central directory.".into());
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"dex_entry_count":dex_count,"entries":entries,"truncated":count > 40,"limitations":"Lists central-directory metadata only; entries are not extracted, signatures and manifest contents are not verified, and DEX is not decompiled."})).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"entries":entries,"truncated":count > 40,"limitations":"The manifest is read in memory only; APK signatures and CRCs are not verified, resources are not resolved, and APK DEX entries are not decoded."})).map_err(|e| e.to_string())
 }
 
 pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, String> {
@@ -187,6 +245,42 @@ mod tests {
     }
 
     #[test]
+    fn dex_decodes_method_from_class_data() {
+        let mut bytes = vec![0u8; 192];
+        bytes[..8].copy_from_slice(b"dex\n035\0");
+        for (offset, value) in [
+            (32, 192u32),
+            (36, 112),
+            (40, 0x12345678),
+            (56, 1),
+            (60, 112),
+            (88, 1),
+            (92, 116),
+            (96, 1),
+            (100, 124),
+            (112, 164),
+            (148, 156),
+        ] {
+            bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[156..164].copy_from_slice(&[0, 0, 1, 0, 0, 1, 0xac, 1]);
+        bytes[164..170].copy_from_slice(b"\x04test\0");
+        bytes[172..174].copy_from_slice(&1u16.to_le_bytes());
+        bytes[184..188].copy_from_slice(&2u32.to_le_bytes());
+        bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
+        bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&bytes).unwrap();
+        let result: Value =
+            serde_json::from_str(&dex(&mut file, 192, "classes.dex").unwrap()).unwrap();
+        assert_eq!(result["code"]["methods"][0]["name"], "test");
+        assert_eq!(
+            result["code"]["methods"][0]["code"]["pseudocode"],
+            json!(["v0 = 5;", "return v0;"])
+        );
+    }
+
+    #[test]
     fn apk_lists_manifest_and_dex_without_extracting() {
         let mut file = tempfile::tempfile().unwrap();
         let names = ["AndroidManifest.xml", "classes.dex"];
@@ -214,6 +308,49 @@ mod tests {
         assert_eq!(result["dex_entry_count"], 1);
         assert_eq!(result["entries"].as_array().unwrap().len(), 2);
         assert!(apk(&mut file, 4, "bad.apk").is_err());
+    }
+
+    #[test]
+    fn apk_decodes_a_compressed_binary_manifest() {
+        let manifest = super::super::manifest::sample_manifest();
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&manifest).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let name = b"AndroidManifest.xml";
+        let mut local = [0u8; 30];
+        local[..4].copy_from_slice(b"PK\x03\x04");
+        local[8..10].copy_from_slice(&8u16.to_le_bytes());
+        local[18..22].copy_from_slice(&(compressed.len() as u32).to_le_bytes());
+        local[22..26].copy_from_slice(&(manifest.len() as u32).to_le_bytes());
+        local[26..28].copy_from_slice(&(name.len() as u16).to_le_bytes());
+        let mut zip = local.to_vec();
+        zip.extend_from_slice(name);
+        zip.extend_from_slice(&compressed);
+        let central_offset = zip.len();
+        let mut central = [0u8; 46];
+        central[..4].copy_from_slice(b"PK\x01\x02");
+        central[10..12].copy_from_slice(&8u16.to_le_bytes());
+        central[20..24].copy_from_slice(&(compressed.len() as u32).to_le_bytes());
+        central[24..28].copy_from_slice(&(manifest.len() as u32).to_le_bytes());
+        central[28..30].copy_from_slice(&(name.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&central);
+        zip.extend_from_slice(name);
+        let mut end = [0u8; 22];
+        end[..4].copy_from_slice(b"PK\x05\x06");
+        end[8..10].copy_from_slice(&1u16.to_le_bytes());
+        end[10..12].copy_from_slice(&1u16.to_le_bytes());
+        end[12..16].copy_from_slice(&((central.len() + name.len()) as u32).to_le_bytes());
+        end[16..20].copy_from_slice(&(central_offset as u32).to_le_bytes());
+        zip.extend_from_slice(&end);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&zip).unwrap();
+        let result: Value =
+            serde_json::from_str(&apk(&mut file, zip.len() as u64, "app.apk").unwrap()).unwrap();
+        assert_eq!(
+            result["manifest"]["elements"][0]["attributes"]["package"],
+            "org.example"
+        );
     }
 
     #[test]

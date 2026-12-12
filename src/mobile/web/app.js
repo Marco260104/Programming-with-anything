@@ -12,7 +12,7 @@
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
     binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
-    binaryToolHint: ['Inspecciona binarios, directorios APK, tablas DEX y cabeceras U-Boot sin ejecutar archivos. No descompila código. REA: licencia MIT.', 'Inspect binaries, APK directories, DEX tables and U-Boot headers without running files. It does not decompile code. REA: MIT license.'],
+    binaryToolHint: ['Analiza manifiestos APK, tablas e instrucciones DEX y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos. REA: licencia MIT.', 'Inspect APK manifests, DEX tables and instructions, and U-Boot headers. Reconstructs simple DEX methods only. REA: MIT license.'],
     useInChat: ['Usar en el chat', 'Use in chat'],
     binaryRequest: ['Inspecciona el archivo /workspace/', 'Inspect the file /workspace/'],
     moreRea: ['Más capacidades de REA se incorporarán por etapas.', 'More REA capabilities will be added in stages.'],
