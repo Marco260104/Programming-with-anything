@@ -39,19 +39,7 @@ fn method_name(b: &[u8], header: &[u8], index: u32) -> Result<String, String> {
     }
     let at = u32_at(header, 92)? as usize + index as usize * 8;
     let name_index = u32_at(b, at + 4)?;
-    if name_index >= u32_at(header, 56)? {
-        return Err("DEX name index out of bounds".into());
-    }
-    let ptr = u32_at(header, 60)? as usize + name_index as usize * 4;
-    let mut offset = u32_at(b, ptr)? as usize;
-    let _utf16_length = uleb(b, &mut offset)?;
-    let text = b.get(offset..).ok_or("Invalid DEX string offset")?;
-    let end = text
-        .iter()
-        .take(512)
-        .position(|&x| x == 0)
-        .ok_or("DEX method name too long or unterminated")?;
-    Ok(String::from_utf8_lossy(&text[..end]).into_owned())
+    super::dex_refs::text(b, header, name_index)
 }
 
 fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
@@ -615,6 +603,17 @@ mod tests {
         assert_eq!(result["references"][1]["target"]["name"], "save");
         assert_eq!(result["references"][2]["kind"], "field");
         assert!(result["methods"][0]["code"]["pseudocode"].is_null());
+        bytes[200..208].copy_from_slice(b"\x05llam\xc3\xa1\0");
+        bytes[240..247].copy_from_slice(b"\x04caf\xc3\xa9\0");
+        let unicode = inspect(
+            &mut std::io::Cursor::new(&bytes),
+            bytes.len() as u64,
+            &header,
+        )
+        .unwrap();
+        assert_eq!(unicode["methods"][0]["name"], "llamá");
+        assert_eq!(unicode["references"][0]["target"]["text"], "café");
+        assert_eq!(unicode["references"][1]["target"]["name"], "café");
         bytes[278..280].copy_from_slice(&99u16.to_le_bytes());
         let bad = inspect(
             &mut std::io::Cursor::new(&bytes),
