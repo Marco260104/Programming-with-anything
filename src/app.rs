@@ -28,7 +28,6 @@ const TELEGRAM_URL: &str = "https://t.me/neura_flok";
 enum View {
     Chat,
     Settings,
-    Tools,
 }
 
 /// Tool steps of the reply being processed in the selected chat.
@@ -516,7 +515,6 @@ impl eframe::App for App {
             .show(ctx, |ui| match self.view {
                 View::Chat => self.chat_view(ui),
                 View::Settings => self.settings_view(ui),
-                View::Tools => self.tools_view(ui),
             });
         self.mobile_dialog(ctx);
         self.toast_layer(ctx);
@@ -610,7 +608,6 @@ impl App {
                     let page = match self.view {
                         View::Chat => self.t("Espacio de trabajo", "Workspace"),
                         View::Settings => self.t("Ajustes", "Settings"),
-                        View::Tools => self.t("Herramientas", "Tools"),
                     };
                     ui.label(RichText::new(page).font(theme::ui(px(14.0))).color(p.soft));
                 });
@@ -725,10 +722,6 @@ impl App {
                     );
                     ui.add_space(6.0);
                 }
-                if widgets::row_button(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), 34.0, self.view == View::Tools, false).clicked() {
-                    self.view = if self.view == View::Tools { View::Chat } else { View::Tools };
-                }
-                ui.add_space(6.0);
                 let new_chat = widgets::row_button(ui, &p, ph::PLUS, self.t("Nuevo chat", "New chat"), 34.0, false, true);
                 if new_chat.clicked() {
                     match self.ws.selected_project.clone() {
@@ -758,76 +751,6 @@ impl App {
                     ui.separator();
                 });
             });
-    }
-
-    fn tools_view(&mut self, ui: &mut Ui) {
-        let p = self.palette;
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.add_space(28.0);
-            let width = (ui.available_width() - 48.0).clamp(120.0, 720.0);
-            ui.horizontal(|ui| {
-                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(self.t("Elige una herramienta para usarla en tu chat.", "Choose a tool to use in your chat.")).color(p.soft));
-                    ui.add_space(18.0);
-                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
-                        ui.set_min_width((width - 38.0).max(80.0));
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(ph::MAGNIFYING_GLASS).font(theme::icon(20.0)).color(p.ink));
-                            ui.label(RichText::new(self.t("Inspección de binarios", "Binary inspection")).font(theme::semibold(px(15.0))).color(p.ink));
-                        });
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
-                        ui.add_space(10.0);
-                        ui.label(self.t("Analiza manifiestos y recursos APK, DEX internos y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos.", "Inspect APK manifests and resources, embedded DEX, and U-Boot headers. Reconstructs simple DEX methods only."));
-                        ui.add_space(14.0);
-                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
-                            let request = self.t("Inspecciona el archivo /workspace/", "Inspect the file /workspace/");
-                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
-                            self.composer.push_str(request);
-                            self.view = View::Chat;
-                        }
-                    });
-                    ui.add_space(12.0);
-                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
-                        ui.set_min_width((width - 38.0).max(80.0));
-                        ui.label(RichText::new(self.t("Búsqueda de cadenas", "String search")).font(theme::semibold(px(15.0))).color(p.ink));
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(self.t("Inspirada en REA · análisis local en Rust", "Inspired by REA · local Rust analysis")).color(p.faint));
-                        ui.add_space(10.0);
-                        ui.label(self.t("Busca texto ASCII en los primeros 16 MiB del archivo sin ejecutarlo.", "Search ASCII text in the first 16 MiB of a file without executing it."));
-                        ui.add_space(14.0);
-                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
-                            let request = self.t("Busca la cadena [texto] en /workspace/", "Search for the string [text] in /workspace/");
-                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
-                            self.composer.push_str(request);
-                            self.view = View::Chat;
-                        }
-                    });
-                    ui.add_space(16.0);
-                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
-                        ui.set_min_width((width - 38.0).max(80.0));
-                        ui.label(RichText::new(self.t("JavaScript y TypeScript", "JavaScript and TypeScript")).font(theme::semibold(px(15.0))).color(p.ink));
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(self.t("Inspirada en REA · análisis estático", "Inspired by REA · static analysis")).color(p.faint));
-                        ui.add_space(10.0);
-                        ui.label(self.t("Revisa package.json y busca indicios de importaciones y mapas de código. No ejecuta ni descompila el archivo.", "Inspect package.json and find import and source-map hints. It does not execute or decompile the file."));
-                        ui.add_space(14.0);
-                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
-                            let request = self.t("Inspecciona el archivo JavaScript /workspace/", "Inspect the JavaScript file /workspace/");
-                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
-                            self.composer.push_str(request);
-                            self.view = View::Chat;
-                        }
-                    });
-                    ui.add_space(16.0);
-                    ui.label(RichText::new(self.t("Más capacidades de REA se incorporarán por etapas.", "More REA capabilities will be added in stages.")).color(p.faint));
-                });
-            });
-        });
     }
 
     fn project_list(&mut self, ui: &mut Ui) {
@@ -1382,7 +1305,7 @@ impl App {
                                     self.slash_dismissed = Some(self.composer.clone());
                                 }
                             }
-                            let hint = RichText::new(self.t("Pregunta lo que quieras...", "Ask anything...")).color(p.faint);
+                            let hint = RichText::new(self.t("Pregunta lo que quieras... Usa @rea para investigar", "Ask anything... Use @rea to investigate")).color(p.faint);
                             let edit = TextEdit::multiline(&mut self.composer)
                                 .id(input_id)
                                 .font(theme::ui(px(13.0)))
@@ -1565,6 +1488,9 @@ impl App {
         if self.slash_dismissed.as_deref() == Some(self.composer.as_str()) {
             return Vec::new();
         }
+        if crate::skills::rea_query(&self.composer).is_some() {
+            return vec![("@rea".into(), self.t("Investigar una aplicación con evidencia", "Investigate an application with evidence").into())];
+        }
         let Some((_, query)) = crate::skills::slash_query(&self.composer) else { return Vec::new() };
         let needle = query.to_lowercase();
         let mut found: Vec<(String, String)> = self
@@ -1598,7 +1524,7 @@ impl App {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new(self.t("Habilidades", "Skills")).font(theme::semibold(px(10.5))).color(p.faint));
+                            ui.label(RichText::new(if matches.first().is_some_and(|(name, _)| name.starts_with('@')) { self.t("Investigar", "Investigate") } else { self.t("Habilidades", "Skills") }).font(theme::semibold(px(10.5))).color(p.faint));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.add_space(6.0);
                                 ui.label(RichText::new(self.t("↑↓ elegir · Enter usar · Esc cerrar", "↑↓ choose · Enter use · Esc close")).font(theme::ui(px(9.5))).color(p.faint));
@@ -1617,7 +1543,7 @@ impl App {
                                     response.scroll_to_me(None);
                                 }
                                 let top = if description.is_empty() { rect.center().y } else { rect.top() + 14.0 };
-                                ui.painter().text(egui::pos2(rect.left() + 10.0, top), Align2::LEFT_CENTER, format!("/{name}"), theme::semibold(px(11.5)), p.ink);
+                                ui.painter().text(egui::pos2(rect.left() + 10.0, top), Align2::LEFT_CENTER, if name.starts_with('@') { name.clone() } else { format!("/{name}") }, theme::semibold(px(11.5)), p.ink);
                                 if !description.is_empty() {
                                     let clip = rect.shrink2(egui::vec2(10.0, 0.0));
                                     ui.painter().with_clip_rect(clip).text(egui::pos2(rect.left() + 10.0, rect.top() + 32.0), Align2::LEFT_CENTER, truncate(description, 80), theme::ui(px(10.0)), p.faint);
@@ -1636,9 +1562,9 @@ impl App {
 
     /// Replace the `/` word being typed with the chosen skill and keep typing after it.
     fn insert_skill(&mut self, ctx: &egui::Context, input: Id, name: &str) {
-        let start = crate::skills::slash_query(&self.composer).map_or(self.composer.len(), |(start, _)| start);
+        let start = if name == "@rea" { crate::skills::rea_query(&self.composer) } else { crate::skills::slash_query(&self.composer) }.map_or(self.composer.len(), |(start, _)| start);
         self.composer.truncate(start);
-        self.composer.push('/');
+        if !name.starts_with('@') { self.composer.push('/'); }
         self.composer.push_str(name);
         self.composer.push(' ');
         self.slash_index = 0;
@@ -1675,7 +1601,7 @@ impl App {
                     ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), p.hover);
                 }
                 let top = if description.is_empty() { rect.center().y } else { rect.top() + 14.0 };
-                ui.painter().text(egui::pos2(rect.left() + 8.0, top), Align2::LEFT_CENTER, format!("/{name}"), theme::semibold(px(11.5)), p.ink);
+                ui.painter().text(egui::pos2(rect.left() + 8.0, top), Align2::LEFT_CENTER, if name.starts_with('@') { name.clone() } else { format!("/{name}") }, theme::semibold(px(11.5)), p.ink);
                 if !description.is_empty() {
                     let clip = rect.shrink2(egui::vec2(8.0, 0.0));
                     ui.painter().with_clip_rect(clip).text(egui::pos2(rect.left() + 8.0, rect.top() + 32.0), Align2::LEFT_CENTER, truncate(description, 70), theme::ui(px(10.0)), p.faint);

@@ -25,7 +25,8 @@
     logout: ['Cerrar sesión', 'Sign out'],
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
-    ask: ['Pregunta lo que quieras...', 'Ask anything...'],
+    ask: ['Pregunta lo que quieras... Usa @rea para investigar', 'Ask anything... Use @rea to investigate'],
+    reaHint: ['Investigar una aplicación con evidencia', 'Investigate an application with evidence'],
     full: ['Acceso completo', 'Full access'],
     fullHint: ['Edita y ejecuta sin preguntar.', 'Edits and runs without asking.'],
     approval: ['Ejecutar con aprobación', 'Run with approval'],
@@ -495,39 +496,6 @@
     b.addEventListener('click', onClick);
     return b;
   }
-  $('tools-btn').addEventListener('click', () => {
-    closeDrawer();
-    sheet((box, close) => {
-      const card = el('article', 'card');
-      card.append(el('strong', null, t('binaryTool')), el('p', 'muted', t('binaryToolHint')),
-        button(t('useInChat'), 'search', 'solid', () => {
-          close();
-          const input = $('input');
-          input.value += (input.value.trim() ? '\n' : '') + t('binaryRequest');
-          autosize();
-          input.focus();
-        }));
-      const stringCard = el('article', 'card');
-      stringCard.append(el('strong', null, t('stringTool')), el('p', 'muted', t('stringToolHint')),
-        button(t('useInChat'), 'search', 'solid', () => {
-          close();
-          const input = $('input');
-          input.value += (input.value.trim() ? '\n' : '') + t('stringRequest');
-          autosize();
-          input.focus();
-        }));
-      const jsCard = el('article', 'card');
-      jsCard.append(el('strong', null, t('jsTool')), el('p', 'muted', t('jsToolHint')),
-        button(t('useInChat'), 'file', 'solid', () => {
-          close();
-          const input = $('input');
-          input.value += (input.value.trim() ? '\n' : '') + t('jsRequest');
-          autosize();
-          input.focus();
-        }));
-      box.append(el('h3', null, t('tools')), card, stringCard, jsCard, el('p', 'muted', t('moreRea')));
-    });
-  });
   function chatMenu(project, chat) {
     sheet((box, close) => {
       box.append(
@@ -1004,18 +972,25 @@
     }
     return S.skills;
   }
+  function reaQuery(text) {
+    const match = text.match(/(^|\s)(@[^\s]*)$/);
+    if (!match || !'rea'.startsWith(match[2].slice(1).toLowerCase())) return null;
+    return { start: text.length - match[2].length, query: match[2].slice(1).toLowerCase() };
+  }
   async function updateSlash() {
-    const q = S.browse ? { start: 0, query: '' } : slashQuery(input.value);
+    const rea = !S.browse && reaQuery(input.value);
+    const q = rea || (S.browse ? { start: 0, query: '' } : slashQuery(input.value));
     const box = $('slash');
     if (!q) {
       box.hidden = true;
       return;
     }
     let list;
-    try { list = await skills(); } catch (err) { toast(err.message); return; }
-    if (!S.browse && slashQuery(input.value)?.query !== q.query) return;
+    if (rea) list = [{ name: '@rea', description: t('reaHint') }];
+    else { try { list = await skills(); } catch (err) { toast(err.message); return; } }
+    if (!S.browse && (rea ? reaQuery(input.value)?.query : slashQuery(input.value)?.query) !== q.query) return;
     S.slash = list
-      .filter((s) => !q.query || s.name.toLowerCase().includes(q.query) || s.description.toLowerCase().includes(q.query))
+      .filter((s) => rea || !q.query || s.name.toLowerCase().includes(q.query) || s.description.toLowerCase().includes(q.query))
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.query)) - Number(!b.name.toLowerCase().startsWith(q.query)) || a.name.localeCompare(b.name));
     S.slashIndex = Math.min(S.slashIndex, Math.max(0, S.slash.length - 1));
     const title = el('div', 'micro pop-title');
@@ -1027,7 +1002,7 @@
       const b = el('button', i === S.slashIndex ? 'on' : '');
       b.type = 'button';
       b.setAttribute('role', 'option');
-      b.append(el('b', null, '/' + s.name), el('small', null, s.description));
+      b.append(el('b', null, s.name.startsWith('@') ? s.name : '/' + s.name), el('small', null, s.description));
       b.addEventListener('click', () => pickSkill(i));
       box.append(b);
     });
@@ -1036,9 +1011,10 @@
   function pickSkill(i) {
     const s = S.slash[i];
     if (!s) return;
-    const q = slashQuery(input.value);
-    if (S.browse || !q) input.value = '/' + s.name + ' ' + input.value.trimStart();
-    else input.value = input.value.slice(0, q.start) + '/' + s.name + ' ';
+    const q = s.name === '@rea' ? reaQuery(input.value) : slashQuery(input.value);
+    const name = s.name.startsWith('@') ? s.name : '/' + s.name;
+    if (S.browse || !q) input.value = name + ' ' + input.value.trimStart();
+    else input.value = input.value.slice(0, q.start) + name + ' ';
     closePopovers();
     S.slashIndex = 0;
     autosize();

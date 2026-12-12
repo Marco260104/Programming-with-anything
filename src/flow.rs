@@ -230,6 +230,10 @@ pub fn finish_steps(chat: &mut Chat, steps: &[Step], language: PromptLanguage) -
     let mut packet = blocks.join("\n\n");
     packet.push_str("\n\n");
     packet.push_str(&if chat.pending_plan { plan_reminder(language) } else { round_reminder(language) });
+    if chat.messages.iter().rev().find(|m| m.role == Role::User).is_some_and(|m| exchange::mentions_rea(&m.content)) {
+        packet.push_str("\n\n");
+        packet.push_str(exchange::REA_WORKFLOW);
+    }
     chat.pending_prompt = Some(packet.clone());
     chat.phase = Phase::AwaitingResponse;
     chat.updated_at = timestamp();
@@ -310,6 +314,26 @@ mod tests {
 
     fn chat() -> Chat {
         Chat { id: "c".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn rea_investigation_guides_each_tool_round_without_changing_access() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("sample.exe"), b"MZexample").unwrap();
+        let mut chat = chat();
+        let packet = start_request(&mut chat, dir.path(), "@rea analiza /workspace/sample.exe", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
+        assert!(packet.instructions.contains("REA INVESTIGATION"));
+        assert!(packet.instructions.contains("Never invent a path or findings"));
+        let reply = r#"<programming-with-anything-tool>{"name":"inspect_binary","arguments":{"path":"/workspace/sample.exe"}}</programming-with-anything-tool>"#;
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("missing inspection") };
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok && result.contains("MZ"));
+        steps[0].state = StepState::Done { ok, result };
+        assert!(finish_steps(&mut chat, &steps, PromptLanguage::Spanish).contains("REA INVESTIGATION"));
+        let patch = r#"<programming-with-anything-tool>{"name":"apply_patch","arguments":{"patch":"*** Begin Patch\n*** Add File: /workspace/new.txt\n+hello\n*** End Patch"}}</programming-with-anything-tool>"#;
+        let ReplyOutcome::Steps(steps) = read_reply(&mut chat, patch, Access::ReadOnly) else { panic!("missing patch") };
+        assert!(matches!(&steps[0].state, StepState::Done { ok: false, .. }));
+        assert!(!dir.path().join("new.txt").exists());
     }
 
     #[test]

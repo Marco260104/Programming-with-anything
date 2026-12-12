@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
@@ -19,6 +19,64 @@ fn le32(bytes: &[u8], at: usize) -> u32 {
 
 fn be32(bytes: &[u8], at: usize) -> u32 {
     u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+
+fn dex_class_names(
+    file: &mut (impl Read + Seek),
+    size: u64,
+    header: &[u8],
+) -> Result<Value, String> {
+    let class_count = le32(header, 96);
+    let type_count = le32(header, 64);
+    let string_count = le32(header, 56);
+    let mut names = Vec::new();
+    for index in 0..class_count.min(200) {
+        let mut word = [0u8; 4];
+        read_at(
+            file,
+            u64::from(le32(header, 100)) + u64::from(index) * 32,
+            &mut word,
+        )?;
+        let class_type = le32(&word, 0);
+        if class_type >= type_count {
+            return Err("Class type index is out of bounds".into());
+        }
+        read_at(
+            file,
+            u64::from(le32(header, 68)) + u64::from(class_type) * 4,
+            &mut word,
+        )?;
+        let descriptor = le32(&word, 0);
+        if descriptor >= string_count {
+            return Err("Class descriptor index is out of bounds".into());
+        }
+        read_at(
+            file,
+            u64::from(le32(header, 60)) + u64::from(descriptor) * 4,
+            &mut word,
+        )?;
+        let start = u64::from(le32(&word, 0));
+        if start >= size {
+            return Err("Class descriptor offset is out of bounds".into());
+        }
+        let mut bytes = vec![0; (size - start).min(1024) as usize];
+        read_at(file, start, &mut bytes)?;
+        let prefix = bytes
+            .iter()
+            .take(5)
+            .position(|b| b & 0x80 == 0)
+            .ok_or("Invalid class descriptor length")?;
+        let raw = &bytes[prefix + 1..];
+        let end = raw
+            .iter()
+            .position(|&b| b == 0)
+            .ok_or("Class descriptor exceeds inspection limit")?;
+        if !raw[..end].is_ascii() {
+            return Err("Non-ASCII class descriptor is not supported".into());
+        }
+        names.push(json!({"class_index":index,"descriptor":String::from_utf8_lossy(&raw[..end])}));
+    }
+    Ok(json!({"entries":names,"total":class_count,"truncated":class_count > 200}))
 }
 
 pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
@@ -75,8 +133,10 @@ pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<St
             }
         }
     }
+    let class_names =
+        dex_class_names(file, size, &header).unwrap_or_else(|error| json!({"error":error}));
     let code = super::dex_code::inspect(file, size, &header)?;
-    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed."})).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"class_names":class_names,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed."})).map_err(|e| e.to_string())
 }
 
 fn zip_entry(
@@ -461,6 +521,52 @@ mod tests {
         end[16..20].copy_from_slice(&(central_offset as u32).to_le_bytes());
         zip.extend(end);
         zip
+    }
+
+    #[test]
+    fn dex_lists_class_descriptors_and_reports_invalid_indices() {
+        let mut bytes = sample_dex();
+        bytes.resize(220, 0);
+        for (at, value) in [
+            (32, 220u32),
+            (56, 2),
+            (60, 192),
+            (64, 1),
+            (68, 200),
+            (192, 164),
+            (196, 204),
+            (200, 1),
+        ] {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[204..218].copy_from_slice(b"\x0cLnotes/Note;\0");
+        let result: Value = serde_json::from_str(
+            &dex(
+                &mut std::io::Cursor::new(&bytes),
+                bytes.len() as u64,
+                "notes.dex",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            result["class_names"]["entries"][0]["descriptor"],
+            "Lnotes/Note;"
+        );
+        bytes[124..128].copy_from_slice(&2u32.to_le_bytes());
+        let result: Value = serde_json::from_str(
+            &dex(
+                &mut std::io::Cursor::new(&bytes),
+                bytes.len() as u64,
+                "bad.dex",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(result["class_names"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("out of bounds"));
     }
 
     #[test]
