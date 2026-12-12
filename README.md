@@ -92,6 +92,8 @@ File tools are confined to the project folder (`/workspace`), refuse `..` and `.
 
 The Tools menu includes basic binary-header inspection based on [REA](https://github.com/morluto/rea), licensed under MIT, and ASCII string and JavaScript inspections inspired by REA. Binary inspection identifies ELF, PE, DOS MZ, WebAssembly, DEX and Android boot signatures; it does not decompile or validate entire programs. String search examines up to 16 MiB. JavaScript inspection reads files up to 1 MiB and reports package metadata or textual candidates, not a parsed syntax tree. Limits and truncation are reported in results. Targets must be inside the selected project. REA attribution and license are in `NOTICE` and `docs/licenses/REA-MIT.txt`.
 
+The binary inspector also reports bounded APK ZIP central-directory entries, DEX header and table counts with up to 40 ASCII strings, and U-Boot legacy image header fields. APK contents are not extracted, APK signatures and firmware checksums are not verified, DEX bytecode is not decoded, and ZIP64 and multidisk archives are unsupported. This is static inspection, not decompilation.
+
 ### Architecture
 
 A single native application with no account, telemetry or background service. It checks GitHub for updates; project content stays on your computer unless you paste it somewhere yourself or turn on mobile access.

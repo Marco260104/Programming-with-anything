@@ -366,6 +366,28 @@ mod tests {
     }
 
     #[test]
+    fn dex_inspection_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut bytes = vec![0u8; 112];
+        bytes[..8].copy_from_slice(b"dex\n035\0");
+        bytes[32..36].copy_from_slice(&112u32.to_le_bytes());
+        bytes[36..40].copy_from_slice(&112u32.to_le_bytes());
+        bytes[40..44].copy_from_slice(&0x12345678u32.to_le_bytes());
+        std::fs::write(dir.path().join("classes.dex"), bytes).unwrap();
+        let mut chat = chat();
+        let packet = start_request(&mut chat, dir.path(), "Analiza classes.dex", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
+        assert!(packet.instructions.contains("APK ZIP directory"));
+        let reply = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/classes.dex\"}}\n</programming-with-anything-tool>";
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok && result.contains("Android DEX") && result.contains("tables"), "{result}");
+        steps[0].state = StepState::Done { ok, result };
+        let next = finish_steps(&mut chat, &steps, PromptLanguage::Spanish);
+        assert!(next.contains("Android DEX"));
+        assert!(matches!(read_reply(&mut chat, "El archivo contiene cero clases.", Access::ReadOnly), ReplyOutcome::Final));
+    }
+
+    #[test]
     fn plain_text_example_from_the_prompt_creates_html_after_approval() {
         let dir = tempfile::tempdir().unwrap();
         let mut chat = chat();

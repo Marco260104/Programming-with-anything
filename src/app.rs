@@ -782,7 +782,7 @@ impl App {
                         ui.add_space(6.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(10.0);
-                        ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ, WebAssembly, DEX y boot de Android sin ejecutar el archivo. No descompila código.", "Identify ELF, PE, DOS MZ, WebAssembly, DEX and Android boot headers without executing the file. It does not decompile code."));
+                        ui.label(self.t("Inspecciona binarios, directorios APK, tablas DEX y cabeceras U-Boot sin ejecutar archivos. No descompila código.", "Inspect binaries, APK directories, DEX tables and U-Boot headers without running files. It does not decompile code."));
                         ui.add_space(14.0);
                         if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
                             let request = self.t("Inspecciona el archivo /workspace/", "Inspect the file /workspace/");

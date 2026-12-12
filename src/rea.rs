@@ -4,6 +4,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "rea_formats.rs"]
+mod formats;
 #[path = "rea_javascript.rs"]
 pub mod javascript;
 
@@ -31,6 +33,19 @@ pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
+    if b.starts_with(b"dex\n") && n >= 8 && metadata.len() >= 112 {
+        return formats::dex(&mut file, metadata.len(), display);
+    }
+    if b.starts_with(b"PK\x03\x04")
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("apk"))
+    {
+        return formats::apk(&mut file, metadata.len(), display);
+    }
+    if b.starts_with(&[0x27, 0x05, 0x19, 0x56]) {
+        return formats::uimage(&mut file, metadata.len(), display);
+    }
     let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static headers only", "based_on": "REA (morluto/rea), MIT"});
     if has_elf_magic(b) {
         facts["format"] = json!("ELF");
