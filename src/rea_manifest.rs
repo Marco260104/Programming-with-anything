@@ -38,7 +38,7 @@ fn len16(b: &[u8], pos: &mut usize) -> Result<usize, String> {
         Ok(((first as usize & 0x7fff) << 16) | second as usize)
     }
 }
-fn pool(chunk: &[u8]) -> Result<Vec<String>, String> {
+pub(super) fn pool(chunk: &[u8]) -> Result<Vec<String>, String> {
     let header = u16_at(chunk, 2)? as usize;
     let count = u32_at(chunk, 8)? as usize;
     let flags = u32_at(chunk, 16)?;
@@ -141,13 +141,19 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
                 return Err("Invalid XML attributes".into());
             }
             let mut attrs = serde_json::Map::new();
+            let mut references = Vec::new();
             for i in 0..attr_count {
                 let at = 16 + attr_start + i * attr_size;
                 let key = string(names, u32_at(chunk, at + 4)?)?;
                 let raw = u32_at(chunk, at + 8)?;
                 let kind = *chunk.get(at + 15).ok_or("Truncated XML value")?;
                 let data = u32_at(chunk, at + 16)?;
-                let value = if raw != u32::MAX {
+                if kind == 1 {
+                    references.push(json!({"attribute":key,"id":format!("0x{data:08x}")}));
+                }
+                let value = if kind == 1 {
+                    json!(format!("@0x{data:08x}"))
+                } else if raw != u32::MAX {
                     json!(string(names, raw)?)
                 } else {
                     match kind {
@@ -163,7 +169,9 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
             }
             seen += 1;
             if elements.len() < 100 {
-                elements.push(json!({"element":name,"attributes":attrs}));
+                elements.push(
+                    json!({"element":name,"attributes":attrs,"resource_references":references}),
+                );
             }
         }
         pos += size;

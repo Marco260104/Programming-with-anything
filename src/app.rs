@@ -782,7 +782,7 @@ impl App {
                         ui.add_space(6.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(10.0);
-                        ui.label(self.t("Analiza manifiestos APK, tablas e instrucciones DEX y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos.", "Inspect APK manifests, DEX tables and instructions, and U-Boot headers. Reconstructs simple DEX methods only."));
+                        ui.label(self.t("Analiza manifiestos y recursos APK, DEX internos y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos.", "Inspect APK manifests and resources, embedded DEX, and U-Boot headers. Reconstructs simple DEX methods only."));
                         ui.add_space(14.0);
                         if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
                             let request = self.t("Inspecciona el archivo /workspace/", "Inspect the file /workspace/");

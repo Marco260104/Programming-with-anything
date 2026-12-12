@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
 fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
@@ -74,10 +73,11 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
-        if (matches!(op, 0x0f | 0x13) && u16::from(a) >= registers)
-            || (matches!(op, 0x12 | 0x01) && u16::from(a & 0xf) >= registers)
-            || (op == 0x01 && u16::from(a >> 4) >= registers)
-            || (matches!(op, 0x0e | 0x0f) && pc + 1 != count)
+        if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x92)
+            && u16::from(a) >= registers)
+            || (matches!(op, 0x12 | 0x01 | 0xb0..=0xb2) && u16::from(a & 0xf) >= registers)
+            || (matches!(op, 0x01 | 0xb0..=0xb2) && u16::from(a >> 4) >= registers)
+            || (matches!(op, 0x0e | 0x0f | 0x11) && pc + 1 != count)
             || (op == 0x0e && a != 0)
         {
             complete = false;
@@ -86,6 +86,11 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             0x00 if word == 0 => (1, "nop".to_owned(), None),
             0x0e => (1, "return-void".to_owned(), Some("return;".to_owned())),
             0x0f => (1, format!("return v{a}"), Some(format!("return v{a};"))),
+            0x11 => (
+                1,
+                format!("return-object v{a}"),
+                Some(format!("return v{a};")),
+            ),
             0x12 => {
                 let reg = a & 0xf;
                 let literal = ((a as i8) >> 4) as i32;
@@ -103,6 +108,24 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {literal};")),
                 )
             }
+            0x14 if pc + 2 < count => {
+                let lo = u16_at(bytes, start + (pc + 1) * 2)? as u32;
+                let hi = u16_at(bytes, start + (pc + 2) * 2)? as u32;
+                let literal = (lo | (hi << 16)) as i32;
+                (
+                    3,
+                    format!("const v{a}, {literal}"),
+                    Some(format!("v{a} = {literal};")),
+                )
+            }
+            0x15 if pc + 1 < count => {
+                let literal = (u32::from(u16_at(bytes, start + (pc + 1) * 2)?) << 16) as i32;
+                (
+                    2,
+                    format!("const/high16 v{a}, {literal}"),
+                    Some(format!("v{a} = {literal};")),
+                )
+            }
             0x01 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -110,6 +133,38 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     1,
                     format!("move v{dest}, v{src}"),
                     Some(format!("v{dest} = v{src};")),
+                )
+            }
+            0x90..=0x92 if pc + 1 < count => {
+                let args = u16_at(bytes, start + (pc + 1) * 2)?;
+                let left = args as u8;
+                let right = (args >> 8) as u8;
+                if u16::from(left) >= registers || u16::from(right) >= registers {
+                    complete = false;
+                }
+                let (name, operation) = match op {
+                    0x90 => ("add-int", "wrapping_add"),
+                    0x91 => ("sub-int", "wrapping_sub"),
+                    _ => ("mul-int", "wrapping_mul"),
+                };
+                (
+                    2,
+                    format!("{name} v{a}, v{left}, v{right}"),
+                    Some(format!("v{a} = i32::{operation}(v{left}, v{right});")),
+                )
+            }
+            0xb0..=0xb2 => {
+                let dest = a & 0xf;
+                let src = a >> 4;
+                let (name, operation) = match op {
+                    0xb0 => ("add-int/2addr", "wrapping_add"),
+                    0xb1 => ("sub-int/2addr", "wrapping_sub"),
+                    _ => ("mul-int/2addr", "wrapping_mul"),
+                };
+                (
+                    1,
+                    format!("{name} v{dest}, v{src}"),
+                    Some(format!("v{dest} = i32::{operation}(v{dest}, v{src});")),
                 )
             }
             _ => {
@@ -134,11 +189,11 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Only move, nop, const/4, const/16 and integer or void return are decoded; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Limited move, constants, integer arithmetic and returns; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
     )
 }
 
-pub fn inspect(file: &mut File, size: u64, header: &[u8]) -> Result<Value, String> {
+pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Result<Value, String> {
     if size > 16 * 1024 * 1024 {
         return Ok(json!({"skipped":"DEX exceeds the 16 MiB code inspection limit"}));
     }
@@ -222,5 +277,21 @@ mod tests {
         assert_eq!(result["complete"], false);
         assert!(result["pseudocode"].is_null());
         assert!(instructions(&bytes[..19], 0).is_err());
+    }
+
+    #[test]
+    fn decodes_integer_arithmetic_and_validates_registers() {
+        let mut bytes = vec![0u8; 26];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&5u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x5012u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x2112u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x0090u16.to_le_bytes());
+        bytes[22..24].copy_from_slice(&0x0100u16.to_le_bytes());
+        bytes[24..26].copy_from_slice(&0x000fu16.to_le_bytes());
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["pseudocode"][2], "v0 = i32::wrapping_add(v0, v1);");
+        bytes[23] = 3;
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
     }
 }

@@ -12,6 +12,8 @@ mod formats;
 pub mod javascript;
 #[path = "rea_manifest.rs"]
 mod manifest;
+#[path = "rea_resources.rs"]
+mod resources;
 
 // REA src/domain/binaryContainer.ts and src/domain/dosMz.ts, MIT, morluto.
 fn has_elf_magic(bytes: &[u8]) -> bool {
