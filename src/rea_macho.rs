@@ -133,6 +133,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
     let end = header_size.checked_add(u64::from(command_bytes)).ok_or("Mach-O command offset overflow")?;
     if end > size { return Err("Mach-O load commands exceed file bounds".into()); }
     let mut segments = Vec::new();
+    let mut text_segments = Vec::new();
     let mut libraries = Vec::new();
     let mut entry = None;
     let mut encrypted = None;
@@ -157,6 +158,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             } else {
                 (u64::from(u32at(&command,24,little)),u64::from(u32at(&command,28,little)),u64::from(u32at(&command,32,little)),u64::from(u32at(&command,36,little)),u32at(&command,44,little))
             };
+            if name == "__TEXT" { text_segments.push((address,virtual_size,file_offset,file_size,prot)); }
             segments.push(json!({"name":name,"virtual_address":address,"virtual_size":virtual_size,"file_offset":file_offset,"file_size":file_size,
                 "file_range_valid":file_offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":prot & 1 != 0,"writable":prot & 2 != 0,"executable":prot & 4 != 0}));
         } else if matches!(kind, 0xc | 0x80000018 | 0x8000001f | 0x80000023 | 0x20) {
@@ -176,12 +178,13 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             symbol_table = Some([u32at(&command,8,little),u32at(&command,12,little),u32at(&command,16,little),u32at(&command,20,little)]);
         } else if kind == 0x80000028 {
             if length < 24 { return Err("Truncated Mach-O entry command".into()); }
+            if entry.is_some() { return Err("Duplicate Mach-O entry commands".into()); }
             read(file, size, offset, &mut command[..24])?;
             entry = Some(u64at(&command, 8, little));
         } else if kind == 0x21 || kind == 0x2c {
             if length < 20 { return Err("Truncated Mach-O encryption command".into()); }
             read(file, size, offset, &mut command[..20])?;
-            encrypted = Some(u32at(&command,16,little) != 0);
+            encrypted = Some(encrypted.unwrap_or(false) || u32at(&command,16,little) != 0);
         }
         offset += length;
     }
@@ -189,12 +192,30 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
     let mut value: Value = json!({"path":display,"format":"Mach-O","size_bytes":size,"bits":if is_64 {64} else {32},"endianness":if little {"little"} else {"big"},
         "machine":match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" },
         "file_type":u32at(&header,12,little),"load_command_count":commands,"truncated":commands>256,"segments":segments,"libraries":libraries,
-        "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static Mach-O headers and bounded symbols only; code signatures and disassembly are not analyzed."});
+        "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static headers, bounded symbols and entry-point instructions where supported; signatures and code semantics are not validated."});
     if let Some(spec) = symbol_table {
         match symbols(file, size, spec, is_64, little) {
             Ok(data) => value["symbols"] = data,
             Err(error) => value["symbols_error"] = json!(error),
         }
+    }
+    if let Some(relative) = entry.filter(|_| little && matches!((cpu,is_64), (7,false) | (0x01000007,true))) {
+        let decode = (|| -> Result<Value, String> {
+            if commands > 256 { return Err("Load command limit prevents reliable entry mapping".into()); }
+            if encrypted == Some(true) { return Err("Mach-O reports encrypted content".into()); }
+            if text_segments.len() != 1 { return Err("Mach-O must have one __TEXT segment for entry decoding".into()); }
+            let (address, virtual_size, file_offset, file_size, prot) = text_segments[0];
+            if prot & 4 == 0 { return Err("Mach-O __TEXT segment is not executable".into()); }
+            if relative >= file_size || relative >= virtual_size { return Err("Mach-O entry is outside __TEXT".into()); }
+            let position = file_offset.checked_add(relative).ok_or("Mach-O entry offset overflow")?;
+            let ip = address.checked_add(relative).ok_or("Mach-O entry address overflow")?;
+            if position >= size { return Err("Mach-O entry exceeds file bounds".into()); }
+            let count = (file_size-relative).min(virtual_size-relative).min(size-position).min(256);
+            let mut bytes = vec![0; count as usize];
+            read(file,size,position,&mut bytes)?;
+            Ok(super::x86::disassemble(&bytes, if is_64 {64} else {32}, ip))
+        })();
+        match decode { Ok(data) => value["entry_disassembly"] = data, Err(error) => value["entry_disassembly_error"] = json!(error) }
     }
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
@@ -243,6 +264,32 @@ mod tests {
         assert_eq!(result["machine"], "x86");
         assert_eq!(result["endianness"], "big");
         assert_eq!(result["bits"], 32);
+    }
+
+    #[test]
+    fn disassembles_x86_entry_only_in_executable_text() {
+        let mut bytes = vec![0u8; 192];
+        bytes[..4].copy_from_slice(&[0xcf,0xfa,0xed,0xfe]);
+        for (at, value) in [(4,0x01000007u32),(12,2),(16,2),(20,96),(32,0x19),(36,72),(92,5),(104,0x80000028),(108,24)] {
+            bytes[at..at+4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[40..46].copy_from_slice(b"__TEXT");
+        bytes[56..64].copy_from_slice(&0x100000000u64.to_le_bytes());
+        bytes[64..72].copy_from_slice(&192u64.to_le_bytes());
+        bytes[80..88].copy_from_slice(&192u64.to_le_bytes());
+        bytes[112..120].copy_from_slice(&128u64.to_le_bytes());
+        bytes[128..133].copy_from_slice(&[0x55,0x48,0x89,0xe5,0xc3]);
+        let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
+        assert_eq!(result["entry_disassembly"]["instructions"][0]["instruction"], "push rbp");
+        assert_eq!(result["entry_disassembly"]["start_address"], 0x100000080u64);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("app"), &bytes).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/app analiza el inicio").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("push rbp"), "{output}");
+        bytes[92..96].copy_from_slice(&1u32.to_le_bytes());
+        let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
+        assert!(result["entry_disassembly_error"].as_str().unwrap().contains("not executable"));
     }
 
     #[test]
