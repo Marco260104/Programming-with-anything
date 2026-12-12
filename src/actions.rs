@@ -315,13 +315,44 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     }
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
-    let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
     let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None };
     match ext.as_str() {
         "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
-        "apk" | "dex" | "exe" | "dll" | "so" | "dylib" | "elf" | "wasm" | "bin" | "img" | "idmap" => Some(Action::InspectBinary(args)),
-        _ => None,
+        _ => Some(Action::InspectBinary(args)),
     }
+}
+
+pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {
+    let workspace = Workspace::new(root)?;
+    let relative = path.strip_prefix(root).map_err(|_| "Choose a file inside the selected project.")?;
+    let virtual_path = format!("/workspace/{}", relative.to_string_lossy().replace('\\', "/"));
+    if virtual_path.contains('"') || virtual_path.contains('\n') || virtual_path.contains('\r') {
+        return Err("This file name cannot be represented in the chat.".into());
+    }
+    let resolved = workspace.resolve(&virtual_path)?;
+    if !resolved.is_file() { return Err("Choose a regular file.".into()); }
+    Ok(virtual_path)
+}
+
+pub fn rea_files(root: &Path, directory: &str) -> ToolResult<Value> {
+    let workspace = Workspace::new(root)?;
+    let dir = workspace.resolve_existing_dir(directory)?;
+    let mut entries = Vec::new();
+    let mut truncated = false;
+    for result in fs::read_dir(&dir).map_err(|e| format!("Cannot list folder: {e}"))? {
+        let entry = result.map_err(|e| e.to_string())?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
+        if name.eq_ignore_ascii_case(".git") { continue; }
+        let metadata = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+        if is_redirect(&metadata) || !(metadata.is_file() || metadata.is_dir()) { continue; }
+        if entries.len() == 500 { truncated = true; break; }
+        let path = workspace.display(&entry.path());
+        entries.push(serde_json::json!({"name":name,"path":path,"directory":metadata.is_dir()}));
+    }
+    entries.sort_by(|a, b| b["directory"].as_bool().cmp(&a["directory"].as_bool()).then_with(|| a["name"].as_str().cmp(&b["name"].as_str())));
+    let parent = dir.parent().filter(|p| p.starts_with(&workspace.root)).map(|p| workspace.display(p));
+    Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated}))
 }
 
 pub fn format_result(name: &str, content: &str) -> String {
@@ -1490,6 +1521,24 @@ mod tests {
 
     fn action(name: &str, arguments: Value) -> Action {
         decode_action(name, arguments).unwrap()
+    }
+
+    #[test]
+    fn rea_picker_stays_in_project_and_returns_virtual_paths() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("apps")).unwrap();
+        std::fs::create_dir(root.path().join(".git")).unwrap();
+        std::fs::write(root.path().join("apps/my app.apk"), b"MZtest").unwrap();
+        let listing = rea_files(root.path(), "/workspace").unwrap();
+        assert_eq!(listing["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(listing["entries"][0]["path"], "/workspace/apps");
+        let child = rea_files(root.path(), "/workspace/apps").unwrap();
+        assert_eq!(child["parent"], "/workspace");
+        assert_eq!(child["entries"][0]["path"], "/workspace/apps/my app.apk");
+        assert_eq!(rea_target(root.path(), &root.path().join("apps/my app.apk")).unwrap(), "/workspace/apps/my app.apk");
+        assert!(rea_files(root.path(), "/workspace/../").is_err());
+        assert!(rea_files(root.path(), "/workspace/.git").is_err());
+        assert!(rea_target(root.path(), &root.path().join("../outside.apk")).is_err());
     }
 
     #[test]

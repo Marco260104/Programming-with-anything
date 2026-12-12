@@ -27,6 +27,7 @@ const TELEGRAM_URL: &str = "https://t.me/neura_flok";
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
     Chat,
+    Tools,
     Settings,
 }
 
@@ -531,6 +532,7 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(self.palette.page))
             .show(ctx, |ui| match self.view {
                 View::Chat => self.chat_view(ui),
+                View::Tools => self.tools_view(ui),
                 View::Settings => self.settings_view(ui),
             });
         self.mobile_dialog(ctx);
@@ -624,6 +626,7 @@ impl App {
                     ui.add_space(6.0);
                     let page = match self.view {
                         View::Chat => self.t("Espacio de trabajo", "Workspace"),
+                        View::Tools => self.t("Herramientas", "Tools"),
                         View::Settings => self.t("Ajustes", "Settings"),
                     };
                     ui.label(RichText::new(page).font(theme::ui(px(14.0))).color(p.soft));
@@ -739,6 +742,10 @@ impl App {
                     );
                     ui.add_space(6.0);
                 }
+                if widgets::row_button(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), 34.0, self.view == View::Tools, false).clicked() {
+                    self.view = View::Tools;
+                }
+                ui.add_space(6.0);
                 let new_chat = widgets::row_button(ui, &p, ph::PLUS, self.t("Nuevo chat", "New chat"), 34.0, false, true);
                 if new_chat.clicked() {
                     match self.ws.selected_project.clone() {
@@ -768,6 +775,57 @@ impl App {
                     ui.separator();
                 });
             });
+    }
+
+    fn choose_rea_file(&mut self) {
+        let Some(root) = self.selected_project().map(|p| p.root.clone()) else {
+            self.notify(self.t("Primero elige una carpeta de proyecto.", "Choose a project folder first."));
+            return;
+        };
+        let Some(file) = rfd::FileDialog::new().set_directory(&root).pick_file() else { return };
+        match crate::actions::rea_target(&root, &file) {
+            Ok(path) => {
+                if !self.composer.trim().is_empty() && !self.composer.ends_with(' ') { self.composer.push(' '); }
+                if !crate::exchange::mentions_rea(&self.composer) { self.composer.push_str("@rea "); }
+                self.composer.push('"');
+                self.composer.push_str(&path);
+                self.composer.push_str("\" ");
+                self.view = View::Chat;
+            }
+            Err(error) => self.notify(&error),
+        }
+    }
+
+    fn tools_view(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.add_space(28.0);
+            let width = (ui.available_width() - 48.0).clamp(120.0, 680.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(self.t("Investiga archivos desde el chat con evidencia local.", "Investigate files from chat using local evidence.")).color(p.soft));
+                    ui.add_space(18.0);
+                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        ui.set_min_width((width - 38.0).max(80.0));
+                        ui.label(RichText::new("REA").font(theme::semibold(px(16.0))).color(p.ink));
+                        ui.add_space(5.0);
+                        ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
+                        ui.add_space(12.0);
+                        ui.label(self.t("1. Elige un archivo de la carpeta del proyecto.", "1. Choose a file from the project folder."));
+                        ui.label(self.t("2. Escribe qué comportamiento quieres investigar y envía el mensaje.", "2. Describe the behavior you want to investigate and send the message."));
+                        ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(self.t("El análisis es parcial: no recupera automáticamente el código fuente completo.", "Analysis is partial: it does not automatically recover complete source code.")).color(p.soft));
+                        ui.add_space(14.0);
+                        if widgets::text_button(ui, &p, self.t("Elegir archivo", "Choose file"), true, Some(ph::FILE_PLUS)).clicked() { self.choose_rea_file(); }
+                    });
+                });
+            });
+        });
     }
 
     fn project_list(&mut self, ui: &mut Ui) {
@@ -1417,6 +1475,14 @@ impl App {
                             if widgets::footer_chip(ui, &p, ph::FILES, self.t("Archivos", "Files"), self.files_open).clicked() {
                                 self.files_open = !self.files_open;
                             }
+                            let tools = widgets::footer_chip(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), false);
+                            egui::Popup::menu(&tools).show(|ui| {
+                                ui.set_min_width(230.0);
+                                if ui.button(self.t("REA · Elegir archivo", "REA · Choose file")).clicked() {
+                                    self.choose_rea_file();
+                                }
+                                ui.label(RichText::new(self.t("Inspecciona y continúa en el chat", "Inspect and continue in chat")).color(p.faint));
+                            });
                             let skills = widgets::footer_chip(ui, &p, ph::AT, self.t("Habilidades", "Skills"), false);
                             if skills.clicked() {
                                 self.refresh_skills(true);

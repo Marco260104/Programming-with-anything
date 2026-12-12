@@ -11,6 +11,15 @@
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
+    reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
+    reaInfo: ['Elige un archivo del proyecto, describe qué quieres investigar y envía el mensaje. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, describe what you want to investigate, and send your message. The local inspection is included in the prompt for your agent.'],
+    reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
+    reaChoose: ['Elegir archivo', 'Choose file'],
+    reaFolder: ['Carpeta del proyecto', 'Project folder'],
+    reaUp: ['Carpeta anterior', 'Parent folder'],
+    reaEmpty: ['No hay archivos en esta carpeta.', 'There are no files in this folder.'],
+    reaMore: ['La lista está limitada a 500 elementos.', 'The list is limited to 500 items.'],
+    reaBadName: ['Este nombre de archivo no se puede insertar en el chat.', 'This file name cannot be inserted into the chat.'],
     binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
     binaryToolHint: ['Analiza manifiestos y recursos APK, DEX internos y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos. REA: licencia MIT.', 'Inspect APK manifests and resources, embedded DEX, and U-Boot headers. Reconstructs simple DEX methods only. REA: MIT license.'],
     useInChat: ['Usar en el chat', 'Use in chat'],
@@ -80,6 +89,7 @@
     exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'], inspect_binary: ['Inspección de binario', 'Binary inspection'], search_binary_strings: ['Búsqueda de cadenas', 'String search'], inspect_javascript: ['Inspección de JavaScript', 'JavaScript inspection'],
     now: ['ahora', 'now'],
     searchChats: ['Buscar chats', 'Search chats'],
+    searchFiles: ['Buscar archivos', 'Search files'],
     noResults: ['Ningún chat coincide.', 'No chats match.'],
     rename: ['Renombrar', 'Rename'],
     renameTitle: ['Renombrar chat', 'Rename chat'],
@@ -496,6 +506,76 @@
     b.addEventListener('click', onClick);
     return b;
   }
+  function showReaInfo() {
+    closeDrawer();
+    sheet((box, close) => {
+      box.append(el('h3', null, 'REA'), el('p', null, t('reaInfo')), el('p', 'muted', t('reaLimit')));
+      const choose = el('button', 'btn-primary', t('reaChoose'));
+      choose.type = 'button';
+      choose.addEventListener('click', () => { close(); openReaPicker('/workspace'); });
+      box.append(choose);
+    });
+  }
+  function openReaPicker(initialPath) {
+    if (!S.project) { toast(t('pickProject')); return; }
+    sheet((box, close) => {
+      const title = el('h3', null, t('reaChoose'));
+      const pathLabel = el('div', 'rea-path');
+      const filter = el('input');
+      filter.type = 'search'; filter.placeholder = t('searchFiles');
+      filter.setAttribute('aria-label', t('searchFiles'));
+      const list = el('div', 'rea-files');
+      let current = initialPath;
+      let entries = [];
+      let parent = null;
+      let truncated = false;
+      let generation = 0;
+      function render() {
+        list.replaceChildren();
+        if (parent) {
+          const up = el('button', 'rea-file', '↑  ' + t('reaUp'));
+          up.type = 'button'; up.addEventListener('click', () => load(parent)); list.append(up);
+        }
+        const query = filter.value.toLocaleLowerCase();
+        const matches = entries.filter((entry) => entry.name.toLocaleLowerCase().includes(query));
+        for (const entry of matches) {
+          const row = el('button', 'rea-file', (entry.directory ? '▸  ' : '▧  ') + entry.name);
+          row.type = 'button';
+          row.addEventListener('click', () => {
+            if (entry.directory) return load(entry.path);
+            if (/["\r\n]/.test(entry.path)) return toast(t('reaBadName'));
+            const hasRea = input.value.split(/\s+/).some((word) => word.toLowerCase() === '@rea');
+            input.value = (input.value.trim() ? input.value.trimEnd() + ' ' : '') + (hasRea ? '' : '@rea ') + '"' + entry.path + '" ';
+            close(); autosize(); input.focus();
+          });
+          list.append(row);
+        }
+        if (!matches.length) list.append(el('p', 'muted', t('reaEmpty')));
+        if (truncated) list.append(el('p', 'muted', t('reaMore')));
+      }
+      async function load(path) {
+        const requested = ++generation;
+        try {
+          const data = await api('/api/rea-files', { project: S.project, path });
+          if (requested !== generation || !box.isConnected) return;
+          current = data.path; entries = data.entries || []; parent = data.parent; truncated = data.truncated;
+          pathLabel.textContent = current; filter.value = ''; render();
+        } catch (err) { toast(err.message); }
+      }
+      filter.addEventListener('input', render);
+      box.append(title, pathLabel, filter, list);
+      load(current);
+    });
+  }
+  $('tools-btn').addEventListener('click', showReaInfo);
+  $('tools-chip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = $('tools-menu').hidden;
+    closePopovers();
+    $('tools-menu').hidden = !open;
+    $('tools-chip').setAttribute('aria-expanded', String(open));
+  });
+  $('rea-choose').addEventListener('click', () => { closePopovers(); openReaPicker('/workspace'); });
   function chatMenu(project, chat) {
     sheet((box, close) => {
       box.append(
@@ -605,6 +685,8 @@
   function closePopovers() {
     $('access-menu').hidden = true;
     $('slash').hidden = true;
+    $('tools-menu').hidden = true;
+    $('tools-chip').setAttribute('aria-expanded', 'false');
     S.browse = false;
     $('access-btn').setAttribute('aria-expanded', 'false');
     $('skills-btn').setAttribute('aria-expanded', 'false');
@@ -632,6 +714,10 @@
       $('access-menu').hidden = true;
       $('access-btn').setAttribute('aria-expanded', 'false');
     }
+    if (!inside('tools-menu') && !inside('tools-chip')) {
+      $('tools-menu').hidden = true;
+      $('tools-chip').setAttribute('aria-expanded', 'false');
+    }
     if (!inside('slash') && !inside('skills-btn') && e.target !== $('input')) {
       $('slash').hidden = true;
       S.browse = false;
@@ -639,7 +725,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (!$('access-menu').hidden || !$('slash').hidden)) closePopovers();
+    if (e.key === 'Escape' && (!$('access-menu').hidden || !$('slash').hidden || !$('tools-menu').hidden)) closePopovers();
   });
   document.querySelectorAll('#access-menu button').forEach((b) => b.addEventListener('click', async () => {
     closePopovers();

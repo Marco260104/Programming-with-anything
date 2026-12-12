@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 pub enum Command {
     State,
     Skills,
+    ReaFiles { project: String, path: String },
     Chat { project: String, chat: String, since: u64 },
     Send { project: String, chat: Option<String>, text: String },
     Reply { project: String, chat: String, text: String },

@@ -332,3 +332,10 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.rea-files { max-height: 48vh; overflow-y: auto; display: grid; gap: 2px; }
+.rea-file { display: flex; width: 100%; text-align: left; align-items: center; gap: 10px; padding: 10px; border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.rea-file:hover, .rea-file:focus-visible { background: var(--hover); }
+.rea-path { font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.composer-bar { overflow-x: auto; }
+.composer-bar .send { flex: 0 0 auto; }

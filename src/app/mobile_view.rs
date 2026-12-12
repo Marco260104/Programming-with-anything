@@ -128,6 +128,10 @@ impl App {
                     .collect();
                 Ok(json!({ "skills": skills }))
             }
+            Command::ReaFiles { project, path } => {
+                let root = self.project_root(&project).ok_or("Project not found")?;
+                crate::actions::rea_files(&root, &path)
+            }
             Command::Chat { project, chat, since } => self.mobile_chat(&project, &chat, since),
             Command::Send { project, chat, text } => {
                 if !self.ws.projects.iter().any(|p| p.id == project) {

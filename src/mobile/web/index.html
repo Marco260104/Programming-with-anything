@@ -57,6 +57,7 @@
       <img src="/wordmark.png" alt="Programming with anything" class="drawer-logo on-dark">
       <img src="/wordmark-light.png" alt="Programming with anything" class="drawer-logo on-light">
     </div>
+    <button id="tools-btn" class="row-btn"><span aria-hidden="true">⚒</span><span data-i18n="tools">Herramientas</span></button>
     <button id="new-chat" class="row-btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat">Nuevo chat</span></button>
     <label class="search"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input id="search" type="search" placeholder="Buscar chats" data-i18n-placeholder="searchChats" autocomplete="off" enterkeyhint="search"></label>
     <div class="micro section-label" data-i18n="projects">Proyectos</div>
@@ -83,6 +84,10 @@
 
   <footer class="composer-wrap">
     <div id="slash" class="popover slash" role="listbox" hidden></div>
+    <div id="tools-menu" class="popover slash" role="menu" hidden>
+      <div class="micro pop-title" data-i18n="tools">Herramientas</div>
+      <button id="rea-choose" type="button" role="menuitem"><b>REA</b><small data-i18n="reaChooseHint">Elegir un archivo para investigar</small></button>
+    </div>
     <div id="access-menu" class="popover access-menu" role="menu" hidden>
       <div class="micro pop-title" data-i18n="access">Acceso</div>
       <button data-access="full" role="menuitemradio"><svg viewBox="0 0 24 24"><use href="#i-shield-warn"/></svg><span><b data-i18n="full">Acceso completo</b><small data-i18n="fullHint">Edita archivos y ejecuta comandos sin preguntar.</small></span></button>
@@ -92,6 +97,7 @@
     <form id="composer" class="composer">
       <textarea id="input" rows="1" placeholder="Pregunta lo que quieras..." data-i18n-placeholder="ask" enterkeyhint="send"></textarea>
       <div class="composer-bar">
+        <button id="tools-chip" type="button" class="chip" aria-haspopup="menu" aria-expanded="false"><span aria-hidden="true">⚒</span><span data-i18n="tools">Herramientas</span></button>
         <button id="skills-btn" type="button" class="chip" aria-haspopup="listbox"><span class="slash-glyph">/</span><span data-i18n="skills">Habilidades</span></button>
         <button id="access-btn" type="button" class="chip" aria-haspopup="menu"><svg viewBox="0 0 24 24"><use id="access-icon" href="#i-shield-check"/></svg><span id="access-label"></span><svg viewBox="0 0 24 24" class="caret"><path d="M7 10l5 5 5-5"/></svg></button>
         <button id="send" class="send" type="submit" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>

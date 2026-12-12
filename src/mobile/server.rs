@@ -495,6 +495,7 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
     Ok(match path {
         "/api/state" => Command::State,
         "/api/skills" => Command::Skills,
+        "/api/rea-files" => Command::ReaFiles { project: text("project")?, path: text("path")? },
         "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0) },
         "/api/send" => {
             let t = body()?;
@@ -572,8 +573,15 @@ mod tests {
         assert!(page(true).starts_with("<!doctype html>\n<html lang=\"es\">"));
         assert!(page(false).starts_with("<!doctype html>\n<html lang=\"en\">"));
         assert!(page(false).contains("id=\"intro\""));
-        assert!(!page(true).contains("id=\"tools-btn\""));
+        assert!(page(true).contains("id=\"tools-btn\""));
+        assert!(page(true).contains("id=\"tools-chip\""));
         assert!(SCRIPT.contains("@rea"));
+    }
+
+    #[test]
+    fn rea_file_picker_requires_a_project_and_path() {
+        assert!(matches!(command_for("/api/rea-files", &json!({"project":"p", "path":"/workspace"})), Ok(Command::ReaFiles { .. })));
+        assert!(matches!(command_for("/api/rea-files", &json!({"project":"p"})), Err(400)));
     }
 
     #[test]
