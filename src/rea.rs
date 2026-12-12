@@ -20,6 +20,8 @@ mod idmap;
 pub mod javascript;
 #[path = "rea_manifest.rs"]
 mod manifest;
+#[path = "rea_macho.rs"]
+mod macho;
 #[path = "rea_pe.rs"]
 mod pe;
 #[path = "rea_resources.rs"]
@@ -105,6 +107,9 @@ pub fn inspect_with_options(
     }
     if b.starts_with(&[0x27, 0x05, 0x19, 0x56]) {
         return formats::uimage(&mut file, metadata.len(), display);
+    }
+    if macho::matches(b) {
+        return macho::inspect(&mut file, metadata.len(), display);
     }
     let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static headers only", "based_on": "REA (morluto/rea), MIT"});
     if has_elf_magic(b) {
