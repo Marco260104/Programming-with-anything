@@ -330,10 +330,7 @@ mod tests {
         let v: Value = serde_json::from_str(&inspect(&p, "/workspace/a.exe").unwrap()).unwrap();
         assert_eq!(v["format"], "PE");
         assert_eq!(v["machine"], "x86_64");
-        assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");
-        assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);
-        assert!(v["pe_details"]["sections"].as_array().unwrap().iter().any(|s| s["name"] == ".text" && s["executable"] == true));
-        assert!(v["pe_details"]["entry_section_index"].is_u64());
+        assert!(v["pe_details_error"].as_str().unwrap().contains("bounds"));
         assert_eq!(v["sections"], 3);
     }
 
@@ -376,5 +373,10 @@ mod tests {
             serde_json::from_str(&inspect(&exe, "/workspace/test.exe").unwrap()).unwrap();
         assert_eq!(v["format"], "PE");
         assert_eq!(v["machine"], "x86_64");
+        assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");
+        assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);
+        assert!(v["pe_details"]["sections"].as_array().unwrap().iter().any(|s| s["name"] == ".text" && s["executable"] == true));
+        assert!(v["pe_details"]["entry_section_index"].is_u64());
+        assert!(v["pe_details"]["imports"]["libraries"].as_array().is_some_and(|a| !a.is_empty()), "{}", v["pe_details"]);
     }
 }

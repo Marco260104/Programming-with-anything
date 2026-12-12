@@ -12,6 +12,76 @@ fn read_at(file: &mut (impl Read + Seek), size: u64, offset: u64, buf: &mut [u8]
 fn u16le(b: &[u8], at: usize) -> u16 { u16::from_le_bytes([b[at], b[at + 1]]) }
 fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) }
 
+struct Section { rva: u32, raw_offset: u32, raw_size: u32 }
+
+fn rva_offset(sections: &[Section], size: u64, rva: u32, length: u64) -> Result<u64, String> {
+    let mut found = None;
+    for s in sections {
+        if rva < s.rva { continue; }
+        let delta = u64::from(rva - s.rva);
+        if delta.checked_add(length).is_none_or(|end| end > u64::from(s.raw_size)) { continue; }
+        let offset = u64::from(s.raw_offset) + delta;
+        if offset.checked_add(length).is_none_or(|end| end > size) { continue; }
+        if found.replace(offset).is_some() { return Err("Ambiguous PE RVA mapping".into()); }
+    }
+    found.ok_or_else(|| "PE RVA is outside file-backed sections".into())
+}
+
+fn read_rva(file: &mut (impl Read + Seek), size: u64, sections: &[Section], rva: u32, buf: &mut [u8]) -> Result<(), String> {
+    let offset = rva_offset(sections, size, rva, buf.len() as u64)?;
+    read_at(file, size, offset, buf)
+}
+
+fn name_at(file: &mut (impl Read + Seek), size: u64, sections: &[Section], rva: u32) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    for i in 0..256u32 {
+        let mut b = [0u8; 1];
+        read_rva(file, size, sections, rva.checked_add(i).ok_or("PE name overflow")?, &mut b)?;
+        if b[0] == 0 { return String::from_utf8(bytes).map_err(|_| "Invalid PE import name encoding".into()); }
+        if !b[0].is_ascii_graphic() { return Err("Invalid PE import name".into()); }
+        bytes.push(b[0]);
+    }
+    Err("PE import name exceeds limit".into())
+}
+
+fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: u32, dir_size: u32, is_64: bool) -> Result<Value, String> {
+    let mut libraries = Vec::new();
+    let mut terminated = false;
+    let mut truncated = false;
+    for index in 0..(dir_size / 20).min(64) {
+        let at = dir.checked_add(index * 20).ok_or("PE import directory overflow")?;
+        let mut descriptor = [0u8; 20];
+        read_rva(file, size, sections, at, &mut descriptor)?;
+        if descriptor.iter().all(|&b| b == 0) { terminated = true; break; }
+        let name = name_at(file, size, sections, u32le(&descriptor, 12))?;
+        let original = u32le(&descriptor, 0);
+        let thunk = if original == 0 { u32le(&descriptor, 16) } else { original };
+        if thunk == 0 { return Err("PE import lookup table is missing".into()); }
+        let width = if is_64 { 8u32 } else { 4u32 };
+        let mut symbols = Vec::new();
+        let mut symbols_terminated = false;
+        for n in 0..128u32 {
+            let mut value = [0u8; 8];
+            read_rva(file, size, sections, thunk.checked_add(n * width).ok_or("PE import lookup overflow")?, &mut value[..width as usize])?;
+            let value = u64::from_le_bytes(value);
+            if value == 0 { symbols_terminated = true; break; }
+            let ordinal_bit = if is_64 { 1u64 << 63 } else { 1u64 << 31 };
+            if value & ordinal_bit != 0 { symbols.push(json!({"ordinal":value & 0xffff})); }
+            else {
+                let address = u32::try_from(value).map_err(|_| "Invalid PE import name RVA")?;
+                let mut hint = [0u8; 2];
+                read_rva(file, size, sections, address, &mut hint)?;
+                let symbol = name_at(file, size, sections, address.checked_add(2).ok_or("PE import name overflow")?)?;
+                symbols.push(json!({"name":symbol,"hint":u16le(&hint,0)}));
+            }
+        }
+        if !symbols_terminated { truncated = true; }
+        libraries.push(json!({"library":name,"symbols":symbols,"symbols_truncated":!symbols_terminated}));
+    }
+    if !terminated { truncated = true; }
+    Ok(json!({"libraries":libraries,"truncated":truncated,"limitations":"Static standard imports only; delay-loaded and dynamically resolved symbols are not included."}))
+}
+
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24]) -> Result<Value, String> {
     let count = u16le(coff, 6);
     let optional_size = u16le(coff, 20) as u64;
@@ -22,13 +92,24 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     }
     let mut optional = [0u8; 32];
     let mut result = json!({"section_count":count,"section_list_truncated":count > 96,
-        "limitations":"Static headers only; imports, exports, signatures and code semantics are not validated."});
+        "limitations":"Static headers and bounded imports; exports, signatures and code semantics are not validated."});
     let mut entry = None;
+    let mut import_directory = None;
     if optional_size >= 32 {
         read_at(file, size, optional_offset, &mut optional)?;
         match u16le(&optional, 0) {
             0x10b | 0x20b => {
                 let is_64 = u16le(&optional, 0) == 0x20b;
+                let (count_offset, directory_offset) = if is_64 { (108u64, 120u64) } else { (92, 104) };
+                if optional_size >= directory_offset + 8 {
+                    let mut dirs = [0u8; 4];
+                    read_at(file, size, optional_offset + count_offset, &mut dirs)?;
+                    if u32le(&dirs, 0) > 1 {
+                        let mut directory = [0u8; 8];
+                        read_at(file, size, optional_offset + directory_offset, &mut directory)?;
+                        import_directory = Some((u32le(&directory, 0), u32le(&directory, 4), is_64));
+                    }
+                }
                 entry = Some(u32le(&optional, 16));
                 result["optional_header"] = json!({"format":if is_64 { "PE32+" } else { "PE32" },
                     "entry_point_rva":entry,
@@ -40,6 +121,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
         result["optional_header_error"] = json!("PE optional header is too short");
     }
     let mut sections = Vec::new();
+    let mut mappings = Vec::new();
     let mut entry_matches = Vec::new();
     for index in 0..count.min(96) {
         let mut section = [0u8; 40];
@@ -51,6 +133,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
         let raw_size = u32le(&section, 16);
         let raw_offset = u32le(&section, 20);
         let flags = u32le(&section, 36);
+        mappings.push(Section { rva, raw_offset, raw_size });
         if entry.is_some_and(|e| e != 0 && u64::from(e) >= u64::from(rva) && u64::from(e) < u64::from(rva) + u64::from(virtual_size.max(raw_size))) {
             entry_matches.push(index);
         }
@@ -61,6 +144,17 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
             "writable":flags & 0x80000000 != 0,"executable":flags & 0x20000000 != 0}));
     }
     result["sections"] = json!(sections);
+    if let Some((rva, length, is_64)) = import_directory {
+        if rva == 0 && length == 0 { result["imports"] = json!({"libraries":[],"truncated":false}); }
+        else if rva == 0 || length < 20 { result["imports_error"] = json!("Invalid PE import directory"); }
+        else if count > 96 { result["imports_error"] = json!("Section limit prevents reliable import mapping"); }
+        else {
+            match imports(file, size, &mappings, rva, length, is_64) {
+                Ok(value) => result["imports"] = value,
+                Err(error) => result["imports_error"] = json!(error),
+            }
+        }
+    }
     if count <= 96 && entry_matches.len() == 1 { result["entry_section_index"] = json!(entry_matches[0]); }
     if entry_matches.len() > 1 { result["entry_section_error"] = json!("Entry point overlaps multiple sections"); }
     Ok(result)
@@ -98,5 +192,30 @@ mod tests {
         data[140..144].copy_from_slice(&500u32.to_le_bytes());
         let result = inspect(&mut Cursor::new(&data), data.len() as u64, 64, &coff).unwrap();
         assert_eq!(result["sections"][0]["file_range_valid"], false);
+    }
+
+    #[test]
+    fn reads_named_and_ordinal_imports_and_rejects_bad_mappings() {
+        let mut data = vec![0u8; 512];
+        data[0..4].copy_from_slice(&0x1080u32.to_le_bytes());
+        data[12..16].copy_from_slice(&0x1060u32.to_le_bytes());
+        data[16..20].copy_from_slice(&0x1080u32.to_le_bytes());
+        data[96..109].copy_from_slice(b"KERNEL32.dll\0");
+        data[128..136].copy_from_slice(&0x10c0u64.to_le_bytes());
+        data[136..144].copy_from_slice(&(0x8000000000000000u64 | 42).to_le_bytes());
+        data[192..194].copy_from_slice(&7u16.to_le_bytes());
+        data[194..206].copy_from_slice(b"CreateFileW\0");
+        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        let result = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 40, true).unwrap();
+        assert_eq!(result["libraries"][0]["library"], "KERNEL32.dll");
+        assert_eq!(result["libraries"][0]["symbols"][0]["name"], "CreateFileW");
+        assert_eq!(result["libraries"][0]["symbols"][0]["hint"], 7);
+        assert_eq!(result["libraries"][0]["symbols"][1]["ordinal"], 42);
+        assert_eq!(result["truncated"], false);
+        let partial = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 20, true).unwrap();
+        assert_eq!(partial["truncated"], true);
+        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, true).is_err());
+        let overlapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }, Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &overlapping, 0x1000, 40, true).unwrap_err().contains("Ambiguous"));
     }
 }
