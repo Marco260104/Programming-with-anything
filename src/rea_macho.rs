@@ -5,6 +5,29 @@ pub fn matches(bytes: &[u8]) -> bool {
     matches!(bytes.get(..4), Some([0xce,0xfa,0xed,0xfe] | [0xcf,0xfa,0xed,0xfe] | [0xfe,0xed,0xfa,0xce] | [0xfe,0xed,0xfa,0xcf]))
 }
 
+pub fn matches_universal(bytes: &[u8]) -> bool {
+    matches!(bytes.get(..4), Some([0xca,0xfe,0xba,0xbe] | [0xca,0xfe,0xba,0xbf]))
+}
+
+struct Slice<'a, T> { file: &'a mut T, start: u64, size: u64, position: u64 }
+impl<T: Read + Seek> Read for Slice<'_, T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let available = (self.size - self.position).min(buf.len() as u64) as usize;
+        self.file.seek(SeekFrom::Start(self.start + self.position))?;
+        let count = self.file.read(&mut buf[..available])?;
+        self.position += count as u64;
+        Ok(count)
+    }
+}
+impl<T: Read + Seek> Seek for Slice<'_, T> {
+    fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+        let pos = match from { SeekFrom::Start(n) => i128::from(n), SeekFrom::Current(n) => i128::from(self.position) + i128::from(n), SeekFrom::End(n) => i128::from(self.size) + i128::from(n) };
+        if pos < 0 || pos > i128::from(self.size) { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "slice seek outside bounds")); }
+        self.position = pos as u64;
+        Ok(self.position)
+    }
+}
+
 fn read(file: &mut (impl Read + Seek), size: u64, offset: u64, out: &mut [u8]) -> Result<(), String> {
     if offset.checked_add(out.len() as u64).is_none_or(|end| end > size) { return Err("Mach-O data exceeds file bounds".into()); }
     file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
@@ -17,6 +40,46 @@ fn u32at(bytes: &[u8], at: usize, little: bool) -> u32 {
 fn u64at(bytes: &[u8], at: usize, little: bool) -> u64 {
     let value = bytes[at..at + 8].try_into().unwrap();
     if little { u64::from_le_bytes(value) } else { u64::from_be_bytes(value) }
+}
+
+pub fn inspect_universal(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
+    let mut header = [0u8; 8];
+    read(file, size, 0, &mut header)?;
+    let wide = header[..4] == [0xca,0xfe,0xba,0xbf];
+    if !matches_universal(&header) { return Err("Invalid universal Mach-O magic".into()); }
+    let count = u32at(&header, 4, false);
+    if count == 0 || count > 64 { return Err("Universal Mach-O architecture count outside inspection limits".into()); }
+    let width = if wide { 32u64 } else { 20 };
+    let table_end = 8 + u64::from(count) * width;
+    if table_end > size { return Err("Universal Mach-O architecture table exceeds file".into()); }
+    let mut records = Vec::new();
+    for i in 0..count {
+        let mut item = [0u8; 32];
+        read(file, size, 8 + u64::from(i) * width, &mut item[..width as usize])?;
+        let cpu = u32at(&item, 0, false);
+        let subtype = u32at(&item, 4, false);
+        let (offset, length, alignment) = if wide { (u64at(&item,8,false),u64at(&item,16,false),u32at(&item,24,false)) } else { (u64::from(u32at(&item,8,false)),u64::from(u32at(&item,12,false)),u32at(&item,16,false)) };
+        if length == 0 || offset < table_end || offset.checked_add(length).is_none_or(|end| end > size) { return Err("Universal Mach-O slice exceeds file bounds".into()); }
+        if alignment > 63 || offset % (1u64 << alignment) != 0 { return Err("Invalid universal Mach-O slice alignment".into()); }
+        if records.iter().any(|&(_, _, start, len, _)| offset < start + len && start < offset + length) { return Err("Overlapping universal Mach-O slices".into()); }
+        records.push((cpu, subtype, offset, length, alignment));
+    }
+    let mut slices = Vec::new();
+    for (cpu, subtype, start, length, alignment) in records.into_iter().take(16) {
+        let mut view = Slice { file: &mut *file, start, size:length, position:0 };
+        let mut item = json!({"cpu_type":cpu,"cpu_subtype":subtype,"offset":start,"size":length,"alignment_exponent":alignment});
+        match inspect(&mut view, length, display).and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| e.to_string())) {
+            Ok(value) => {
+                let expected = match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" };
+                item["cpu_matches_header"] = if expected == "unknown" { Value::Null } else { json!(value["machine"] == expected) };
+                item["analysis"] = value;
+            }
+            Err(error) => item["analysis_error"] = json!(error),
+        }
+        slices.push(item);
+    }
+    serde_json::to_string_pretty(&json!({"path":display,"format":"Universal Mach-O","size_bytes":size,"architecture_count":count,"truncated":count>16,
+        "slices":slices,"limitations":"Static headers only; at most 16 slices are analyzed. Signatures, symbols and code semantics are not validated."})).map_err(|e| e.to_string())
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
@@ -133,5 +196,48 @@ mod tests {
         assert_eq!(result["machine"], "x86");
         assert_eq!(result["endianness"], "big");
         assert_eq!(result["bits"], 32);
+    }
+
+    #[test]
+    fn inspects_universal_slices_and_rejects_overlap() {
+        let mut bytes = vec![0u8; 160];
+        bytes[..4].copy_from_slice(&[0xca,0xfe,0xba,0xbe]);
+        for (at, n) in [(4,2u32),(8,0x01000007),(16,64),(20,32),(24,5),(28,0x0100000c),(36,128),(40,32),(44,5)] {
+            bytes[at..at + 4].copy_from_slice(&n.to_be_bytes());
+        }
+        for (at, cpu) in [(64,0x01000007u32),(128,0x0100000cu32)] {
+            bytes[at..at + 4].copy_from_slice(&[0xcf,0xfa,0xed,0xfe]);
+            bytes[at + 4..at + 8].copy_from_slice(&cpu.to_le_bytes());
+        }
+        let result: Value = serde_json::from_str(&inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap()).unwrap();
+        assert_eq!(result["slices"][0]["analysis"]["machine"], "x86_64");
+        assert_eq!(result["slices"][1]["analysis"]["machine"], "ARM64");
+        assert_eq!(result["slices"][1]["cpu_matches_header"], true);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("app"), &bytes).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/app identifica arquitecturas").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("Universal Mach-O") && output.contains("ARM64"), "{output}");
+        bytes[36..40].copy_from_slice(&64u32.to_be_bytes());
+        assert!(inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap_err().contains("Overlapping"));
+        bytes[36..40].copy_from_slice(&160u32.to_be_bytes());
+        assert!(inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap_err().contains("bounds"));
+    }
+
+    #[test]
+    fn inspects_64_bit_universal_table() {
+        let mut bytes = vec![0u8; 96];
+        bytes[..4].copy_from_slice(&[0xca,0xfe,0xba,0xbf]);
+        bytes[4..8].copy_from_slice(&1u32.to_be_bytes());
+        bytes[8..12].copy_from_slice(&0x0100000cu32.to_be_bytes());
+        bytes[16..24].copy_from_slice(&64u64.to_be_bytes());
+        bytes[24..32].copy_from_slice(&32u64.to_be_bytes());
+        bytes[32..36].copy_from_slice(&5u32.to_be_bytes());
+        bytes[64..68].copy_from_slice(&[0xcf,0xfa,0xed,0xfe]);
+        bytes[68..72].copy_from_slice(&0x0100000cu32.to_le_bytes());
+        let result: Value = serde_json::from_str(&inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap()).unwrap();
+        assert_eq!(result["slices"][0]["analysis"]["machine"], "ARM64");
+        bytes[16..24].copy_from_slice(&u64::MAX.to_be_bytes());
+        assert!(inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").is_err());
     }
 }

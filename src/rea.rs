@@ -111,6 +111,9 @@ pub fn inspect_with_options(
     if macho::matches(b) {
         return macho::inspect(&mut file, metadata.len(), display);
     }
+    if macho::matches_universal(b) && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("class")) {
+        return macho::inspect_universal(&mut file, metadata.len(), display);
+    }
     let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static headers only", "based_on": "REA (morluto/rea), MIT"});
     if has_elf_magic(b) {
         facts["format"] = json!("ELF");
