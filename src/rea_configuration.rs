@@ -23,9 +23,12 @@ fn word(bytes: &[u8], offset: usize) -> u16 {
 
 pub fn supported(candidate_hex: &str) -> bool {
     from_hex(candidate_hex).is_some_and(|candidate| {
-        candidate.iter().enumerate().all(|(i, &byte)| {
-            matches!(i, 0..=5 | 8..=13 | 20..=21 | 24..=31 | 44..=45) || byte == 0
-        }) && candidate.get(24).copied().unwrap_or(0) & !0xc0 == 0
+        candidate
+            .iter()
+            .enumerate()
+            .all(|(i, &byte)| matches!(i, 0..=5 | 8..=23 | 24..=31 | 44..=45) || byte == 0)
+            && candidate.get(14).copied().unwrap_or(0) & !0x0f == 0
+            && candidate.get(15).copied().unwrap_or(0) & !0x03 == 0
             && candidate.get(25).copied().unwrap_or(0) & !0x3f == 0
             && candidate.get(44).copied().unwrap_or(0) & !0x03 == 0
             && candidate.get(45).copied().unwrap_or(0) & !0x0f == 0
@@ -40,7 +43,7 @@ pub fn supported(candidate_hex: &str) -> bool {
     })
 }
 
-pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
+pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
     let candidate = from_hex(candidate_hex)?;
     let device = from_hex(device_hex)?;
     if !supported(candidate_hex) {
@@ -51,6 +54,16 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
     let mcc = word(&candidate, 0);
     let mnc = word(&candidate, 2);
     let language = word(&candidate, 4);
+    let gender = byte(&candidate, 15);
+    let screen_class = byte(&candidate, 24) & 0x0f;
+    let device_class = byte(&device, 24) & 0x0f;
+    let screen_long = byte(&candidate, 24) & 0x30;
+    let key_hidden = byte(&candidate, 14) & 3;
+    let device_key_hidden = byte(&device, 14) & 3;
+    let nav_hidden = byte(&candidate, 14) & 12;
+    let screen_width = word(&candidate, 16);
+    let screen_height = word(&candidate, 18);
+    let minor = word(&candidate, 22);
     let direction = byte(&candidate, 24) & 0xc0;
     let smallest = word(&candidate, 26);
     let width = word(&candidate, 28);
@@ -68,6 +81,14 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
     if (mcc != 0 && mcc != word(&device, 0))
         || (mnc != 0 && mnc != word(&device, 2))
         || (language != 0 && language != word(&device, 4))
+        || !equal(gender, byte(&device, 15))
+        || screen_class > device_class
+        || !equal(screen_long, byte(&device, 24) & 0x30)
+        || !(equal(key_hidden, device_key_hidden) || (key_hidden == 1 && device_key_hidden == 3))
+        || !equal(nav_hidden, byte(&device, 14) & 12)
+        || screen_width > word(&device, 16)
+        || screen_height > word(&device, 18)
+        || (minor != 0 && minor != word(&device, 22))
         || !equal(direction, byte(&device, 24) & 0xc0)
         || smallest > word(&device, 26)
         || width > word(&device, 28)
@@ -104,9 +125,17 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
         u32::from(mcc != 0),
         u32::from(mnc != 0),
         u32::from(language != 0),
+        u32::from(gender != 0),
         u32::from(direction != 0),
         u32::from(smallest),
         u32::from(width) + u32::from(height),
+        u32::from(if screen_class == 0 && device_class >= 2 {
+            2
+        } else {
+            screen_class
+        }),
+        u32::from(screen_class != 0),
+        u32::from(screen_long != 0),
         u32::from(round != 0),
         u32::from(wide != 0),
         u32::from(hdr != 0),
@@ -116,10 +145,19 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
         density_class,
         u32::from(density_order),
         u32::from(touch != 0),
+        u32::from(if key_hidden == 0 {
+            0u8
+        } else if key_hidden == device_key_hidden {
+            2
+        } else {
+            1
+        }),
+        u32::from(nav_hidden != 0),
         u32::from(keyboard != 0),
         u32::from(navigation != 0),
+        u32::from(screen_width) + u32::from(screen_height),
         u32::from(sdk),
-        0,
+        u32::from(minor != 0),
     ])
 }
 
@@ -251,5 +289,31 @@ mod tests {
         candidate[25] = 0;
         candidate[32] = b'L';
         assert!(!supported(&encode(&candidate)));
+    }
+    #[test]
+    fn matches_legacy_screen_input_and_gender() {
+        let encode = |b: &[u8]| b.iter().map(|v| format!("{v:02x}")).collect::<String>();
+        let mut device = [0u8; 28];
+        device[24] = 0x23;
+        device[14] = 3 | 4;
+        device[15] = 2;
+        device[16..18].copy_from_slice(&1080u16.to_le_bytes());
+        device[18..20].copy_from_slice(&1920u16.to_le_bytes());
+        let mut candidate = [0u8; 28];
+        candidate[24] = 0x22;
+        candidate[14] = 1 | 4;
+        candidate[15] = 2;
+        candidate[16..18].copy_from_slice(&720u16.to_le_bytes());
+        assert!(rank(&encode(&candidate), &encode(&device)).is_some());
+        let mut exact = candidate;
+        exact[14] = 3 | 4;
+        assert!(
+            rank(&encode(&exact), &encode(&device)) > rank(&encode(&candidate), &encode(&device))
+        );
+        candidate[24] = 0x24;
+        assert!(rank(&encode(&candidate), &encode(&device)).is_none());
+        candidate[24] = 0;
+        candidate[15] = 1;
+        assert!(rank(&encode(&candidate), &encode(&device)).is_none());
     }
 }
