@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
 fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
@@ -181,6 +181,73 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 (2, format!("const-string v{a}, string@{index}"), None)
             }
+            0x1b if pc + 2 < count => {
+                complete = false;
+                let index = u32::from(u16_at(bytes, start + (pc + 1) * 2)?)
+                    | (u32::from(u16_at(bytes, start + (pc + 2) * 2)?) << 16);
+                (3, format!("const-string/jumbo v{a}, string@{index}"), None)
+            }
+            0x0a..=0x0c => {
+                complete = false;
+                if u16::from(a) >= registers {
+                    return Err("DEX result register out of bounds".into());
+                }
+                let name = match op {
+                    0x0a => "move-result",
+                    0x0b => "move-result-wide",
+                    _ => "move-result-object",
+                };
+                (1, format!("{name} v{a}"), None)
+            }
+            0x52..=0x6d if pc + 1 < count => {
+                complete = false;
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                let names = [
+                    "iget",
+                    "iget-wide",
+                    "iget-object",
+                    "iget-boolean",
+                    "iget-byte",
+                    "iget-char",
+                    "iget-short",
+                    "iput",
+                    "iput-wide",
+                    "iput-object",
+                    "iput-boolean",
+                    "iput-byte",
+                    "iput-char",
+                    "iput-short",
+                    "sget",
+                    "sget-wide",
+                    "sget-object",
+                    "sget-boolean",
+                    "sget-byte",
+                    "sget-char",
+                    "sget-short",
+                    "sput",
+                    "sput-wide",
+                    "sput-object",
+                    "sput-boolean",
+                    "sput-byte",
+                    "sput-char",
+                    "sput-short",
+                ];
+                let name = names[usize::from(op - 0x52)];
+                let operands = if op <= 0x5f {
+                    let left = a & 15;
+                    let right = a >> 4;
+                    if u16::from(left) >= registers || u16::from(right) >= registers {
+                        return Err("DEX field register out of bounds".into());
+                    }
+                    format!("v{left}, v{right}")
+                } else {
+                    if u16::from(a) >= registers {
+                        return Err("DEX field register out of bounds".into());
+                    }
+                    format!("v{a}")
+                };
+                (2, format!("{name} {operands}, field@{index}"), None)
+            }
             0x6e..=0x72 if pc + 2 < count => {
                 complete = false;
                 let argument_count = usize::from(a >> 4);
@@ -361,7 +428,24 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 break;
             }
         };
-        decoded.push(json!({"offset_code_units":pc,"instruction":text}));
+        let mut item = json!({"offset_code_units":pc,"instruction":text});
+        let reference = match op {
+            0x1a => Some(("string", u32::from(u16_at(bytes, start + (pc + 1) * 2)?))),
+            0x1b => Some((
+                "string",
+                u32::from(u16_at(bytes, start + (pc + 1) * 2)?)
+                    | (u32::from(u16_at(bytes, start + (pc + 2) * 2)?) << 16),
+            )),
+            0x52..=0x6d => Some(("field", u32::from(u16_at(bytes, start + (pc + 1) * 2)?))),
+            0x6e..=0x72 | 0x74..=0x78 => {
+                Some(("method", u32::from(u16_at(bytes, start + (pc + 1) * 2)?)))
+            }
+            _ => None,
+        };
+        if let Some((kind, index)) = reference {
+            item["reference"] = json!({"kind":kind,"index":index});
+        }
+        decoded.push(item);
         if let Some(line) = pseudo {
             pseudocode.push(line);
         }
@@ -377,7 +461,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
     )
 }
 
@@ -396,6 +480,9 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
     let class_count = u32_at(header, 96)?;
     let classes_offset = u32_at(header, 100)? as usize;
     let mut methods = Vec::new();
+    let mut references = Vec::new();
+    let mut references_truncated = false;
+    let mut all_decoded = true;
     let mut truncated = class_count > 200;
     for class in 0..class_count.min(200) {
         let pos = classes_offset + class as usize * 32;
@@ -437,6 +524,29 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                 } else {
                     instructions(&bytes, code)?
                 };
+                if code != 0 && body["decoded_all"] != true {
+                    all_decoded = false;
+                }
+                if let Some(instructions) = body["instructions"].as_array() {
+                    for item in instructions {
+                        let Some(kind) = item["reference"]["kind"].as_str() else {
+                            continue;
+                        };
+                        let Some(target_index) = item["reference"]["index"].as_u64() else {
+                            continue;
+                        };
+                        if references.len() >= 128 {
+                            references_truncated = true;
+                            continue;
+                        }
+                        let mut reference = json!({"caller_class_index":class,"caller_method_index":index,"caller_method":name,"offset_code_units":item["offset_code_units"],"kind":kind,"target_index":target_index});
+                        match super::dex_refs::resolve(&bytes, header, kind, target_index as u32) {
+                            Ok(target) => reference["target"] = target,
+                            Err(error) => reference["resolution_error"] = json!(error),
+                        }
+                        references.push(reference);
+                    }
+                }
                 methods.push(
                     json!({"class_index":class,"method_index":index,"name":name,"code":body}),
                 );
@@ -444,13 +554,80 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
         }
     }
     Ok(
-        json!({"methods":methods,"truncated":truncated,"limitations":"At most 200 classes and 40 methods; unsupported instructions stop decoding. This is not a general Java decompiler."}),
+        json!({"methods":methods,"truncated":truncated,"references":references,"references_truncated":references_truncated,"reference_scan_complete":!truncated && !references_truncated && all_decoded,"limitations":"References cover only decoded instructions in the first 200 classes and 40 methods; decoding stops at unsupported instructions. References do not establish dynamic dispatch or complete call graphs. This is not a general Java decompiler."}),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn traces_decoded_string_method_and_field_to_dex_tables() {
+        let mut bytes = vec![0u8; 400];
+        bytes[..8].copy_from_slice(b"dex\n035\0");
+        for (at, value) in [
+            (32, 400u32),
+            (36, 112),
+            (40, 0x12345678),
+            (56, 3),
+            (60, 112),
+            (64, 1),
+            (68, 124),
+            (80, 1),
+            (84, 144),
+            (88, 2),
+            (92, 128),
+            (96, 1),
+            (100, 152),
+            (112, 200),
+            (116, 220),
+            (120, 240),
+            (124, 1),
+            (132, 0),
+            (140, 2),
+            (148, 2),
+            (176, 184),
+        ] {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[184..192].copy_from_slice(&[0, 0, 1, 0, 0, 1, 0x80, 2]);
+        bytes[200..208].copy_from_slice(b"\x06caller\0");
+        bytes[220..235].copy_from_slice(b"\x0dLpkg/Example;\0");
+        bytes[240..246].copy_from_slice(b"\x04save\0");
+        bytes[256..258].copy_from_slice(&2u16.to_le_bytes());
+        bytes[268..272].copy_from_slice(&8u32.to_le_bytes());
+        for (i, word) in [0x001au16, 2, 0x1071, 1, 0, 0x0060, 0, 0x000e]
+            .iter()
+            .enumerate()
+        {
+            bytes[272 + i * 2..274 + i * 2].copy_from_slice(&word.to_le_bytes());
+        }
+        let header = bytes[..112].to_vec();
+        let result = inspect(
+            &mut std::io::Cursor::new(&bytes),
+            bytes.len() as u64,
+            &header,
+        )
+        .unwrap();
+        assert_eq!(result["references"].as_array().unwrap().len(), 3);
+        assert_eq!(result["references"][0]["target"]["text"], "save");
+        assert_eq!(result["references"][1]["target"]["class"], "Lpkg/Example;");
+        assert_eq!(result["references"][1]["target"]["name"], "save");
+        assert_eq!(result["references"][2]["kind"], "field");
+        assert!(result["methods"][0]["code"]["pseudocode"].is_null());
+        bytes[278..280].copy_from_slice(&99u16.to_le_bytes());
+        let bad = inspect(
+            &mut std::io::Cursor::new(&bytes),
+            bytes.len() as u64,
+            &header,
+        )
+        .unwrap();
+        assert!(bad["references"][1]["resolution_error"]
+            .as_str()
+            .unwrap()
+            .contains("out of bounds"));
+    }
+
     #[test]
     fn decodes_a_simple_method_and_stops_on_unknown_opcode() {
         let mut bytes = vec![0u8; 20];
