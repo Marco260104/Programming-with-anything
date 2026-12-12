@@ -12,7 +12,7 @@ fn read_at(file: &mut (impl Read + Seek), size: u64, offset: u64, buf: &mut [u8]
 fn u16le(b: &[u8], at: usize) -> u16 { u16::from_le_bytes([b[at], b[at + 1]]) }
 fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) }
 
-struct Section { rva: u32, raw_offset: u32, raw_size: u32 }
+struct Section { rva: u32, raw_offset: u32, raw_size: u32, executable: bool }
 
 fn rva_offset(sections: &[Section], size: u64, rva: u32, length: u64) -> Result<u64, String> {
     let mut found = None;
@@ -134,6 +134,8 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     let mut result = json!({"section_count":count,"section_list_truncated":count > 96,
         "limitations":"Static headers and bounded imports and exports; signatures and code semantics are not validated."});
     let mut entry = None;
+    let mut image_base = None;
+    let machine = u16le(coff, 4);
     let mut import_directory = None;
     let mut export_directory = None;
     if optional_size >= 32 {
@@ -157,6 +159,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                     }
                 }
                 entry = Some(u32le(&optional, 16));
+                image_base = Some(if is_64 { u64::from_le_bytes(optional[24..32].try_into().unwrap()) } else { u64::from(u32le(&optional, 28)) });
                 result["optional_header"] = json!({"format":if is_64 { "PE32+" } else { "PE32" },
                     "entry_point_rva":entry,
                     "image_base":if is_64 { u64::from_le_bytes(optional[24..32].try_into().unwrap()) } else { u64::from(u32le(&optional, 28)) }});
@@ -179,7 +182,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
         let raw_size = u32le(&section, 16);
         let raw_offset = u32le(&section, 20);
         let flags = u32le(&section, 36);
-        mappings.push(Section { rva, raw_offset, raw_size });
+        mappings.push(Section { rva, raw_offset, raw_size, executable:flags & 0x20000000 != 0 });
         if entry.is_some_and(|e| e != 0 && u64::from(e) >= u64::from(rva) && u64::from(e) < u64::from(rva) + u64::from(virtual_size.max(raw_size))) {
             entry_matches.push(index);
         }
@@ -214,6 +217,21 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     }
     if count <= 96 && entry_matches.len() == 1 { result["entry_section_index"] = json!(entry_matches[0]); }
     if entry_matches.len() > 1 { result["entry_section_error"] = json!("Entry point overlaps multiple sections"); }
+    if count <= 96 && matches!(machine, 0x14c | 0x8664) {
+        if let (Some(rva), Some(base)) = (entry.filter(|&value| value != 0), image_base) {
+            let decode = (|| -> Result<Value, String> {
+                let offset = rva_offset(&mappings, size, rva, 1)?;
+                let section = mappings.iter().find(|s| rva >= s.rva && u64::from(rva - s.rva) < u64::from(s.raw_size)).ok_or("Entry point is not file-backed")?;
+                if !section.executable { return Err("Entry point section is not executable".into()); }
+                let available = (u64::from(section.raw_size) - u64::from(rva - section.rva)).min(size - offset).min(256);
+                let mut bytes = vec![0; available as usize];
+                read_at(file, size, offset, &mut bytes)?;
+                let address = base.checked_add(u64::from(rva)).ok_or("Entry point address overflow")?;
+                Ok(super::x86::disassemble(&bytes, if machine == 0x8664 {64} else {32}, address))
+            })();
+            match decode { Ok(value) => result["entry_disassembly"] = value, Err(error) => result["entry_disassembly_error"] = json!(error) }
+        }
+    }
     Ok(result)
 }
 
@@ -226,6 +244,7 @@ mod tests {
     fn reads_sections_and_entry_point_without_loading_section_contents() {
         let mut data = vec![0u8; 512];
         data[64..68].copy_from_slice(b"PE\0\0");
+        data[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
         data[70..72].copy_from_slice(&1u16.to_le_bytes());
         data[84..86].copy_from_slice(&32u16.to_le_bytes());
         data[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
@@ -237,6 +256,7 @@ mod tests {
         data[136..140].copy_from_slice(&0x100u32.to_le_bytes());
         data[140..144].copy_from_slice(&256u32.to_le_bytes());
         data[156..160].copy_from_slice(&0x60000020u32.to_le_bytes());
+        data[272..277].copy_from_slice(&[0x55,0x48,0x89,0xe5,0xc3]);
         let coff: [u8; 24] = data[64..88].try_into().unwrap();
         let result = inspect(&mut Cursor::new(&data), data.len() as u64, 64, &coff).unwrap();
         assert_eq!(result["optional_header"]["entry_point_rva"], 0x1010);
@@ -245,6 +265,8 @@ mod tests {
         assert_eq!(result["sections"][0]["name"], ".text");
         assert_eq!(result["sections"][0]["executable"], true);
         assert_eq!(result["sections"][0]["file_range_valid"], true);
+        assert_eq!(result["entry_disassembly"]["instructions"][0]["instruction"], "push rbp");
+        assert_eq!(result["entry_disassembly"]["stop_reason"], "control_flow_boundary");
         assert!(inspect(&mut Cursor::new(&data), 130, 64, &coff).is_err());
         data[140..144].copy_from_slice(&500u32.to_le_bytes());
         let result = inspect(&mut Cursor::new(&data), data.len() as u64, 64, &coff).unwrap();
@@ -262,7 +284,7 @@ mod tests {
         data[136..144].copy_from_slice(&(0x8000000000000000u64 | 42).to_le_bytes());
         data[192..194].copy_from_slice(&7u16.to_le_bytes());
         data[194..206].copy_from_slice(b"CreateFileW\0");
-        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }];
         let result = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 40, true).unwrap();
         assert_eq!(result["libraries"][0]["library"], "KERNEL32.dll");
         assert_eq!(result["libraries"][0]["symbols"][0]["name"], "CreateFileW");
@@ -272,7 +294,7 @@ mod tests {
         let partial = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 20, true).unwrap();
         assert_eq!(partial["truncated"], true);
         assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, true).is_err());
-        let overlapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }, Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        let overlapping = [Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }, Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }];
         assert!(imports(&mut Cursor::new(&data), data.len() as u64, &overlapping, 0x1000, 40, true).unwrap_err().contains("Ambiguous"));
     }
 
@@ -284,7 +306,7 @@ mod tests {
         }
         data[112..118].copy_from_slice(b"hello\0");
         data[128..141].copy_from_slice(b"OTHER.target\0");
-        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512 }];
+        let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }];
         let result = exports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 0x100).unwrap();
         assert_eq!(result["entries"][0]["names"][0], "hello");
         assert_eq!(result["entries"][0]["ordinal"], 10);

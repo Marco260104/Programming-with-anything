@@ -26,6 +26,8 @@ mod manifest;
 mod macho;
 #[path = "rea_pe.rs"]
 mod pe;
+#[path = "rea_x86.rs"]
+mod x86;
 #[path = "rea_resources.rs"]
 pub(crate) mod resources;
 
@@ -116,7 +118,7 @@ pub fn inspect_with_options(
     if macho::matches_universal(b) && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("class")) {
         return macho::inspect_universal(&mut file, metadata.len(), display);
     }
-    let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static headers only", "based_on": "REA (morluto/rea), MIT"});
+    let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static inspection", "based_on": "REA (morluto/rea), MIT"});
     if has_elf_magic(b) {
         facts["format"] = json!("ELF");
         facts["bits"] = match b.get(4) {
@@ -391,6 +393,7 @@ mod tests {
         assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);
         assert!(v["pe_details"]["sections"].as_array().unwrap().iter().any(|s| s["name"] == ".text" && s["executable"] == true));
         assert!(v["pe_details"]["entry_section_index"].is_u64());
+        assert!(v["pe_details"]["entry_disassembly"]["instructions"].as_array().is_some_and(|a| !a.is_empty()));
         assert!(v["pe_details"]["imports"]["libraries"].as_array().is_some_and(|a| !a.is_empty()), "{}", v["pe_details"]);
     }
 
