@@ -107,6 +107,7 @@ fn prototype(bytes: &[u8], header: &[u8], index: u16) -> Result<Value, String> {
 pub fn resolve(bytes: &[u8], header: &[u8], kind: &str, index: u32) -> Result<Value, String> {
     match kind {
         "string" => Ok(json!({"text":text(bytes, header, index)?})),
+        "type" => Ok(json!({"descriptor":type_name(bytes, header, index)?})),
         "method" | "field" => {
             let (count_at, offset_at) = if kind == "method" { (88, 92) } else { (80, 84) };
             if index >= u32_at(header, count_at)? {

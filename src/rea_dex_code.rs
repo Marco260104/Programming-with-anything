@@ -175,6 +175,52 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     | (u32::from(u16_at(bytes, start + (pc + 2) * 2)?) << 16);
                 (3, format!("const-string/jumbo v{a}, string@{index}"), None)
             }
+            0x1c | 0x1f | 0x22 if pc + 1 < count => {
+                complete = false;
+                if u16::from(a) >= registers { return Err("DEX type register out of bounds".into()); }
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                let name = match op { 0x1c => "const-class", 0x1f => "check-cast", _ => "new-instance" };
+                (2, format!("{name} v{a}, type@{index}"), None)
+            }
+            0x20 | 0x23 if pc + 1 < count => {
+                complete = false;
+                let left = a & 15;
+                let right = a >> 4;
+                if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX type register out of bounds".into()); }
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                let name = if op == 0x20 { "instance-of" } else { "new-array" };
+                (2, format!("{name} v{left}, v{right}, type@{index}"), None)
+            }
+            0x24 if pc + 2 < count => {
+                complete = false;
+                let count = usize::from(a >> 4);
+                if count > 5 { return Err("Invalid DEX array argument count".into()); }
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                let packed = u16_at(bytes, start + (pc + 2) * 2)?;
+                let args = [(packed & 15) as u8, ((packed >> 4) & 15) as u8, ((packed >> 8) & 15) as u8, ((packed >> 12) & 15) as u8, a & 15];
+                if args[..count].iter().any(|&r| u16::from(r) >= registers) { return Err("DEX array register out of bounds".into()); }
+                let operands = args[..count].iter().map(|r| format!("v{r}")).collect::<Vec<_>>().join(", ");
+                (3, format!("filled-new-array {{{operands}}}, type@{index}"), None)
+            }
+            0x25 if pc + 2 < count => {
+                complete = false;
+                let index = u16_at(bytes, start + (pc + 1) * 2)?;
+                let first = u16_at(bytes, start + (pc + 2) * 2)?;
+                if u32::from(first) + u32::from(a) > u32::from(registers) { return Err("DEX array range out of bounds".into()); }
+                (3, format!("filled-new-array/range first=v{first}, count={a}, type@{index}"), None)
+            }
+            0x21 => {
+                complete = false;
+                let left = a & 15; let right = a >> 4;
+                if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX array register out of bounds".into()); }
+                (1, format!("array-length v{left}, v{right}"), None)
+            }
+            0x1d | 0x1e | 0x27 => {
+                complete = false;
+                if u16::from(a) >= registers { return Err("DEX object register out of bounds".into()); }
+                let name = match op { 0x1d => "monitor-enter", 0x1e => "monitor-exit", _ => "throw" };
+                (1, format!("{name} v{a}"), None)
+            }
             0x0a..=0x0c => {
                 complete = false;
                 if u16::from(a) >= registers {
@@ -424,6 +470,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 u32::from(u16_at(bytes, start + (pc + 1) * 2)?)
                     | (u32::from(u16_at(bytes, start + (pc + 2) * 2)?) << 16),
             )),
+            0x1c | 0x1f | 0x20 | 0x22..=0x25 => Some(("type", u32::from(u16_at(bytes, start + (pc + 1) * 2)?))),
             0x52..=0x6d => Some(("field", u32::from(u16_at(bytes, start + (pc + 1) * 2)?))),
             0x6e..=0x72 | 0x74..=0x78 => {
                 Some(("method", u32::from(u16_at(bytes, start + (pc + 1) * 2)?)))
@@ -528,7 +575,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                             references_truncated = true;
                             continue;
                         }
-                        let mut reference = json!({"caller_class_index":class,"caller_method_index":index,"caller_method":name,"offset_code_units":item["offset_code_units"],"kind":kind,"target_index":target_index});
+                        let mut reference = json!({"caller_class_index":class,"caller_method_index":index,"caller_method":name,"offset_code_units":item["offset_code_units"],"instruction":item["instruction"],"kind":kind,"target_index":target_index});
                         match super::dex_refs::resolve(&bytes, header, kind, target_index as u32) {
                             Ok(target) => reference["target"] = target,
                             Err(error) => reference["resolution_error"] = json!(error),
@@ -618,6 +665,12 @@ mod tests {
         assert_eq!(unicode["methods"][0]["name"], "llamá");
         assert_eq!(unicode["references"][0]["target"]["text"], "café");
         assert_eq!(unicode["references"][1]["target"]["name"], "café");
+        bytes[272..274].copy_from_slice(&0x0022u16.to_le_bytes());
+        bytes[274..276].copy_from_slice(&0u16.to_le_bytes());
+        let object = inspect(&mut std::io::Cursor::new(&bytes), bytes.len() as u64, &header).unwrap();
+        assert_eq!(object["references"][0]["kind"], "type");
+        assert_eq!(object["references"][0]["target"]["descriptor"], "Lpkg/Example;");
+        assert_eq!(object["references"][0]["instruction"], "new-instance v0, type@0");
         bytes[278..280].copy_from_slice(&99u16.to_le_bytes());
         let bad = inspect(
             &mut std::io::Cursor::new(&bytes),
@@ -645,6 +698,23 @@ mod tests {
         assert_eq!(result["complete"], false);
         assert!(result["pseudocode"].is_null());
         assert!(instructions(&bytes[..19], 0).is_err());
+    }
+
+    #[test]
+    fn decodes_object_and_array_operations_without_claiming_pseudocode() {
+        let words = [0x0022u16, 3, 0x1023, 4, 0x2024, 4, 0x0010, 0x000c, 0x000e];
+        let mut bytes = vec![0u8; 16 + words.len() * 2];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+        for (i, word) in words.iter().enumerate() { bytes[16 + i * 2..18 + i * 2].copy_from_slice(&word.to_le_bytes()); }
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["instructions"][0]["instruction"], "new-instance v0, type@3");
+        assert_eq!(result["instructions"][1]["instruction"], "new-array v0, v1, type@4");
+        assert_eq!(result["instructions"][2]["instruction"], "filled-new-array {v0, v1}, type@4");
+        assert_eq!(result["instructions"][2]["reference"]["kind"], "type");
+        assert!(result["pseudocode"].is_null());
+        bytes[17] = 2;
+        assert!(instructions(&bytes, 0).unwrap_err().contains("register"));
     }
 
     #[test]
