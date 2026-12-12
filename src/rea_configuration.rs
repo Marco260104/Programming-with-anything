@@ -23,10 +23,12 @@ fn word(bytes: &[u8], offset: usize) -> u16 {
 
 pub fn supported(candidate_hex: &str) -> bool {
     from_hex(candidate_hex).is_some_and(|candidate| {
-        candidate
-            .iter()
-            .enumerate()
-            .all(|(i, &byte)| matches!(i, 0..=5 | 8..=9 | 12..=13 | 20..=21 | 26..=27) || byte == 0)
+        candidate.iter().enumerate().all(|(i, &byte)| {
+            matches!(i, 0..=5 | 8..=13 | 20..=21 | 24..=31 | 44..=45) || byte == 0
+        }) && candidate.get(24).copied().unwrap_or(0) & !0xc0 == 0
+            && candidate.get(25).copied().unwrap_or(0) & !0x3f == 0
+            && candidate.get(44).copied().unwrap_or(0) & !0x03 == 0
+            && candidate.get(45).copied().unwrap_or(0) & !0x0f == 0
             && candidate
                 .get(4)
                 .is_none_or(|&c| c == 0 || c.is_ascii_lowercase())
@@ -38,47 +40,87 @@ pub fn supported(candidate_hex: &str) -> bool {
     })
 }
 
-pub fn rank(
-    candidate_hex: &str,
-    device_hex: &str,
-) -> Option<(u8, u8, u8, u16, u8, u8, u8, u8, u16)> {
+pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 19]> {
     let candidate = from_hex(candidate_hex)?;
     let device = from_hex(device_hex)?;
     if !supported(candidate_hex) {
         return None;
     }
+    let byte = |bytes: &[u8], at: usize| bytes.get(at).copied().unwrap_or(0);
+    let equal = |value: u8, requested: u8| value == 0 || value == requested;
     let mcc = word(&candidate, 0);
     let mnc = word(&candidate, 2);
     let language = word(&candidate, 4);
-    let smallest_width = word(&candidate, 26);
-    let orientation = candidate.get(8).copied().unwrap_or(0);
-    let touch = candidate.get(9).copied().unwrap_or(0);
-    let keyboard = candidate.get(12).copied().unwrap_or(0);
-    let navigation = candidate.get(13).copied().unwrap_or(0);
+    let direction = byte(&candidate, 24) & 0xc0;
+    let smallest = word(&candidate, 26);
+    let width = word(&candidate, 28);
+    let height = word(&candidate, 30);
+    let round = byte(&candidate, 44) & 3;
+    let wide = byte(&candidate, 45) & 3;
+    let hdr = byte(&candidate, 45) & 12;
+    let orientation = byte(&candidate, 8);
+    let mode = byte(&candidate, 25) & 15;
+    let night = byte(&candidate, 25) & 48;
+    let touch = byte(&candidate, 9);
+    let keyboard = byte(&candidate, 12);
+    let navigation = byte(&candidate, 13);
     let sdk = word(&candidate, 20);
     if (mcc != 0 && mcc != word(&device, 0))
         || (mnc != 0 && mnc != word(&device, 2))
         || (language != 0 && language != word(&device, 4))
-        || (smallest_width != 0 && smallest_width > word(&device, 26))
-        || (orientation != 0 && orientation != device.get(8).copied().unwrap_or(0))
-        || (touch != 0 && touch != device.get(9).copied().unwrap_or(0))
-        || (keyboard != 0 && keyboard != device.get(12).copied().unwrap_or(0))
-        || (navigation != 0 && navigation != device.get(13).copied().unwrap_or(0))
-        || (sdk != 0 && sdk > word(&device, 20))
+        || !equal(direction, byte(&device, 24) & 0xc0)
+        || smallest > word(&device, 26)
+        || width > word(&device, 28)
+        || height > word(&device, 30)
+        || !equal(round, byte(&device, 44) & 3)
+        || !equal(wide, byte(&device, 45) & 3)
+        || !equal(hdr, byte(&device, 45) & 12)
+        || !equal(orientation, byte(&device, 8))
+        || !equal(mode, byte(&device, 25) & 15)
+        || !equal(night, byte(&device, 25) & 48)
+        || !equal(touch, byte(&device, 9))
+        || !equal(keyboard, byte(&device, 12))
+        || !equal(navigation, byte(&device, 13))
+        || sdk > word(&device, 20)
     {
         return None;
     }
-    Some((
-        u8::from(mcc != 0),
-        u8::from(mnc != 0),
-        u8::from(language != 0),
-        smallest_width,
-        u8::from(orientation != 0),
-        u8::from(touch != 0),
-        u8::from(keyboard != 0),
-        u8::from(navigation != 0),
-        sdk,
-    ))
+    let density = match word(&candidate, 10) {
+        0 => 160,
+        d => d,
+    };
+    let requested_density = match word(&device, 10) {
+        0 | 0xfffe => 160,
+        d => d,
+    };
+    let (density_class, density_order) = if density == 0xfffe {
+        (3, 0)
+    } else if density >= requested_density {
+        (2, u16::MAX - density)
+    } else {
+        (1, density)
+    };
+    Some([
+        u32::from(mcc != 0),
+        u32::from(mnc != 0),
+        u32::from(language != 0),
+        u32::from(direction != 0),
+        u32::from(smallest),
+        u32::from(width) + u32::from(height),
+        u32::from(round != 0),
+        u32::from(wide != 0),
+        u32::from(hdr != 0),
+        u32::from(orientation != 0),
+        u32::from(mode != 0),
+        u32::from(night != 0),
+        density_class,
+        u32::from(density_order),
+        u32::from(touch != 0),
+        u32::from(keyboard != 0),
+        u32::from(navigation != 0),
+        u32::from(sdk),
+        0,
+    ])
 }
 
 pub fn best_index(variants: &[Value], device_hex: &str) -> Option<usize> {
@@ -181,5 +223,33 @@ mod tests {
         ];
         assert_eq!(best_index(&variants, &encode(650)), Some(1));
         assert_eq!(rank(&encode(720), &encode(650)), None);
+    }
+    #[test]
+    fn selects_screen_ui_color_and_density_variants() {
+        let encode = |b: &[u8]| b.iter().map(|v| format!("{v:02x}")).collect::<String>();
+        let mut device = [0u8; 48];
+        device[10..12].copy_from_slice(&240u16.to_le_bytes());
+        device[25] = 0x22;
+        device[28..30].copy_from_slice(&800u16.to_le_bytes());
+        device[30..32].copy_from_slice(&600u16.to_le_bytes());
+        device[44] = 2;
+        device[45] = 10;
+        let mut candidate = [0u8; 48];
+        candidate[25] = 0x20;
+        candidate[44] = 2;
+        candidate[45] = 2;
+        candidate[28..30].copy_from_slice(&600u16.to_le_bytes());
+        candidate[10..12].copy_from_slice(&320u16.to_le_bytes());
+        assert!(rank(&encode(&candidate), &encode(&device)).is_some());
+        let mut smaller = candidate;
+        smaller[10..12].copy_from_slice(&160u16.to_le_bytes());
+        assert!(
+            rank(&encode(&candidate), &encode(&device)) > rank(&encode(&smaller), &encode(&device))
+        );
+        candidate[25] = 0x10;
+        assert!(rank(&encode(&candidate), &encode(&device)).is_none());
+        candidate[25] = 0;
+        candidate[32] = b'L';
+        assert!(!supported(&encode(&candidate)));
     }
 }
