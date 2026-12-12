@@ -10,6 +10,9 @@
     keyLabel: ['Clave de acceso', 'Access key'],
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
+    tools: ['Herramientas', 'Tools'],
+    binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
+    binaryToolHint: ['Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Colócalo en el proyecto y solicita su inspección en el chat. No descompila código. REA: licencia MIT.', 'Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. Put it in the project and ask to inspect it in chat. It does not decompile code. REA: MIT license.'],
     logout: ['Cerrar sesión', 'Sign out'],
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
@@ -64,7 +67,7 @@
     skills: ['Habilidades', 'Skills'],
     noSkills: ['No hay habilidades con ese nombre.', 'No skills with that name.'],
     read: ['Leído', 'Read'], find: ['Búsqueda', 'Searched'], apply_patch: ['Edición', 'Edited'],
-    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'],
+    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'], inspect_binary: ['Inspección de binario', 'Binary inspection'],
     now: ['ahora', 'now'],
     searchChats: ['Buscar chats', 'Search chats'],
     noResults: ['Ningún chat coincide.', 'No chats match.'],
@@ -483,6 +486,13 @@
     b.addEventListener('click', onClick);
     return b;
   }
+  $('tools-btn').addEventListener('click', () => {
+    closeDrawer();
+    sheet((box, close) => {
+      box.append(el('h3', null, t('tools')), el('strong', null, t('binaryTool')), el('p', 'muted', t('binaryToolHint')),
+        button(t('cancel'), 'x', 'row-btn', close));
+    });
+  });
   function chatMenu(project, chat) {
     sheet((box, close) => {
       box.append(

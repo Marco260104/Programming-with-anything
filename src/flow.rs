@@ -269,6 +269,7 @@ pub fn step_title(action: &Action, spanish: bool) -> String {
     match action {
         Action::Read(_) => format!("{} {}", pick("Leer", "Read"), action.description()),
         Action::Find(_) => format!("{} {}", pick("Buscar", "Search"), action.description()),
+        Action::InspectBinary(_) => format!("{} {}", pick("Inspeccionar binario", "Inspect binary"), action.description()),
         Action::ApplyPatch { patch } => {
             let files: Vec<&str> = patch
                 .lines()
@@ -307,6 +308,31 @@ mod tests {
 
     fn chat() -> Chat {
         Chat { id: "c".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn binary_inspection_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut binary = [0u8; 20];
+        binary[..4].copy_from_slice(b"\x7fELF"); binary[4] = 2; binary[5] = 1; binary[18] = 62;
+        std::fs::write(dir.path().join("sample.bin"), binary).unwrap();
+        let mut chat = chat();
+        let packet = start_request(&mut chat, dir.path(), "Inspecciona sample.bin", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
+        assert!(packet.instructions.contains("inspect_binary"));
+        let reply = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/sample.bin\"}}\n</programming-with-anything-tool>";
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
+        assert_eq!(steps[0].state, StepState::Queued);
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok, "{result}");
+        assert!(result.contains("ELF") && result.contains("x86_64"));
+        steps[0].state = StepState::Done { ok, result };
+        let prompt = finish_steps(&mut chat, &steps, PromptLanguage::Spanish);
+        assert!(prompt.contains("inspect_binary") && prompt.contains("ELF"));
+        assert!(matches!(read_reply(&mut chat, "El archivo es ELF de 64 bits para x86_64.", Access::ReadOnly), ReplyOutcome::Final));
+        assert_eq!(chat.phase, Phase::Draft);
+        let outside = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"../outside.exe\"}}\n</programming-with-anything-tool>";
+        let ReplyOutcome::Steps(steps) = read_reply(&mut chat, outside, Access::ReadOnly) else { panic!("tool was not parsed") };
+        assert!(!run_step(dir.path(), &steps[0].action).0);
     }
 
     #[test]

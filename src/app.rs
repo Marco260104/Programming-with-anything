@@ -28,6 +28,7 @@ const TELEGRAM_URL: &str = "https://t.me/neura_flok";
 enum View {
     Chat,
     Settings,
+    Tools,
 }
 
 /// Tool steps of the reply being processed in the selected chat.
@@ -515,6 +516,7 @@ impl eframe::App for App {
             .show(ctx, |ui| match self.view {
                 View::Chat => self.chat_view(ui),
                 View::Settings => self.settings_view(ui),
+                View::Tools => self.tools_view(ui),
             });
         self.mobile_dialog(ctx);
         self.toast_layer(ctx);
@@ -608,6 +610,7 @@ impl App {
                     let page = match self.view {
                         View::Chat => self.t("Espacio de trabajo", "Workspace"),
                         View::Settings => self.t("Ajustes", "Settings"),
+                        View::Tools => self.t("Herramientas", "Tools"),
                     };
                     ui.label(RichText::new(page).font(theme::ui(px(14.0))).color(p.soft));
                 });
@@ -722,6 +725,10 @@ impl App {
                     );
                     ui.add_space(6.0);
                 }
+                if widgets::row_button(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), 34.0, self.view == View::Tools, false).clicked() {
+                    self.view = if self.view == View::Tools { View::Chat } else { View::Tools };
+                }
+                ui.add_space(6.0);
                 let new_chat = widgets::row_button(ui, &p, ph::PLUS, self.t("Nuevo chat", "New chat"), 34.0, false, true);
                 if new_chat.clicked() {
                     match self.ws.selected_project.clone() {
@@ -751,6 +758,22 @@ impl App {
                     ui.separator();
                 });
             });
+    }
+
+    fn tools_view(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        ui.add_space(28.0);
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(720.0);
+            ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
+            ui.add_space(18.0);
+            section(ui, &p, self.t("Inspección de binarios · basada en REA", "Binary inspection · based on REA"), |ui| {
+                ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Coloca el archivo en tu proyecto y solicita su inspección en el chat.", "Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. Put the file in your project and ask to inspect it in chat."));
+                ui.add_space(8.0);
+                ui.label(self.t("Análisis estático básico; no descompila código. REA: licencia MIT.", "Basic static analysis; it does not decompile code. REA: MIT license."));
+            });
+            if widgets::text_button(ui, &p, self.t("Volver al chat", "Back to chat"), false, None).clicked() { self.view = View::Chat; }
+        });
     }
 
     fn project_list(&mut self, ui: &mut Ui) {
@@ -1054,6 +1077,7 @@ impl App {
         let icon = match name {
             "read" => ph::FILE_TEXT,
             "find" => ph::MAGNIFYING_GLASS,
+            "inspect_binary" => ph::WRENCH,
             "apply_patch" => ph::PENCIL_SIMPLE_LINE,
             "exec_command" => ph::TERMINAL_WINDOW,
             "update_plan" => ph::LIST_CHECKS,
@@ -1064,6 +1088,8 @@ impl App {
             ("read", false) => "Read",
             ("find", true) => "Búsqueda",
             ("find", false) => "Searched",
+            ("inspect_binary", true) => "Inspección de binario",
+            ("inspect_binary", false) => "Binary inspection",
             ("apply_patch", true) => "Edición",
             ("apply_patch", false) => "Edited",
             ("exec_command", true) => "Comando",

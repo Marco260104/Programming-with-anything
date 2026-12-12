@@ -35,11 +35,16 @@ type ToolResult<T> = Result<T, String>;
 pub enum Action {
     Read(ReadArgs),
     Find(FindArgs),
+    InspectBinary(InspectBinaryArgs),
     ApplyPatch { patch: String },
     ExecCommand(ExecArgs),
     WriteStdin,
     UpdatePlan(Value),
 }
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct InspectBinaryArgs { path: String }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ExecArgs {
@@ -95,6 +100,7 @@ impl Action {
         match self {
             Self::Read(_) => "read",
             Self::Find(_) => "find",
+            Self::InspectBinary(_) => "inspect_binary",
             Self::ApplyPatch { .. } => "apply_patch",
             Self::ExecCommand(_) => "exec_command",
             Self::WriteStdin => "write_stdin",
@@ -116,6 +122,7 @@ impl Action {
                 args.query
             ),
             Self::ApplyPatch { patch } => patch.clone(),
+            Self::InspectBinary(args) => args.path.clone(),
             Self::ExecCommand(args) => args.cmd.clone(),
             Self::WriteStdin => String::new(),
             Self::UpdatePlan(plan) => plan_text(plan),
@@ -269,6 +276,7 @@ fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
     match name {
         "read" => serde_json::from_value(args).map(Action::Read),
         "find" => serde_json::from_value(args).map(Action::Find),
+        "inspect_binary" => serde_json::from_value(args).map(Action::InspectBinary),
         "apply_patch" => serde_json::from_value::<PatchArgs>(args)
             .map(|args| Action::ApplyPatch { patch: args.patch }),
         "exec_command" => serde_json::from_value(args).map(Action::ExecCommand),
@@ -300,6 +308,10 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
     match action {
         Action::Read(args) => read_paths(&workspace, args),
         Action::Find(args) => find(&workspace, args),
+        Action::InspectBinary(args) => {
+            let path = workspace.resolve(&args.path)?;
+            crate::rea::inspect(&path, &workspace.display(&path))
+        },
         Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
         Action::ExecCommand(args) => exec_command(&workspace, args),
         Action::WriteStdin => Err("write_stdin is not available: exec_command runs each command to completion. Run the command again with all of its input.".to_owned()),

@@ -572,6 +572,8 @@ mod tests {
         assert!(page(true).starts_with("<!doctype html>\n<html lang=\"es\">"));
         assert!(page(false).starts_with("<!doctype html>\n<html lang=\"en\">"));
         assert!(page(false).contains("id=\"intro\""));
+        assert!(page(true).contains("id=\"tools-btn\""));
+        assert!(SCRIPT.contains("inspect_binary"));
     }
 
     #[test]

@@ -15,6 +15,12 @@ The root LICENSE (Apache-2.0) applies to Programming with anything application s
 Third-party frameworks, dependencies, and native components remain under their own terms,
 listed in THIRD-PARTY-NOTICES.txt and docs/licenses/.
 
+The static binary inspection includes adaptations from REA (https://github.com/morluto/rea),
+Copyright (c) 2026 morluto, MIT License. See docs/licenses/REA-MIT.txt.
+Adapted source: src/domain/binaryContainer.ts and src/domain/dosMz.ts at
+revision 3ac78ad1a9a75cca4e2968403b2e2c7c7e821671. The remaining inspection logic
+is specific to Programming with anything.
+
 "Programming with anything" and its logos are not licensed for use under the Apache License
 (see Section 6 of the License). Programming with anything is independent and is not affiliated
 with or endorsed by any browser or model provider.
