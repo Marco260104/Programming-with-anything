@@ -12,6 +12,8 @@ mod dex_code;
 mod dex_refs;
 #[path = "rea_dynamic.rs"]
 mod dynamic;
+#[path = "rea_elf.rs"]
+mod elf;
 #[path = "rea_formats.rs"]
 mod formats;
 #[path = "rea_idmap.rs"]
@@ -141,6 +143,10 @@ pub fn inspect_with_options(
                 243 => "RISC-V",
                 _ => "unknown",
             });
+        }
+        match elf::inspect(&mut file, metadata.len()) {
+            Ok(details) => facts["elf_details"] = details,
+            Err(error) => facts["elf_details_error"] = json!(error),
         }
     } else if has_dos_mz_magic(b) {
         facts["format"] = json!("DOS MZ");
