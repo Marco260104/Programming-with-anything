@@ -319,8 +319,9 @@ To create or edit files, call apply_patch under /workspace. Put all source code 
 Available tools:\n\
 - read(paths): Read project files or list a directory. Optional start_line, end_line, and max_bytes. paths is an array.\n\
 - find(query): Search file names or contents. Optional path, mode (name or content), include, exclude, case_sensitive, regex, and max_results.\n\
-- inspect_binary(path): Inspect ELF, PE, DOS MZ or WebAssembly headers within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
+- inspect_binary(path): Inspect ELF, PE, DOS MZ, WebAssembly, Android DEX or Android boot-image signatures within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
 - search_binary_strings(path, query): Search printable ASCII strings in a project file without executing it. The query is required. Searches up to 16 MiB, with bounded results. Example: {\"name\":\"search_binary_strings\",\"arguments\":{\"path\":\"/workspace/app.exe\",\"query\":\"error\"}}.\n\
+- inspect_javascript(path): Inspect a UTF-8 JavaScript/TypeScript file or package.json inside /workspace without executing it. Results are textual candidates, not parsed syntax. Example: {\"name\":\"inspect_javascript\",\"arguments\":{\"path\":\"/workspace/app.js\"}}.\n\
 - apply_patch(patch): Create, update, or delete files using the patch grammar below.\n\
 - exec_command(cmd, workdir): Run one PowerShell command in the project and return its exit code and output. Optional timeout_ms.\n\
 - write_stdin(session_id, chars): Not available here; exec_command runs each command to completion.\n\
@@ -364,8 +365,9 @@ Read only relevant existing files with the listed read-only tools before you pro
 Available tools:\n\
 - read(paths): Read project files or list a directory. Optional start_line, end_line, and max_bytes. paths is an array.\n\
 - find(query): Search file names or contents. Optional path, mode (name or content), include, exclude, case_sensitive, regex, and max_results.\n\
-- inspect_binary(path): Inspect ELF, PE, DOS MZ or WebAssembly headers within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
+- inspect_binary(path): Inspect ELF, PE, DOS MZ, WebAssembly, Android DEX or Android boot-image signatures within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
 - search_binary_strings(path, query): Search printable ASCII strings in a project file without executing it. The query is required. Searches up to 16 MiB, with bounded results. Example: {\"name\":\"search_binary_strings\",\"arguments\":{\"path\":\"/workspace/app.exe\",\"query\":\"error\"}}.\n\
+- inspect_javascript(path): Inspect a UTF-8 JavaScript/TypeScript file or package.json inside /workspace without executing it. Results are textual candidates, not parsed syntax. Example: {\"name\":\"inspect_javascript\",\"arguments\":{\"path\":\"/workspace/app.js\"}}.\n\
 To inspect a file, emit one complete programming-with-anything-tool block. The tool result will be returned before you continue:\n\
 ```programming-with-anything-tool\n\
 {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/README.md\"]}}\n\
@@ -379,8 +381,9 @@ Selected project directory: /workspace. Keep task work there. Paths are relative
 Available tools:\n\
 - read(paths): Read project files or list a directory. Optional start_line, end_line, and max_bytes. paths is an array.\n\
 - find(query): Search file names or contents. Optional path, mode (name or content), include, exclude, case_sensitive, regex, and max_results.\n\
-- inspect_binary(path): Inspect ELF, PE, DOS MZ or WebAssembly headers within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
+- inspect_binary(path): Inspect ELF, PE, DOS MZ, WebAssembly, Android DEX or Android boot-image signatures within /workspace without executing the file. Example: {\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/app.exe\"}}.\n\
 - search_binary_strings(path, query): Search printable ASCII strings in a project file without executing it. The query is required. Searches up to 16 MiB, with bounded results. Example: {\"name\":\"search_binary_strings\",\"arguments\":{\"path\":\"/workspace/app.exe\",\"query\":\"error\"}}.\n\
+- inspect_javascript(path): Inspect a UTF-8 JavaScript/TypeScript file or package.json inside /workspace without executing it. Results are textual candidates, not parsed syntax. Example: {\"name\":\"inspect_javascript\",\"arguments\":{\"path\":\"/workspace/app.js\"}}.\n\
 To inspect a file, emit one complete programming-with-anything-tool block and no user-facing answer on that turn:\n\
 ```programming-with-anything-tool\n\
 {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/README.md\"]}}\n\
@@ -909,6 +912,7 @@ fn tool_summary(text: &str, language: PromptLanguage) -> String {
                 | "find"
                 | "inspect_binary"
                 | "search_binary_strings"
+                | "inspect_javascript"
                 | "apply_patch"
                 | "exec_command"
                 | "write_stdin"

@@ -37,6 +37,7 @@ pub enum Action {
     Find(FindArgs),
     InspectBinary(InspectBinaryArgs),
     SearchBinaryStrings(SearchBinaryStringsArgs),
+    InspectJavascript(InspectBinaryArgs),
     ApplyPatch { patch: String },
     ExecCommand(ExecArgs),
     WriteStdin,
@@ -107,6 +108,7 @@ impl Action {
             Self::Find(_) => "find",
             Self::InspectBinary(_) => "inspect_binary",
             Self::SearchBinaryStrings(_) => "search_binary_strings",
+            Self::InspectJavascript(_) => "inspect_javascript",
             Self::ApplyPatch { .. } => "apply_patch",
             Self::ExecCommand(_) => "exec_command",
             Self::WriteStdin => "write_stdin",
@@ -129,6 +131,7 @@ impl Action {
             ),
             Self::ApplyPatch { patch } => patch.clone(),
             Self::InspectBinary(args) => args.path.clone(),
+            Self::InspectJavascript(args) => args.path.clone(),
             Self::SearchBinaryStrings(args) => format!("{} · {}", args.path, args.query),
             Self::ExecCommand(args) => args.cmd.clone(),
             Self::WriteStdin => String::new(),
@@ -285,6 +288,7 @@ fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
         "find" => serde_json::from_value(args).map(Action::Find),
         "inspect_binary" => serde_json::from_value(args).map(Action::InspectBinary),
         "search_binary_strings" => serde_json::from_value(args).map(Action::SearchBinaryStrings),
+        "inspect_javascript" => serde_json::from_value(args).map(Action::InspectJavascript),
         "apply_patch" => serde_json::from_value::<PatchArgs>(args)
             .map(|args| Action::ApplyPatch { patch: args.patch }),
         "exec_command" => serde_json::from_value(args).map(Action::ExecCommand),
@@ -323,6 +327,10 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::SearchBinaryStrings(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
+        },
+        Action::InspectJavascript(args) => {
+            let path = workspace.resolve(&args.path)?;
+            crate::rea::javascript::inspect(&path, &workspace.display(&path))
         },
         Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
         Action::ExecCommand(args) => exec_command(&workspace, args),

@@ -271,6 +271,7 @@ pub fn step_title(action: &Action, spanish: bool) -> String {
         Action::Find(_) => format!("{} {}", pick("Buscar", "Search"), action.description()),
         Action::InspectBinary(_) => format!("{} {}", pick("Inspeccionar binario", "Inspect binary"), action.description()),
         Action::SearchBinaryStrings(_) => format!("{} {}", pick("Buscar cadenas", "Search strings"), action.description()),
+        Action::InspectJavascript(_) => format!("{} {}", pick("Inspeccionar JavaScript", "Inspect JavaScript"), action.description()),
         Action::ApplyPatch { patch } => {
             let files: Vec<&str> = patch
                 .lines()
@@ -345,6 +346,23 @@ mod tests {
         let outside = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"../outside.exe\"}}\n</programming-with-anything-tool>";
         let ReplyOutcome::Steps(steps) = read_reply(&mut chat, outside, Access::ReadOnly) else { panic!("tool was not parsed") };
         assert!(!run_step(dir.path(), &steps[0].action).0);
+    }
+
+    #[test]
+    fn javascript_inspection_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"name":"example","dependencies":{"demo":"1.0"}}"#).unwrap();
+        let mut chat = chat();
+        let packet = start_request(&mut chat, dir.path(), "Inspecciona package.json", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
+        assert!(packet.instructions.contains("inspect_javascript"));
+        let reply = "<programming-with-anything-tool>\n{\"name\":\"inspect_javascript\",\"arguments\":{\"path\":\"/workspace/package.json\"}}\n</programming-with-anything-tool>";
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok && result.contains("example") && result.contains("demo"), "{result}");
+        steps[0].state = StepState::Done { ok, result };
+        let next = finish_steps(&mut chat, &steps, PromptLanguage::Spanish);
+        assert!(next.contains("inspect_javascript") && next.contains("demo"));
+        assert!(matches!(read_reply(&mut chat, "El paquete depende de demo.", Access::ReadOnly), ReplyOutcome::Final));
     }
 
     #[test]

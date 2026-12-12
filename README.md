@@ -82,6 +82,7 @@ The agent asks for actions with `programming-with-anything-tool` blocks. What ru
 | `update_plan` | Shows the agent's step list | ✅ | ✅ | ✅ |
 | `inspect_binary` | Inspects local binary headers without running the file | ✅ | ✅ | ✅ |
 | `search_binary_strings` | Searches printable ASCII in a local binary | ✅ | ✅ | ✅ |
+| `inspect_javascript` | Inspects JavaScript source hints or package metadata | ✅ | ✅ | ✅ |
 | `apply_patch` | Creates, edits or deletes files | ✅ | Asks first | ❌ |
 | `exec_command` | Runs a shell command in the project | ✅ | Asks first | ❌ |
 
@@ -89,7 +90,7 @@ The agent asks for actions with `programming-with-anything-tool` blocks. What ru
 
 File tools are confined to the project folder (`/workspace`), refuse `..` and `.git`, and validate every patch target before writing.
 
-The Tools menu includes basic binary-header inspection based on [REA](https://github.com/morluto/rea), licensed under MIT, and an ASCII string search inspired by REA. Inspection identifies ELF, PE, DOS MZ and WebAssembly headers and reports available architecture details; it does not decompile programs. String search examines up to 16 MiB and reports truncation. Targets must be inside the selected project. REA attribution and license are in `NOTICE` and `docs/licenses/REA-MIT.txt`.
+The Tools menu includes basic binary-header inspection based on [REA](https://github.com/morluto/rea), licensed under MIT, and ASCII string and JavaScript inspections inspired by REA. Binary inspection identifies ELF, PE, DOS MZ, WebAssembly, DEX and Android boot signatures; it does not decompile or validate entire programs. String search examines up to 16 MiB. JavaScript inspection reads files up to 1 MiB and reports package metadata or textual candidates, not a parsed syntax tree. Limits and truncation are reported in results. Targets must be inside the selected project. REA attribution and license are in `NOTICE` and `docs/licenses/REA-MIT.txt`.
 
 ### Architecture
 

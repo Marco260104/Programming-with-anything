@@ -20,6 +20,8 @@ Copyright (c) 2026 morluto, MIT License. See docs/licenses/REA-MIT.txt.
 Adapted source: src/domain/binaryContainer.ts and src/domain/dosMz.ts at
 revision 3ac78ad1a9a75cca4e2968403b2e2c7c7e821671. The remaining inspection logic
 is specific to Programming with anything.
+Android boot signature detection also follows src/domain/androidBootImageFormat.ts
+at that revision.
 
 "Programming with anything" and its logos are not licensed for use under the Apache License
 (see Section 6 of the License). Programming with anything is independent and is not affiliated

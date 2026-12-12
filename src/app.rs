@@ -782,7 +782,7 @@ impl App {
                         ui.add_space(6.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(10.0);
-                        ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ y WebAssembly sin ejecutar el archivo. Es un análisis básico y no descompila código.", "Identify ELF, PE, DOS MZ and WebAssembly headers without executing the file. This basic analysis does not decompile code."));
+                        ui.label(self.t("Identifica cabeceras ELF, PE, DOS MZ, WebAssembly, DEX y boot de Android sin ejecutar el archivo. No descompila código.", "Identify ELF, PE, DOS MZ, WebAssembly, DEX and Android boot headers without executing the file. It does not decompile code."));
                         ui.add_space(14.0);
                         if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
                             let request = self.t("Inspecciona el archivo /workspace/", "Inspect the file /workspace/");
@@ -802,6 +802,22 @@ impl App {
                         ui.add_space(14.0);
                         if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
                             let request = self.t("Busca la cadena [texto] en /workspace/", "Search for the string [text] in /workspace/");
+                            if !self.composer.trim().is_empty() { self.composer.push('\n'); }
+                            self.composer.push_str(request);
+                            self.view = View::Chat;
+                        }
+                    });
+                    ui.add_space(16.0);
+                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        ui.set_min_width((width - 38.0).max(80.0));
+                        ui.label(RichText::new(self.t("JavaScript y TypeScript", "JavaScript and TypeScript")).font(theme::semibold(px(15.0))).color(p.ink));
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(self.t("Inspirada en REA · análisis estático", "Inspired by REA · static analysis")).color(p.faint));
+                        ui.add_space(10.0);
+                        ui.label(self.t("Revisa package.json y busca indicios de importaciones y mapas de código. No ejecuta ni descompila el archivo.", "Inspect package.json and find import and source-map hints. It does not execute or decompile the file."));
+                        ui.add_space(14.0);
+                        if widgets::text_button(ui, &p, self.t("Usar en el chat", "Use in chat"), true, Some(ph::CHAT_CIRCLE)).clicked() {
+                            let request = self.t("Inspecciona el archivo JavaScript /workspace/", "Inspect the JavaScript file /workspace/");
                             if !self.composer.trim().is_empty() { self.composer.push('\n'); }
                             self.composer.push_str(request);
                             self.view = View::Chat;
@@ -1117,6 +1133,7 @@ impl App {
             "find" => ph::MAGNIFYING_GLASS,
             "inspect_binary" => ph::WRENCH,
             "search_binary_strings" => ph::MAGNIFYING_GLASS,
+            "inspect_javascript" => ph::FILE_CODE,
             "apply_patch" => ph::PENCIL_SIMPLE_LINE,
             "exec_command" => ph::TERMINAL_WINDOW,
             "update_plan" => ph::LIST_CHECKS,
@@ -1131,6 +1148,8 @@ impl App {
             ("inspect_binary", false) => "Binary inspection",
             ("search_binary_strings", true) => "Búsqueda de cadenas",
             ("search_binary_strings", false) => "String search",
+            ("inspect_javascript", true) => "Inspección de JavaScript",
+            ("inspect_javascript", false) => "JavaScript inspection",
             ("apply_patch", true) => "Edición",
             ("apply_patch", false) => "Edited",
             ("exec_command", true) => "Comando",

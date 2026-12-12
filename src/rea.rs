@@ -4,6 +4,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "rea_javascript.rs"]
+pub mod javascript;
+
 // REA src/domain/binaryContainer.ts and src/domain/dosMz.ts, MIT, morluto.
 fn has_elf_magic(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x7fELF")
@@ -77,6 +80,20 @@ pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
                 facts["sections"] = json!(u16le(&pe, 6));
             }
         }
+    } else if b.starts_with(b"ANDROID!") {
+        facts["format"] = json!("Android boot image");
+        facts["scope"] = json!("header signature only; contents not decoded");
+    } else if b.starts_with(b"VNDRBOOT") {
+        facts["format"] = json!("Android vendor boot image");
+        facts["scope"] = json!("header signature only; contents not decoded");
+    } else if b.len() >= 8
+        && &b[..4] == b"dex\n"
+        && b[4..7].iter().all(u8::is_ascii_digit)
+        && b[7] == 0
+    {
+        facts["format"] = json!("Android DEX");
+        facts["dex_version"] = json!(String::from_utf8_lossy(&b[4..7]));
+        facts["scope"] = json!("header signature only; bytecode not decoded");
     } else if b.starts_with(b"\0asm\x01\0\0\0") {
         facts["format"] = json!("WebAssembly");
     } else {
@@ -249,6 +266,23 @@ mod tests {
             let value: Value =
                 serde_json::from_str(&inspect(&p, "/workspace/program").unwrap()).unwrap();
             assert_eq!(value["format"], format);
+        }
+    }
+
+    #[test]
+    fn identifies_android_and_firmware_signatures() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("target");
+        for (bytes, format) in [
+            (&b"ANDROID!"[..], "Android boot image"),
+            (&b"VNDRBOOT"[..], "Android vendor boot image"),
+            (&b"dex\n035\0"[..], "Android DEX"),
+        ] {
+            std::fs::write(&p, bytes).unwrap();
+            let value: Value =
+                serde_json::from_str(&inspect(&p, "/workspace/target").unwrap()).unwrap();
+            assert_eq!(value["format"], format);
+            assert!(value["scope"].as_str().unwrap().contains("only"));
         }
     }
     #[cfg(windows)]
