@@ -507,6 +507,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                     continue;
                 }
                 let name = method_name(&bytes, header, index)?;
+                let identity = super::dex_refs::resolve(&bytes, header, "method", index);
                 let body = if code == 0 {
                     Value::Null
                 } else {
@@ -535,9 +536,12 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                         references.push(reference);
                     }
                 }
-                methods.push(
-                    json!({"class_index":class,"method_index":index,"name":name,"code":body}),
-                );
+                let mut method = json!({"class_index":class,"method_index":index,"name":name,"code":body});
+                match identity {
+                    Ok(value) => method["identity"] = value,
+                    Err(error) => method["identity_error"] = json!(error),
+                }
+                methods.push(method);
             }
         }
     }

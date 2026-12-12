@@ -79,12 +79,30 @@ pub(super) fn decode_string(bytes: &[u8]) -> Result<String, String> {
     if units.len() != length as usize { return Err("DEX string length mismatch".into()); }
     String::from_utf16(&units).map_err(|_| "DEX string has unpaired UTF-16 surrogates".into())
 }
-fn class_name(bytes: &[u8], header: &[u8], index: u16) -> Result<String, String> {
-    if u32::from(index) >= u32_at(header, 64)? {
+fn type_name(bytes: &[u8], header: &[u8], index: u32) -> Result<String, String> {
+    if index >= u32_at(header, 64)? {
         return Err("Type index out of bounds".into());
     }
-    let at = u32_at(header, 68)? as usize + usize::from(index) * 4;
+    let base = u32_at(header, 68)? as usize;
+    let at = (index as usize).checked_mul(4).and_then(|n| base.checked_add(n)).ok_or("Type offset overflow")?;
     text(bytes, header, u32_at(bytes, at)?)
+}
+
+fn prototype(bytes: &[u8], header: &[u8], index: u16) -> Result<Value, String> {
+    if u32::from(index) >= u32_at(header, 72)? { return Err("Prototype index out of bounds".into()); }
+    let at = (u32_at(header, 76)? as usize).checked_add(usize::from(index) * 12).ok_or("Prototype offset overflow")?;
+    let returns = type_name(bytes, header, u32_at(bytes, at + 4)?)?;
+    let offset = u32_at(bytes, at + 8)? as usize;
+    let mut parameters = Vec::new();
+    if offset != 0 {
+        let count = u32_at(bytes, offset)?;
+        if count > 64 { return Err("Prototype parameter count exceeds inspection limit".into()); }
+        for n in 0..count {
+            let entry = offset.checked_add(4).and_then(|p| p.checked_add(n as usize * 2)).ok_or("Parameter offset overflow")?;
+            parameters.push(type_name(bytes, header, u32::from(u16_at(bytes, entry)?))?);
+        }
+    }
+    Ok(json!({"parameters":parameters,"return_type":returns}))
 }
 pub fn resolve(bytes: &[u8], header: &[u8], kind: &str, index: u32) -> Result<Value, String> {
     match kind {
@@ -95,9 +113,22 @@ pub fn resolve(bytes: &[u8], header: &[u8], kind: &str, index: u32) -> Result<Va
                 return Err(format!("{kind} index out of bounds"));
             }
             let at = u32_at(header, offset_at)? as usize + index as usize * 8;
-            let owner = class_name(bytes, header, u16_at(bytes, at)?)?;
+            let owner = type_name(bytes, header, u32::from(u16_at(bytes, at)?))?;
             let name = text(bytes, header, u32_at(bytes, at + 4)?)?;
-            Ok(json!({"class":owner,"name":name}))
+            let mut result = json!({"class":owner,"name":name});
+            let detail = u16_at(bytes, at + 2)?;
+            if kind == "method" {
+                match prototype(bytes, header, detail) {
+                    Ok(value) => result["prototype"] = value,
+                    Err(error) => result["prototype_error"] = json!(error),
+                }
+            } else {
+                match type_name(bytes, header, u32::from(detail)) {
+                    Ok(value) => result["type"] = json!(value),
+                    Err(error) => result["type_error"] = json!(error),
+                }
+            }
+            Ok(result)
         }
         _ => Err("Unsupported reference kind".into()),
     }
@@ -127,5 +158,39 @@ mod tests {
         assert!(read_string(b"\x01\xf0\x9f\x98\x80\0").is_err());
         assert!(read_string(b"\x01\xc3\0").is_err());
         assert!(read_string(b"\x01A").is_err());
+    }
+
+    #[test]
+    fn resolves_method_prototypes_and_field_types() {
+        let mut bytes = vec![0u8; 320];
+        for (at, value) in [
+            (56, 4u32), (60, 112), (64, 3), (68, 128), (72, 1), (76, 140),
+            (80, 1), (84, 152), (88, 1), (92, 160),
+            (112, 200), (116, 215), (120, 220), (124, 225),
+            (128, 0), (132, 1), (136, 2), (144, 2), (148, 176),
+            (156, 3), (164, 3), (176, 2),
+        ] {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[154..156].copy_from_slice(&1u16.to_le_bytes());
+        bytes[180..182].copy_from_slice(&1u16.to_le_bytes());
+        bytes[182..184].copy_from_slice(&0u16.to_le_bytes());
+        bytes[200..211].copy_from_slice(b"\x09LExample;\0");
+        bytes[215..218].copy_from_slice(b"\x01I\0");
+        bytes[220..223].copy_from_slice(b"\x01V\0");
+        bytes[225..232].copy_from_slice(b"\x05store\0");
+        let header = bytes[..112].to_vec();
+        let method = resolve(&bytes, &header, "method", 0).unwrap();
+        assert_eq!(method["class"], "LExample;");
+        assert_eq!(method["name"], "store");
+        assert_eq!(method["prototype"]["parameters"], json!(["I", "LExample;"]));
+        assert_eq!(method["prototype"]["return_type"], "V");
+        assert_eq!(resolve(&bytes, &header, "field", 0).unwrap()["type"], "I");
+        bytes[176..180].copy_from_slice(&65u32.to_le_bytes());
+        let bounded = resolve(&bytes, &header, "method", 0).unwrap();
+        assert!(bounded["prototype_error"].as_str().unwrap().contains("limit"));
+        bytes[176..180].copy_from_slice(&1u32.to_le_bytes());
+        bytes[180..182].copy_from_slice(&99u16.to_le_bytes());
+        assert!(resolve(&bytes, &header, "method", 0).unwrap()["prototype_error"].as_str().unwrap().contains("bounds"));
     }
 }
