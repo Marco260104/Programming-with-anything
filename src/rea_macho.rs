@@ -42,6 +42,41 @@ fn u64at(bytes: &[u8], at: usize, little: bool) -> u64 {
     if little { u64::from_le_bytes(value) } else { u64::from_be_bytes(value) }
 }
 
+fn symbols(file: &mut (impl Read + Seek), size: u64, spec: [u32; 4], is_64: bool, little: bool) -> Result<Value, String> {
+    let [symoff, count, stroff, strsize] = spec;
+    let width = if is_64 { 16u64 } else { 12 };
+    if u64::from(symoff).checked_add(u64::from(count) * width).is_none_or(|end| end > size)
+        || u64::from(stroff).checked_add(u64::from(strsize)).is_none_or(|end| end > size) {
+        return Err("Mach-O symbol or string table exceeds file bounds".into());
+    }
+    let mut entries = Vec::new();
+    for index in 0..count.min(256) {
+        let mut item = [0u8; 16];
+        read(file, size, u64::from(symoff) + u64::from(index) * width, &mut item[..width as usize])?;
+        let name_index = u32at(&item, 0, little);
+        let kind = item[4];
+        let mut symbol = json!({"index":index,"type":format!("0x{kind:02x}"),"debug":kind & 0xe0 != 0,
+            "external":kind & 1 != 0,"private_external":kind & 0x10 != 0,"section_index":item[5],
+            "value":if is_64 { u64at(&item,8,little) } else { u64::from(u32at(&item,8,little)) }});
+        if name_index == 0 { symbol["name"] = json!(""); }
+        else if name_index >= strsize { symbol["name_error"] = json!("String index out of bounds"); }
+        else {
+            let mut name = vec![0; (strsize - name_index).min(512) as usize];
+            read(file, size, u64::from(stroff) + u64::from(name_index), &mut name)?;
+            match name.iter().position(|&b| b == 0) {
+                Some(end) => match std::str::from_utf8(&name[..end]) {
+                    Ok(text) => symbol["name"] = json!(text),
+                    Err(_) => symbol["name_error"] = json!("Symbol name is not UTF-8"),
+                },
+                None => symbol["name_error"] = json!("Symbol name is unterminated or exceeds limit"),
+            }
+        }
+        entries.push(symbol);
+    }
+    Ok(json!({"entries":entries,"total":count,"truncated":count>256,
+        "limitations":"Static symbol table only; names and values do not prove that code is reachable or executed."}))
+}
+
 pub fn inspect_universal(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
     let mut header = [0u8; 8];
     read(file, size, 0, &mut header)?;
@@ -101,6 +136,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
     let mut libraries = Vec::new();
     let mut entry = None;
     let mut encrypted = None;
+    let mut symbol_table = None;
     let mut offset = header_size;
     for _ in 0..commands.min(256) {
         let mut command = [0u8; 72];
@@ -108,7 +144,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
         read(file, size, offset, &mut command[..8])?;
         let kind = u32at(&command, 0, little);
         let length = u32at(&command, 4, little) as u64;
-        if length < 8 || length % 4 != 0 || offset.checked_add(length).is_none_or(|v| v > end) { return Err("Invalid Mach-O load command size".into()); }
+        if length < 8 || length % (if is_64 { 8 } else { 4 }) != 0 || offset.checked_add(length).is_none_or(|v| v > end) { return Err("Invalid Mach-O load command size".into()); }
         if kind == 1 || kind == 0x19 {
             let wide = kind == 0x19;
             let needed = if wide { 72 } else { 56 };
@@ -133,6 +169,11 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             let end = name.iter().position(|&b| b == 0).ok_or("Unterminated or oversized Mach-O library name")?;
             let path = std::str::from_utf8(&name[..end]).map_err(|_| "Invalid Mach-O library name")?;
             libraries.push(json!({"path":path,"weak":kind == 0x80000018,"reexport":kind == 0x8000001f,"upward":kind == 0x80000023}));
+        } else if kind == 2 {
+            if length < 24 { return Err("Truncated Mach-O symbol table command".into()); }
+            if symbol_table.is_some() { return Err("Duplicate Mach-O symbol table commands".into()); }
+            read(file, size, offset, &mut command[..24])?;
+            symbol_table = Some([u32at(&command,8,little),u32at(&command,12,little),u32at(&command,16,little),u32at(&command,20,little)]);
         } else if kind == 0x80000028 {
             if length < 24 { return Err("Truncated Mach-O entry command".into()); }
             read(file, size, offset, &mut command[..24])?;
@@ -145,10 +186,16 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
         offset += length;
     }
     if commands <= 256 && offset != end { return Err("Mach-O command count and size disagree".into()); }
-    let value: Value = json!({"path":display,"format":"Mach-O","size_bytes":size,"bits":if is_64 {64} else {32},"endianness":if little {"little"} else {"big"},
+    let mut value: Value = json!({"path":display,"format":"Mach-O","size_bytes":size,"bits":if is_64 {64} else {32},"endianness":if little {"little"} else {"big"},
         "machine":match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" },
         "file_type":u32at(&header,12,little),"load_command_count":commands,"truncated":commands>256,"segments":segments,"libraries":libraries,
-        "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static thin Mach-O headers only; symbols, code signatures, universal binaries and disassembly are not analyzed."});
+        "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static Mach-O headers and bounded symbols only; code signatures and disassembly are not analyzed."});
+    if let Some(spec) = symbol_table {
+        match symbols(file, size, spec, is_64, little) {
+            Ok(data) => value["symbols"] = data,
+            Err(error) => value["symbols_error"] = json!(error),
+        }
+    }
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
@@ -196,6 +243,27 @@ mod tests {
         assert_eq!(result["machine"], "x86");
         assert_eq!(result["endianness"], "big");
         assert_eq!(result["bits"], 32);
+    }
+
+    #[test]
+    fn reads_symbols_and_reports_invalid_names_and_tables() {
+        let mut bytes = vec![0u8; 104];
+        bytes[..4].copy_from_slice(&[0xcf,0xfa,0xed,0xfe]);
+        for (at, value) in [(4,0x0100000cu32),(16,1),(20,24),(32,2),(36,24),(40,56),(44,2),(48,88),(52,16),(56,1),(72,99)] {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[60] = 0x0f;
+        bytes[61] = 1;
+        bytes[64..72].copy_from_slice(&0x100000123u64.to_le_bytes());
+        bytes[89..96].copy_from_slice(b"_start\0");
+        let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap()).unwrap();
+        assert_eq!(result["symbols"]["entries"][0]["name"], "_start");
+        assert_eq!(result["symbols"]["entries"][0]["value"], 0x100000123u64);
+        assert_eq!(result["symbols"]["entries"][0]["external"], true);
+        assert_eq!(result["symbols"]["entries"][1]["name_error"], "String index out of bounds");
+        bytes[44..48].copy_from_slice(&u32::MAX.to_le_bytes());
+        let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap()).unwrap();
+        assert!(result["symbols_error"].as_str().unwrap().contains("bounds"));
     }
 
     #[test]
