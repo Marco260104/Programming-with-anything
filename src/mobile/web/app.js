@@ -1061,7 +1061,7 @@
       S.v = 0;
       S.cardKey = null; // forces the cards to redraw, even to none
       S.reply = '';
-      const copied = await copyText(r.prompt);
+      const copied = r.prompt ? await copyText(r.prompt) : false;
       toast(copied ? t('copied') : t('sent'));
       await loadState();
       await loadChat(true);

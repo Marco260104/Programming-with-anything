@@ -304,6 +304,26 @@ fn decode_action(name: &str, args: Value) -> ToolResult<Action> {
     .map_err(|error| format!("Invalid {name} arguments: {error}"))
 }
 
+pub fn rea_initial_action(request: &str) -> Option<Action> {
+    if !crate::exchange::mentions_rea(request) { return None; }
+    let paths = Regex::new(r#"(?i)(?:"(/workspace/[^"\r\n]+)"|`(/workspace/[^`\r\n]+)`|(/workspace/[^\s"`]+))"#).ok()?;
+    let mut candidates = Vec::new();
+    for captures in paths.captures_iter(request) {
+        let raw = (1..=3).find_map(|i| captures.get(i))?.as_str();
+        let path = if captures.get(3).is_some() { raw.trim_end_matches([',', ';', ':', ')']) } else { raw };
+        if !candidates.iter().any(|old: &&str| *old == path) { candidates.push(path); }
+    }
+    if candidates.len() != 1 { return None; }
+    let path = candidates[0];
+    let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None };
+    match ext.as_str() {
+        "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
+        "apk" | "dex" | "exe" | "dll" | "so" | "dylib" | "elf" | "wasm" | "bin" | "img" | "idmap" => Some(Action::InspectBinary(args)),
+        _ => None,
+    }
+}
+
 pub fn format_result(name: &str, content: &str) -> String {
     format!(
         "```programming-with-anything-result\n{{\"name\":{},\"content\":{}}}\n```",
@@ -1470,6 +1490,20 @@ mod tests {
 
     fn action(name: &str, arguments: Value) -> Action {
         decode_action(name, arguments).unwrap()
+    }
+
+    #[test]
+    fn rea_preinspection_requires_one_explicit_workspace_target() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("my app.exe"), b"MZexample").unwrap();
+        let action = rea_initial_action(r#"@rea inspecciona "/workspace/my app.exe""#).unwrap();
+        let result = execute(root.path(), &action, false).unwrap();
+        assert!(result.contains("MZ"));
+        assert!(rea_initial_action("@rea revisa la app").is_none());
+        assert!(rea_initial_action("inspecciona /workspace/app.exe").is_none());
+        assert!(rea_initial_action("@rea compara /workspace/a.exe y /workspace/b.exe").is_none());
+        assert!(rea_initial_action("@rea /workspace/../secret.exe").is_some_and(|a| execute(root.path(), &a, false).is_err()));
+        assert!(matches!(rea_initial_action("@rea /workspace/main.js"), Some(Action::InspectJavascript(_))));
     }
 
     #[test]
