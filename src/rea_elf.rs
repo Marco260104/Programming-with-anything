@@ -10,7 +10,7 @@ fn u16at(b: &[u8], n: usize, le: bool) -> u16 { let x = b[n..n+2].try_into().unw
 fn u32at(b: &[u8], n: usize, le: bool) -> u32 { let x = b[n..n+4].try_into().unwrap(); if le { u32::from_le_bytes(x) } else { u32::from_be_bytes(x) } }
 fn u64at(b: &[u8], n: usize, le: bool) -> u64 { let x = b[n..n+8].try_into().unwrap(); if le { u64::from_le_bytes(x) } else { u64::from_be_bytes(x) } }
 
-struct Segment { kind: u32, offset: u64, address: u64, file_size: u64 }
+struct Segment { kind: u32, offset: u64, address: u64, file_size: u64, executable: bool }
 
 fn dependencies(file: &mut (impl Read + Seek), size: u64, segments: &[Segment], wide: bool, le: bool) -> Result<Value, String> {
     let dynamic: Vec<_> = segments.iter().filter(|s| s.kind == 2).collect();
@@ -79,12 +79,33 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
             else { (u32at(&b,24,le),u64::from(u32at(&b,4,le)),u64::from(u32at(&b,8,le)),u64::from(u32at(&b,16,le)),u64::from(u32at(&b,20,le))) };
         output.push(json!({"index":index,"type":kind,"file_offset":offset,"file_size":file_size,"virtual_address":address,"memory_size":memory_size,
             "file_range_valid":offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":flags & 4 != 0,"writable":flags & 2 != 0,"executable":flags & 1 != 0}));
-        segments.push(Segment {kind,offset,address,file_size});
+        segments.push(Segment {kind,offset,address,file_size,executable: flags & 1 != 0});
     }
     let mut result = json!({"entry_point":entry,"program_header_count":count,"segments":output,"truncated":count>128,
-        "limitations":"Static program headers and bounded dynamic dependencies; symbols, relocations and code are not analyzed."});
+        "limitations":"Static program headers, bounded dependencies and entry-point instructions where supported; symbols and relocations are not analyzed."});
     if count > 128 { result["dependencies_error"] = json!("Program header limit prevents reliable dependency mapping"); }
     else { match dependencies(file,size,&segments,wide,le) { Ok(value)=>result["dependencies"]=value, Err(error)=>result["dependencies_error"]=json!(error) } }
+    let machine = u16at(&header,18,le);
+    if count <= 128 && entry != 0 && le && matches!((machine,wide), (3,false) | (62,true)) {
+        let decode = (|| -> Result<Value, String> {
+            let mut selected = None;
+            for segment in segments.iter().filter(|s| s.kind == 1) {
+                if entry < segment.address { continue; }
+                let delta = entry - segment.address;
+                if delta >= segment.file_size { continue; }
+                let offset = segment.offset.checked_add(delta).ok_or("ELF entry offset overflow")?;
+                if offset >= size { continue; }
+                if selected.replace((segment, delta, offset)).is_some() { return Err("Ambiguous ELF entry mapping".into()); }
+            }
+            let (segment, delta, offset) = selected.ok_or("ELF entry point is not file-backed")?;
+            if !segment.executable { return Err("ELF entry segment is not executable".into()); }
+            let available = (segment.file_size - delta).min(size - offset).min(256);
+            let mut bytes = vec![0u8; available as usize];
+            read(file,size,offset,&mut bytes)?;
+            Ok(super::x86::disassemble(&bytes, if wide {64} else {32}, entry))
+        })();
+        match decode { Ok(value)=>result["entry_disassembly"]=value, Err(error)=>result["entry_disassembly_error"]=json!(error) }
+    }
     Ok(result)
 }
 
@@ -97,7 +118,8 @@ mod tests {
     fn reads_elf64_load_segments_and_dynamic_dependencies() {
         let mut bytes = vec![0u8; 512];
         bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
-        bytes[24..32].copy_from_slice(&0x1010u64.to_le_bytes());
+        bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
+        bytes[24..32].copy_from_slice(&0x1140u64.to_le_bytes());
         bytes[32..40].copy_from_slice(&64u64.to_le_bytes());
         bytes[54..56].copy_from_slice(&56u16.to_le_bytes());
         bytes[56..58].copy_from_slice(&2u16.to_le_bytes());
@@ -113,15 +135,31 @@ mod tests {
             bytes[at..at+8].copy_from_slice(&value.to_le_bytes());
         }
         bytes[288..300].copy_from_slice(b"\0libc.so.6\0\0");
+        bytes[320..325].copy_from_slice(&[0x55,0x48,0x89,0xe5,0xc3]);
         let result = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
-        assert_eq!(result["entry_point"], 0x1010);
+        assert_eq!(result["entry_point"], 0x1140);
         assert_eq!(result["segments"][0]["executable"], true);
         assert_eq!(result["dependencies"]["libraries"][0], "libc.so.6");
+        assert_eq!(result["entry_disassembly"]["instructions"][0]["instruction"], "push rbp");
+        assert_eq!(result["entry_disassembly"]["stop_reason"], "control_flow_boundary");
         let project = tempfile::tempdir().unwrap();
         std::fs::write(project.path().join("app"), &bytes).unwrap();
         let action = crate::actions::rea_initial_action("@rea /workspace/app examina dependencias").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
-        assert!(ok && output.contains("libc.so.6"), "{output}");
+        assert!(ok && output.contains("libc.so.6") && output.contains("push rbp"), "{output}");
+        bytes[68..72].copy_from_slice(&4u32.to_le_bytes());
+        let non_executable = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(non_executable["entry_disassembly_error"].as_str().unwrap().contains("not executable"));
+        bytes[68..72].copy_from_slice(&5u32.to_le_bytes());
+        bytes[120..124].copy_from_slice(&1u32.to_le_bytes());
+        bytes[128..136].copy_from_slice(&0u64.to_le_bytes());
+        bytes[136..144].copy_from_slice(&0x1000u64.to_le_bytes());
+        bytes[152..160].copy_from_slice(&512u64.to_le_bytes());
+        let overlap = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(overlap["entry_disassembly_error"].as_str().unwrap().contains("Ambiguous"));
+        bytes[120..124].copy_from_slice(&2u32.to_le_bytes());
+        bytes[128..136].copy_from_slice(&200u64.to_le_bytes());
+        bytes[152..160].copy_from_slice(&64u64.to_le_bytes());
         bytes[208..216].copy_from_slice(&40u64.to_le_bytes());
         let bad = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert!(bad["dependencies_error"].as_str().unwrap().contains("bounds"));
