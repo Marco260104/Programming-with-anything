@@ -85,6 +85,13 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         let mappings = &snapshot["manifest_mappings"];
         if let Some(rows) = mappings["matches"].as_array() {
             lines.push(format!("idmap · {}", rows.len()));
+            for map in mappings["maps"].as_array().into_iter().flatten() {
+                let status = map["status"].as_str()?;
+                if status.starts_with("target_") {
+                    let marker = if status == "target_crc_unavailable" { "?" } else { "≠" };
+                    lines.push(format!("CRC {marker} · {}", map["overlay"].as_str()?));
+                }
+            }
             for row in rows.iter().take(8) {
                 let target = row["mapping"]["overlay_id"].as_str().unwrap_or("inline");
                 lines.push(format!("#{} · {} → {target}", row["priority_rank"].as_u64()?, row["resource"].as_str()?));

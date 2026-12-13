@@ -121,9 +121,24 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
                 continue;
             }
         };
+        let crc = &manifest["idmap_crc"];
+        let problem = if !crc["computed"].is_string() {
+            Some("target_crc_unavailable")
+        } else if crc["manifest_matches"] != true || crc["table_matches"] != true {
+            Some("target_zip_crc_mismatch")
+        } else if map["target_crc"] != crc["computed"] {
+            Some("target_crc_mismatch")
+        } else {
+            None
+        };
+        if let Some(status) = problem {
+            partial = true;
+            coverage.push(json!({"overlay":name,"status":status,"expected":map["target_crc"]}));
+            continue;
+        }
         let body = &map["body"];
         partial |= body["truncated"] == true;
-        coverage.push(json!({"overlay":name,"status":"parsed","truncated":body["truncated"]}));
+        coverage.push(json!({"overlay":name,"status":"parsed","target_crc_match":true,"truncated":body["truncated"]}));
         for field in ["target_mappings", "inline_values"] {
             for row in body[field].as_array().into_iter().flatten() {
                 let Some(id) = row["target_id"].as_str().filter(|id| ids.contains(id)) else {
@@ -141,7 +156,7 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
     }
     snapshot["manifest_mappings"] = json!({
         "maps":coverage,"matches":matches,"partial":partial,
-        "scope":"Ordered candidates by snapshot rank. Association by local filename only. APK CRCs, configuration applicability and effective values are unverified."
+        "scope":"Ordered candidates by snapshot rank. Target CRC matched. Overlay APK identity, configuration applicability and effective values remain unverified."
     });
 }
 
@@ -219,7 +234,7 @@ fn maps_only_enabled_manifest_resources_in_snapshot_order() {
         std::fs::write(folder.join(format!("{name}.idmap")), bytes).unwrap();
     }
     let run = || {
-        let input = json!({"format":"APK (ZIP directory)","manifest":{"elements":[{"element":"manifest","attributes":{"package":"org.notes"}},
+        let input = json!({"format":"APK (ZIP directory)","manifest":{"idmap_crc":{"computed":"0x00000001","manifest_matches":true,"table_matches":true},"elements":[{"element":"manifest","attributes":{"package":"org.notes"}},
             {"resource_references":[{"id":"0x7f010001"}]}]}});
         let resolved = ws.resolve("/workspace/Notes.apk").unwrap();
         let result = attach(&ws, &resolved, input.to_string()).unwrap();
@@ -235,6 +250,12 @@ fn maps_only_enabled_manifest_resources_in_snapshot_order() {
     assert_eq!(result["matches"][0]["mapping"]["overlay_id"], "0x7f020002");
     assert_eq!(result["matches"][1]["overlay"], "low");
     assert_eq!(result["partial"], false);
+    let mut stale = std::fs::read(folder.join("high.idmap")).unwrap();
+    stale[8] ^= 1;
+    std::fs::write(folder.join("high.idmap"), stale).unwrap();
+    let stale_result = run();
+    assert_eq!(stale_result["maps"][0]["status"], "target_crc_mismatch");
+    assert_eq!(stale_result["matches"].as_array().unwrap().len(), 1);
     std::fs::write(folder.join("high.idmap"), b"bad").unwrap();
     let result = run();
     assert_eq!(result["partial"], true);

@@ -498,6 +498,8 @@ pub fn apk_with_options(
     let mut dex_count = 0usize;
     let mut manifest = false;
     let mut manifest_details = Value::Null;
+    let mut manifest_crc = None;
+    let mut table_crc = None;
     let mut resources_entry: Option<Vec<u8>> = None;
     let mut dex_entries = Vec::new();
     let mut dex_names = std::collections::HashSet::new();
@@ -532,7 +534,10 @@ pub fn apk_with_options(
                 &name,
                 1024 * 1024,
             )
-            .and_then(|bytes| super::manifest::parse(&bytes))
+            .and_then(|bytes| {
+                manifest_crc = Some((le32(&directory, cursor + 16), crc32(&bytes)));
+                super::manifest::parse(&bytes)
+            })
             {
                 Ok(value) => value,
                 Err(error) => json!({"error":error}),
@@ -612,13 +617,15 @@ pub fn apk_with_options(
         let tables_result = (|| -> Result<Vec<Vec<u8>>, String> {
             let mut tables = Vec::new();
             if let Some(entry) = resources_entry {
-                tables.push(zip_entry(
+                let bytes = zip_entry(
                     file,
                     &entry,
                     central_offset,
                     "resources.arsc",
                     8 * 1024 * 1024,
-                )?);
+                )?;
+                table_crc = Some((le32(&entry, 16), crc32(&bytes)));
+                tables.push(bytes);
             }
             for path in resource_apks {
                 tables.push(resource_archive(path)?);
@@ -647,6 +654,14 @@ pub fn apk_with_options(
             }
             Err(error) => manifest_details["resource_resolution"] = json!({"error":error}),
         }
+    }
+    if let (Some((man, actual_man)), Some((arsc, actual_arsc))) = (manifest_crc, table_crc) {
+        manifest_details["idmap_crc"] = json!({
+            "declared": format!("0x{:08x}", man ^ arsc),
+            "computed": format!("0x{:08x}", actual_man ^ actual_arsc),
+            "manifest_matches": man == actual_man,
+            "table_matches": arsc == actual_arsc,
+        });
     }
     let mut budget = ArchiveBudget::new();
     if let Some((index, Some(target))) = method {
@@ -701,6 +716,12 @@ pub fn apk_with_options(
         });
     }
     serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries are streamed sequentially to temporary storage (128 MiB each, 256 MiB combined). Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = flate2::Crc::new();
+    crc.update(bytes);
+    crc.sum()
 }
 
 fn crc_comparison(expected: u32, computed: u32) -> Value {
@@ -1037,6 +1058,7 @@ mod tests {
             let mut local = [0u8; 30];
             local[..4].copy_from_slice(b"PK\x03\x04");
             local[8..10].copy_from_slice(&8u16.to_le_bytes());
+            local[14..18].copy_from_slice(&crc32(data).to_le_bytes());
             local[26..28].copy_from_slice(&(name.len() as u16).to_le_bytes());
             zip.extend(local);
             zip.extend(name.as_bytes());
@@ -1044,6 +1066,7 @@ mod tests {
             let mut central = [0u8; 46];
             central[..4].copy_from_slice(b"PK\x01\x02");
             central[10..12].copy_from_slice(&8u16.to_le_bytes());
+            central[16..20].copy_from_slice(&crc32(data).to_le_bytes());
             central[20..24].copy_from_slice(&(compressed.len() as u32).to_le_bytes());
             central[24..28].copy_from_slice(&(data.len() as u32).to_le_bytes());
             central[28..30].copy_from_slice(&(name.len() as u16).to_le_bytes());
@@ -1113,6 +1136,32 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn apk_idmap_crc_checks_entries_individually_even_when_xor_is_unchanged() {
+        let manifest = super::super::manifest::sample_manifest();
+        let table = super::super::resources::sample_table();
+        let expected = format!("0x{:08x}", crc32(&manifest) ^ crc32(&table));
+        let mut zip = sample_zip(&[("AndroidManifest.xml", manifest), ("resources.arsc", table)]);
+        let inspect = |zip: &[u8]| {
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(zip).unwrap();
+            let output = apk(&mut file, zip.len() as u64, "Notes.apk").unwrap();
+            let value: Value = serde_json::from_str(&output).unwrap();
+            value["manifest"]["idmap_crc"].clone()
+        };
+        let valid = inspect(&zip);
+        assert_eq!(valid["computed"], expected);
+        assert_eq!(valid["manifest_matches"], true);
+        assert_eq!(valid["table_matches"], true);
+        let directory = le32(&zip,zip.len()-6) as usize;
+        zip[directory+16] ^= 1;
+        zip[directory+46+"AndroidManifest.xml".len()+16] ^= 1;
+        let invalid = inspect(&zip);
+        assert_eq!(invalid["declared"], expected);
+        assert_eq!(invalid["manifest_matches"], false);
+        assert_eq!(invalid["table_matches"], false);
     }
 
     #[test]
