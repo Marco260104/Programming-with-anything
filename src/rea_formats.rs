@@ -703,6 +703,11 @@ pub fn apk_with_options(
     serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries are streamed sequentially to temporary storage (128 MiB each, 256 MiB combined). Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
 }
 
+fn crc_comparison(expected: u32, computed: u32) -> Value {
+    let status = if expected == computed { "match" } else { "mismatch" };
+    json!({"expected":format!("{expected:08x}"),"computed":format!("{computed:08x}"),"status":status})
+}
+
 pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, String> {
     if size < 64 {
         return Err("Truncated U-Boot uImage header.".into());
@@ -714,7 +719,35 @@ pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, Strin
         return Err("uImage payload extends beyond the file.".into());
     }
     let name_end = header[32..64].iter().position(|&b| b == 0).unwrap_or(32);
-    serde_json::to_string_pretty(&json!({"path":display,"format":"U-Boot legacy uImage","name":String::from_utf8_lossy(&header[32..32+name_end]),"payload_size_bytes":payload,"load_address":be32(&header,16),"entry_address":be32(&header,20),"os_id":header[28],"architecture_id":header[29],"type_id":header[30],"compression_id":header[31],"limitations":"Header only; CRCs and payload contents are not verified or extracted."})).map_err(|e| e.to_string())
+    let expected_header = be32(&header, 4);
+    header[4..8].fill(0);
+    let mut crc = flate2::Crc::new();
+    crc.update(&header);
+    let header_crc = crc_comparison(expected_header, crc.sum());
+    let expected_data = be32(&header, 24);
+    let payload_crc = if payload <= 128 * 1024 * 1024 {
+        let mut crc = flate2::Crc::new();
+        let mut remaining = payload as usize;
+        let mut buffer = vec![0; remaining.min(64 * 1024)];
+        while remaining != 0 {
+            let n = remaining.min(buffer.len());
+            file.read_exact(&mut buffer[..n]).map_err(|e| e.to_string())?;
+            crc.update(&buffer[..n]);
+            remaining -= n;
+        }
+        crc_comparison(expected_data, crc.sum())
+    } else {
+        json!({"expected":format!("{expected_data:08x}"),"status":"skipped_size_limit"})
+    };
+    serde_json::to_string_pretty(&json!({
+        "path":display,"format":"U-Boot legacy uImage",
+        "name":String::from_utf8_lossy(&header[32..32+name_end]),
+        "payload_size_bytes":payload,"trailing_bytes":size - 64 - u64::from(payload),
+        "header_crc32":header_crc,"payload_crc32":payload_crc,
+        "load_address":be32(&header,16),"entry_address":be32(&header,20),
+        "os_id":header[28],"architecture_id":header[29],"type_id":header[30],"compression_id":header[31],
+        "limitations":"CRC32 checks cover the header and up to 128 MiB of declared payload. Larger payloads are skipped. No signature validation or extraction."
+    })).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1352,6 +1385,71 @@ mod tests {
         let card = crate::rea::method_view::preview("inspect_binary", &result.to_string()).unwrap();
         assert!(card.android);
         assert_eq!(card.title, "APK · org.example");
+    }
+
+    #[test]
+    fn uimage_chat_checks_independent_crcs_and_excludes_padding() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.bin");
+        let mut data = vec![0u8; 64];
+        data[..4].copy_from_slice(&[0x27, 0x05, 0x19, 0x56]);
+        data[12..16].copy_from_slice(&9u32.to_be_bytes());
+        data[24..28].copy_from_slice(&0xcbf43926u32.to_be_bytes());
+        let mut crc = flate2::Crc::new();
+        crc.update(&data);
+        data[4..8].copy_from_slice(&crc.sum().to_be_bytes());
+        data.extend_from_slice(b"123456789pad");
+        let inspect = |data: &[u8]| {
+            std::fs::write(&path, data).unwrap();
+            let action = crate::actions::rea_initial_action("@rea /workspace/notes.bin").unwrap();
+            let (ok, output) = crate::flow::run_step(dir.path(), &action);
+            assert!(ok, "{output}");
+            let report: Value = serde_json::from_str(&output).unwrap();
+            let view = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+            assert!(view.firmware && view.text.contains("cbf43926"));
+            report
+        };
+        let good = inspect(&data);
+        assert_eq!(good["trailing_bytes"], 3);
+        assert_eq!(good["header_crc32"]["status"], "match");
+        assert_eq!(good["payload_crc32"]["status"], "match");
+        data[64] ^= 1;
+        let bad = inspect(&data);
+        assert_eq!(bad["header_crc32"]["status"], "match");
+        assert_eq!(bad["payload_crc32"]["status"], "mismatch");
+        data[64] ^= 1;
+        data[32] ^= 1;
+        let bad = inspect(&data);
+        assert_eq!(bad["header_crc32"]["status"], "mismatch");
+        assert_eq!(bad["payload_crc32"]["status"], "match");
+    }
+
+    #[test]
+    fn uimage_crc_spans_multiple_read_buffers() {
+        let mut file = tempfile::tempfile().unwrap();
+        let payload = vec![0x61; 131073];
+        let mut header = [0u8; 64];
+        header[..4].copy_from_slice(&[0x27, 0x05, 0x19, 0x56]);
+        header[12..16].copy_from_slice(&(payload.len() as u32).to_be_bytes());
+        header[24..28].copy_from_slice(&0xcea419beu32.to_be_bytes());
+        file.write_all(&header).unwrap();
+        file.write_all(&payload).unwrap();
+        let output = uimage(&mut file, payload.len() as u64 + 64, "large.bin").unwrap();
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["payload_crc32"]["status"], "match");
+    }
+
+    #[test]
+    fn uimage_skips_oversized_payload_without_reading_it() {
+        let mut file = tempfile::tempfile().unwrap();
+        let mut header = [0u8;64];
+        let size = 128u32 * 1024 * 1024 + 1;
+        header[12..16].copy_from_slice(&size.to_be_bytes());
+        file.write_all(&header).unwrap();
+        let output = uimage(&mut file, u64::from(size) + 64, "large.bin").unwrap();
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["payload_crc32"]["status"], "skipped_size_limit");
+        assert!(crate::rea::method_view::preview("inspect_binary", &output).unwrap().partial);
     }
 
     #[test]

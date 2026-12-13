@@ -13,6 +13,7 @@
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
+    reaFirmware: ['Firmware · CRC32 sin verificación de firma', 'Firmware · CRC32 without signature verification'],
     reaLinux: ['Lanzador de Linux', 'Linux launcher'],
     reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
     reaInspectApp: ['Inspeccionar app', 'Inspect app'],
@@ -1013,7 +1014,7 @@
           const view = m.method_view;
           const panel = el('section', 'rea-preview');
           const row = el('div', 'rea-preview-head');
-          const kind = t(view.desktop_entry ? 'reaLinux' : view.windows_metadata ? 'reaWindows' : view.android ? 'reaAndroid' : view.bundle ? 'reaBundle' : view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          const kind = t(view.firmware ? 'reaFirmware' : view.desktop_entry ? 'reaLinux' : view.windows_metadata ? 'reaWindows' : view.android ? 'reaAndroid' : view.bundle ? 'reaBundle' : view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));

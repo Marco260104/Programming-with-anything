@@ -12,6 +12,7 @@ pub struct Preview {
     pub android: bool,
     pub windows_metadata: bool,
     pub desktop_entry: bool,
+    pub firmware: bool,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
@@ -65,7 +66,7 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     }
     lines.extend(permissions.into_iter().map(|name| format!("• {name}")));
     Some(Preview {
-        title, text: lines.join("\n"), bundle: false, android: true, desktop_entry: false, windows_metadata: false, partial,
+        title, text: lines.join("\n"), bundle: false, android: true, firmware: false, desktop_entry: false, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -101,7 +102,7 @@ fn apple_preview(report: &Value) -> Option<Preview> {
         sections.push(lines.join("\n"));
     }
     Some(Preview {
-        title: title?, text: sections.join("\n\n"), bundle: true, android: false, desktop_entry: false, windows_metadata: false, partial,
+        title: title?, text: sections.join("\n\n"), bundle: true, android: false, firmware: false, desktop_entry: false, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -134,7 +135,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, bundle:false, android:false, desktop_entry: false, windows_metadata:false, register_code:None, targets:Vec::new(),
+            pseudo:false, source:true, native:false, bundle:false, android:false, firmware: false, desktop_entry: false, windows_metadata:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
     if name == "inspect_binary" && content.len() <= 65536 && content.contains("\"Linux desktop entry\"") {
@@ -150,7 +151,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if lines.is_empty() { lines.push(report["path"].as_str()?.to_owned()); }
             return Some(Preview {
                 title: format!("Linux · {}", entry["Name"].as_str()?), text: lines.join("\n"),
-                desktop_entry: true, windows_metadata: false, bundle: false, android: false,
+                firmware: false, desktop_entry: true, windows_metadata: false, bundle: false, android: false,
                 partial: report["local_candidate"].is_null(), source: false, native: false,
                 pseudo: false, references: None, register_code: None, targets: Vec::new(),
             });
@@ -158,6 +159,31 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     }
     if name != "inspect_binary" {
         return None;
+    }
+    if content.len() <= 8192 && content.contains("\"U-Boot legacy uImage\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "U-Boot legacy uImage" {
+            let name: String = report["name"].as_str()?.chars().filter(|c| !c.is_control()).collect();
+            let mut lines = vec![format!("uImage · {} B", report["payload_size_bytes"].as_u64()?)];
+            let mut partial = false;
+            for (key, label) in [("header_crc32", "Header"), ("payload_crc32", "Payload")] {
+                let crc = &report[key];
+                let expected = crc["expected"].as_str()?;
+                let check = match crc["status"].as_str()? {
+                    "match" => format!("✓ {expected}"),
+                    "mismatch" => format!("✗ {expected} ≠ {}", crc["computed"].as_str()?),
+                    "skipped_size_limit" => { partial = true; format!("— >128 MiB ({expected})") }
+                    _ => return None,
+                };
+                lines.push(format!("{label} CRC32 · {check}"));
+            }
+            return Some(Preview {
+                title: if name.is_empty() { "U-Boot".into() } else { format!("U-Boot · {name}") },
+                text: lines.join("\n"), firmware: true, desktop_entry: false, windows_metadata: false,
+                bundle: false, android: false, partial, source: false, native: false,
+                pseudo: false, references: None, register_code: None, targets: Vec::new(),
+            });
+        }
     }
     if content.len() <= 512 * 1024 && content.contains("\"APK (ZIP directory)\"") {
         let report: Value = serde_json::from_str(content).ok()?;
@@ -185,7 +211,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
                 .iter().filter_map(|key| info[*key].as_str().map(|value| format!("{key} · {value}")))
                 .collect::<Vec<_>>();
             return Some(Preview {
-                title: identity, text: lines.join("\n"), desktop_entry: false, windows_metadata: true, bundle: false,
+                title: identity, text: lines.join("\n"), firmware: false, desktop_entry: false, windows_metadata: true, bundle: false,
                 android: false, partial: false, source: false, native: false, pseudo: false,
                 references: None, register_code: None, targets: Vec::new(),
             });
@@ -246,7 +272,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: false,
-        bundle: false, android: false, desktop_entry: false, windows_metadata: false,
+        bundle: false, android: false, firmware: false, desktop_entry: false, windows_metadata: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -340,7 +366,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: true,
-        bundle: false, android: false, desktop_entry: false, windows_metadata: false,
+        bundle: false, android: false, firmware: false, desktop_entry: false, windows_metadata: false,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))
