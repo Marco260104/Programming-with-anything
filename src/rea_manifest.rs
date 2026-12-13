@@ -1,5 +1,8 @@
 use serde_json::{Value, json};
 
+#[path = "rea_launcher.rs"]
+mod launcher;
+
 fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
     Ok(u16::from_le_bytes(
         b.get(at..at + 2)
@@ -105,6 +108,7 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
     }
     let mut strings = None;
     let mut elements = Vec::new();
+    let mut launchers = launcher::Launchers::default();
     let mut seen = 0usize;
     let mut pos = 8usize;
     while pos < bytes.len() {
@@ -120,6 +124,12 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
                 return Err("Duplicate string pool".into());
             }
             strings = Some(pool(chunk)?);
+        }
+        if kind == 0x103 {
+            if header != 16 || size < 24 {
+                return Err("Invalid XML end element".into());
+            }
+            launchers.end(u32_at(chunk, 20)?)?;
         }
         if kind == 0x102 {
             if header < 16 || size < 36 {
@@ -167,6 +177,7 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
                 };
                 attrs.insert(key.to_owned(), value);
             }
+            launchers.start(u32_at(chunk, 20)?, name, &attrs)?;
             seen += 1;
             if elements.len() < 100 {
                 elements.push(
@@ -180,7 +191,7 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
         return Err("Missing binary XML string pool".into());
     }
     Ok(
-        json!({"format":"Android binary XML","elements":elements,"element_count":seen,"truncated":seen > 100,"limitations":"Static attributes only; resource resolution is reported separately and APK authenticity is not verified."}),
+        json!({"format":"Android binary XML","launchers":launchers.finish(),"elements":elements,"element_count":seen,"truncated":seen > 100,"limitations":"Static attributes only; resource resolution is reported separately and APK authenticity is not verified."}),
     )
 }
 
@@ -195,30 +206,7 @@ pub(crate) fn sample_xml(overlay: bool) -> Vec<u8> {
     if overlay {
         strings.extend(["overlay", "targetPackage", "org.notes"]);
     }
-    let mut pool_data = Vec::new();
-    let mut offsets = Vec::new();
-    for value in strings {
-        offsets.push(pool_data.len() as u32);
-        pool_data.push(value.len() as u8);
-        pool_data.push(value.len() as u8);
-        pool_data.extend_from_slice(value.as_bytes());
-        pool_data.push(0);
-    }
-    while pool_data.len() % 4 != 0 {
-        pool_data.push(0);
-    }
-    let pool_size = 28 + 4 * offsets.len() + pool_data.len();
-    let mut pool = vec![0u8; 28];
-    pool[0..2].copy_from_slice(&1u16.to_le_bytes());
-    pool[2..4].copy_from_slice(&28u16.to_le_bytes());
-    pool[4..8].copy_from_slice(&(pool_size as u32).to_le_bytes());
-    pool[8..12].copy_from_slice(&(offsets.len() as u32).to_le_bytes());
-    pool[16..20].copy_from_slice(&0x100u32.to_le_bytes());
-    pool[20..24].copy_from_slice(&(28u32 + 4 * offsets.len() as u32).to_le_bytes());
-    for offset in offsets {
-        pool.extend_from_slice(&offset.to_le_bytes());
-    }
-    pool.extend(pool_data);
+    let pool = sample_pool(strings);
     let mut element = vec![0u8; 56];
     element[0..2].copy_from_slice(&0x102u16.to_le_bytes());
     element[2..4].copy_from_slice(&16u16.to_le_bytes());
@@ -249,8 +237,95 @@ pub(crate) fn sample_xml(overlay: bool) -> Vec<u8> {
 }
 
 #[cfg(test)]
+fn sample_pool(strings: Vec<&str>) -> Vec<u8> {
+    let mut pool_data = Vec::new();
+    let mut offsets = Vec::new();
+    for value in strings {
+        offsets.push(pool_data.len() as u32);
+        pool_data.push(value.len() as u8);
+        pool_data.push(value.len() as u8);
+        pool_data.extend_from_slice(value.as_bytes());
+        pool_data.push(0);
+    }
+    while pool_data.len() % 4 != 0 {
+        pool_data.push(0);
+    }
+    let pool_size = 28 + 4 * offsets.len() + pool_data.len();
+    let mut pool = vec![0u8; 28];
+    pool[0..2].copy_from_slice(&1u16.to_le_bytes());
+    pool[2..4].copy_from_slice(&28u16.to_le_bytes());
+    pool[4..8].copy_from_slice(&(pool_size as u32).to_le_bytes());
+    pool[8..12].copy_from_slice(&(offsets.len() as u32).to_le_bytes());
+    pool[16..20].copy_from_slice(&0x100u32.to_le_bytes());
+    pool[20..24].copy_from_slice(&(28u32 + 4 * offsets.len() as u32).to_le_bytes());
+    for offset in offsets {
+        pool.extend_from_slice(&offset.to_le_bytes());
+    }
+    pool.extend(pool_data);
+    pool
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reads_launcher_alias_beyond_summary_without_combining_filters() {
+        let mut xml = vec![3, 0, 8, 0, 0, 0, 0, 0];
+        xml.extend(sample_pool(vec!["manifest", "package", "org.notes", "application",
+            "activity-alias", "name", ".Icon", "targetActivity", "Editor", "intent-filter",
+            "action", "android.intent.action.MAIN", "category", "android.intent.category.LAUNCHER",
+            "android.intent.category.LEANBACK_LAUNCHER", "meta-data"]));
+        fn start(xml: &mut Vec<u8>, tag: u32, attrs: &[(u32, u32)]) {
+            let size = 36 + attrs.len() * 20;
+            let mut chunk = vec![0; size];
+            chunk[..4].copy_from_slice(&[2, 1, 16, 0]);
+            chunk[4..8].copy_from_slice(&(size as u32).to_le_bytes());
+            chunk[20..24].copy_from_slice(&tag.to_le_bytes());
+            chunk[24..28].copy_from_slice(&[20, 0, 20, 0]);
+            chunk[28] = attrs.len() as u8;
+            for (attr, (key, value)) in chunk[36..].chunks_exact_mut(20).zip(attrs) {
+                attr[4..8].copy_from_slice(&key.to_le_bytes());
+                attr[8..12].copy_from_slice(&value.to_le_bytes());
+                attr[12..16].copy_from_slice(&[8, 0, 0, 3]);
+                attr[16..20].copy_from_slice(&value.to_le_bytes());
+            }
+            xml.extend(chunk);
+        }
+        fn end(xml: &mut Vec<u8>, tag: u32) {
+            xml.extend([3, 1, 16, 0, 24, 0, 0, 0]);
+            xml.extend([0; 12]);
+            xml.extend(tag.to_le_bytes());
+        }
+        start(&mut xml, 0, &[(1, 2)]);
+        start(&mut xml, 3, &[]);
+        for _ in 0..101 {
+            start(&mut xml, 15, &[]);
+            end(&mut xml, 15);
+        }
+        start(&mut xml, 4, &[(5, 6), (7, 8)]);
+        for filter in [vec![(10, 11)], vec![(12, 13)], vec![(12, 14), (10, 11)]] {
+            start(&mut xml, 9, &[]);
+            for (tag, value) in filter {
+                start(&mut xml, tag, &[(5, value)]);
+                end(&mut xml, tag);
+            }
+            end(&mut xml, 9);
+        }
+        for tag in [4, 3, 0] { end(&mut xml, tag); }
+        let len = xml.len();
+        xml[4..8].copy_from_slice(&(len as u32).to_le_bytes());
+        let manifest = parse(&xml).unwrap();
+        assert_eq!(manifest["truncated"], true);
+        assert_eq!(manifest["launchers"]["entries"], json!([{
+            "component":"org.notes.Icon","activity":"org.notes.Editor","launcher":false,"leanback":true
+        }]));
+        let report = json!({"format":"APK (ZIP directory)","manifest":manifest});
+        let card = crate::rea::method_view::preview("inspect_binary", &report.to_string()).unwrap();
+        assert!(card.text.contains("MAIN TV · org.notes.Icon → org.notes.Editor"));
+        xml[len - 4] = 3;
+        assert!(parse(&xml).is_err());
+    }
+
     #[test]
     fn parses_manifest_attributes_and_rejects_truncation() {
         let sample = sample_manifest();

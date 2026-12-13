@@ -76,6 +76,21 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         }
     }
     if let Some(count) = report["dex_entry_count"].as_u64() { lines.push(format!("DEX · {count}")); }
+    let launchers = &manifest["launchers"];
+    if let Some(entries) = launchers["entries"].as_array() {
+        partial |= entries.len() > 4 || launchers["truncated"] == true || launchers["status"] != "parsed";
+        for entry in entries.iter().take(4) {
+            let component = entry["component"].as_str()?;
+            let activity = entry["activity"].as_str()?;
+            let kind = match (entry["launcher"] == true, entry["leanback"] == true) {
+                (true, true) => "MAIN + TV",
+                (false, true) => "MAIN TV",
+                _ => "MAIN",
+            };
+            let alias = if component == activity { String::new() } else { format!("{component} → ") };
+            lines.push(format!("{kind} · {alias}{activity}"));
+        }
+    }
     let snapshot = &report["overlay_snapshot"];
     if let Some(enabled) = snapshot["enabled_highest_first"].as_array() {
         lines.push(format!("RRO · {} · ↓", snapshot["enabled_count"].as_u64()?));
