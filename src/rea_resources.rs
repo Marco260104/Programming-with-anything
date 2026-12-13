@@ -376,7 +376,8 @@ pub fn resolve_tables_mapped(
         }
     }
     let mut selected_values = values.clone();
-    let mut selection_incomplete = !truncated_variants.is_empty();
+    let mut incomplete = truncated_variants.clone();
+    let mut regional = HashSet::new();
     if let Some(config) = resource_config_hex {
         for (&id, list) in &variants {
             if list.iter().any(|item| {
@@ -384,9 +385,15 @@ pub fn resolve_tables_mapped(
                     .as_str()
                     .is_none_or(|s| !super::configuration::supported(s))
             }) {
-                selection_incomplete = true;
+                incomplete.insert(id);
             }
-            if let Some(index) = super::configuration::best_index(list, config) {
+            let best = super::configuration::best_index(list, config);
+            if !incomplete.contains(&id) && super::configuration::requires_region_fallback(list, config, best) {
+                regional.insert(id);
+            }
+            if incomplete.contains(&id) || regional.contains(&id) {
+                selected_values.remove(&id);
+            } else if let Some(index) = best {
                 selected_values.insert(id, list[index]["value"].clone());
             } else {
                 selected_values.remove(&id);
@@ -430,7 +437,11 @@ pub fn resolve_tables_mapped(
                                 json!(resolve_value(id, &values, &mut HashSet::new()).unwrap_err());
                         }
                         if resource_config_hex.is_some() {
-                            if selection_incomplete {
+                            if regional.contains(&id) {
+                                reference["selection_error"] = json!("Cross-region locale fallback is unavailable");
+                                continue;
+                            }
+                            if incomplete.contains(&id) {
                                 reference["selection_error"] = json!(
                                     "Unsupported qualifiers or truncated variants prevent a reliable selection"
                                 );
@@ -464,7 +475,7 @@ pub fn resolve_tables_mapped(
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language without region, grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language with optional exact two-letter region (no cross-region fallback), grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
     Ok(())
 }
 
@@ -760,12 +771,32 @@ mod tests {
         );
     }
     #[test]
+    fn exact_region_wins_and_unrelated_resources_keep_their_default() {
+        let table = table_with_types(&[
+            type_chunk(&[], &[scalar(3, 0), scalar(0x10, 42)]),
+            type_chunk(b"\0\0\0\0es\0\0", &[scalar(0x10, 1)]),
+            type_chunk(b"\0\0\0\0esEC", &[scalar(0x10, 2)]),
+            type_chunk(b"\0\0\0\0esMX", &[scalar(0x10, 3)]),
+        ]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"},{"id":"0x7f010001"}]}]});
+        for (config, expected) in [("0000000065734543", 2), ("0000000065734d58", 3)] {
+            resolve_tables_mapped(&[&table], &mut manifest, Some(config), &[]).unwrap();
+            assert_eq!(manifest["elements"][0]["resource_references"][0]["selected_value"],expected);
+        }
+        resolve_tables_mapped(&[&table], &mut manifest, Some("0000000065735045"), &[]).unwrap();
+        let refs = &manifest["elements"][0]["resource_references"];
+        assert!(refs[0]["selected_value"].is_null());
+        assert!(refs[0]["selection_error"].as_str().unwrap().contains("Cross-region"));
+        assert_eq!(refs[1]["selected_value"],42);
+    }
+
+    #[test]
     fn unsupported_qualifiers_do_not_produce_a_guess() {
         let mut locale = [0u8; 8];
         locale[4] = b'e';
         locale[5] = b'n';
         locale[6] = b'U';
-        locale[7] = b'S';
+        locale[7] = b's';
         let table = table_with_types(&[
             type_chunk(&[], &[scalar(3, 0)]),
             type_chunk(&locale, &[scalar(0x10, 5)]),

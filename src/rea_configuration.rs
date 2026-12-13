@@ -26,7 +26,7 @@ pub fn supported(candidate_hex: &str) -> bool {
         candidate
             .iter()
             .enumerate()
-            .all(|(i, &byte)| matches!(i, 0..=5 | 8..=23 | 24..=31 | 44..=45) || byte == 0)
+            .all(|(i, &byte)| matches!(i, 0..=31 | 44..=45) || byte == 0)
             && candidate.get(14).copied().unwrap_or(0) & !0x0f == 0
             && candidate.get(15).copied().unwrap_or(0) & !0x03 == 0
             && candidate.get(25).copied().unwrap_or(0) & !0x3f == 0
@@ -40,10 +40,12 @@ pub fn supported(candidate_hex: &str) -> bool {
                 .is_none_or(|&c| c == 0 || c.is_ascii_lowercase())
             && (candidate.get(4).copied().unwrap_or(0) == 0)
                 == (candidate.get(5).copied().unwrap_or(0) == 0)
+            && (word(&candidate, 6) == 0 || (word(&candidate, 4) != 0
+                && candidate.get(6..8).is_some_and(|region| region.iter().all(u8::is_ascii_uppercase))))
     })
 }
 
-pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
+pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 27]> {
     let candidate = from_hex(candidate_hex)?;
     let device = from_hex(device_hex)?;
     if !supported(candidate_hex) {
@@ -54,6 +56,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
     let mcc = word(&candidate, 0);
     let mnc = word(&candidate, 2);
     let language = word(&candidate, 4);
+    let region = word(&candidate, 6);
     let gender = byte(&candidate, 15);
     let screen_class = byte(&candidate, 24) & 0x0f;
     let device_class = byte(&device, 24) & 0x0f;
@@ -81,6 +84,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
     if (mcc != 0 && mcc != word(&device, 0))
         || (mnc != 0 && mnc != word(&device, 2))
         || (language != 0 && language != word(&device, 4))
+        || (region != 0 && region != word(&device, 6))
         || !equal(gender, byte(&device, 15))
         || screen_class > device_class
         || !equal(screen_long, byte(&device, 24) & 0x30)
@@ -125,6 +129,7 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
         u32::from(mcc != 0),
         u32::from(mnc != 0),
         u32::from(language != 0),
+        u32::from(region != 0),
         u32::from(gender != 0),
         u32::from(direction != 0),
         u32::from(smallest),
@@ -159,6 +164,19 @@ pub fn rank(candidate_hex: &str, device_hex: &str) -> Option<[u32; 26]> {
         u32::from(sdk),
         u32::from(minor != 0),
     ])
+}
+
+pub fn requires_region_fallback(variants: &[Value], device_hex: &str, best: Option<usize>) -> bool {
+    let Some(device) = from_hex(device_hex) else { return true };
+    let language = word(&device, 4);
+    if language == 0 { return false; }
+    let locale = |v: &Value| v["configuration_hex"].as_str().and_then(from_hex);
+    if best.and_then(|i| variants.get(i)).and_then(locale).is_some_and(|c| word(&c, 6) != 0) {
+        return false;
+    }
+    variants.iter().filter_map(locale).any(|c| {
+        word(&c, 4) == language && word(&c, 6) != 0 && word(&c, 6) != word(&device, 6)
+    })
 }
 
 pub fn best_index(variants: &[Value], device_hex: &str) -> Option<usize> {
@@ -230,7 +248,7 @@ mod tests {
         assert!(rank(&encode(&touch), &encode(&device)).is_none());
     }
     #[test]
-    fn matches_language_only_without_guessing_region_or_packed_locales() {
+    fn matches_exact_region_without_guessing_packed_locales() {
         let mut device = vec![0u8; 24];
         device[4..6].copy_from_slice(b"en");
         let mut english = vec![0u8; 24];
@@ -242,6 +260,8 @@ mod tests {
         ];
         assert_eq!(best_index(&variants, &encode(&device)), Some(1));
         english[6..8].copy_from_slice(b"US");
+        assert!(supported(&encode(&english)));
+        english[7] = b's';
         assert!(!supported(&encode(&english)));
         english[6..8].fill(0);
         english[4] = 0x81;

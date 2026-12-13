@@ -342,6 +342,16 @@ pub fn rea_insert_target(draft: &str, path: &str) -> String {
     result
 }
 
+fn rea_locale(tag: &str) -> Option<String> {
+    let (language, region) = tag.split_once('-').map_or((tag, None), |(l, r)| (l, Some(r)));
+    let valid = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic());
+    if !valid(language) || region.is_some_and(|r| !valid(r)) { return None; }
+    let mut bytes = [0u8; 8];
+    bytes[4..6].copy_from_slice(language.to_ascii_lowercase().as_bytes());
+    if let Some(country) = region { bytes[6..8].copy_from_slice(country.to_ascii_uppercase().as_bytes()); }
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 pub fn rea_initial_action(request: &str) -> Option<Action> {
     if !crate::exchange::mentions_rea(request) { return None; }
     let paths = rea_path_pattern();
@@ -376,6 +386,10 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if matches!(ext.as_str(), "apk" | "dex") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
+        let mut locale = words.clone();
+        if ext == "apk" && locale.any(|word| word == "/locale") {
+            args.resource_config_hex = Some(rea_locale(locale.next()?)?);
+        }
         match words.find(|word| matches!(*word, "/metodo" | "/método" | "/method" | "/dex")) {
             Some("/dex") => {
                 args.dex_method_index = Some(words.next()?.parse().ok()?);
@@ -1828,6 +1842,17 @@ mod tests {
         }
         assert!(!rea_target_only("@rea "));
         assert!(!rea_target_only(&rea_insert_target("notes", "/workspace/a.exe")));
+    }
+
+    #[test]
+    fn apk_locale_command_normalizes_language_and_country() {
+        let request = r#"@rea "/workspace/My Notes.apk" /locale ES-ec"#;
+        let Some(Action::InspectBinary(args)) = rea_initial_action(request) else { panic!("missing APK action") };
+        assert_eq!(args.resource_config_hex.as_deref(), Some("0000000065734543"));
+        assert_eq!(rea_locale("es").as_deref(), Some("0000000065730000"));
+        for invalid in ["es-", "e-EC", "es-419", "es-EC-x", "es-1a"] {
+            assert!(rea_locale(invalid).is_none());
+        }
     }
 
     #[test]
