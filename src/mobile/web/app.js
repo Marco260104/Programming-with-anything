@@ -13,6 +13,7 @@
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
+    reaIdmap: ['Recursos · Prioridad sin verificar', 'Resources · Priority unverified'],
     reaPackage: ['Paquete JavaScript', 'JavaScript package'],
     reaFirmware: ['Firmware · CRC32 sin verificación de firma', 'Firmware · CRC32 without signature verification'],
     reaLinux: ['Lanzador de Linux', 'Linux launcher'],

@@ -21,6 +21,8 @@ pub enum PreviewKind {
     Pseudo,
     #[serde(rename = "reaInstructions")]
     Instructions,
+    #[serde(rename = "reaIdmap")]
+    Idmap,
     #[serde(rename = "reaPackage")]
     Package,
 }
@@ -204,6 +206,24 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     }
     if name != "inspect_binary" {
         return None;
+    }
+    if content.len() <= 256 * 1024 && content.contains("\"Android idmap\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "Android idmap" {
+            let body = &report["body"];
+            let path = |key: &str| report[key].as_str().unwrap_or("").chars()
+                .filter(|c| !c.is_control()).take(256).collect::<String>();
+            let mut lines = vec![format!("Target · {}", path("target_path")), format!("Overlay · {}", path("overlay_path"))];
+            for (key, label) in [("target_entry_count","Target → Overlay"),("reverse_entry_count","Overlay → Target"),
+                ("inline_value_count","Inline"),("configuration_count","Config")] {
+                if let Some(n) = body[key].as_u64() { lines.push(format!("{label} · {n}")); }
+            }
+            return Some(Preview {
+                kind: PreviewKind::Idmap, title: format!("Android idmap v{}", report["version"].as_u64()?),
+                text: lines.join("\n"), partial: body["status"] != "parsed" || body["truncated"] == true,
+                references: None, register_code: None, targets: Vec::new(),
+            });
+        }
     }
     if content.len() <= 8192 && content.contains("\"U-Boot legacy uImage\"") {
         let report: Value = serde_json::from_str(content).ok()?;
@@ -419,7 +439,7 @@ mod tests {
     #[test]
     fn preview_kinds_have_mobile_labels() {
         let client = include_str!("mobile/web/app.js");
-        for kind in [PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Package] {
+        for kind in [PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
             let key = serde_json::to_value(kind).unwrap();
             assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
         }

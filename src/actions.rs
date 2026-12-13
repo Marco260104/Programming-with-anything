@@ -576,7 +576,7 @@ pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {
 }
 
 pub const REA_FILTERS: &[(&str, &[&str])] = &[
-    ("Android", &["apk", "dex"]),
+    ("Android", &["apk", "dex", "idmap"]),
     ("Windows", &["exe", "dll"]),
     ("iPhone", &["ipa"]),
     ("macOS", &["plist", "dylib"]),

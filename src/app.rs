@@ -1179,6 +1179,7 @@ impl App {
                                 PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),
                                 PreviewKind::Pseudo => self.t("Pseudocódigo", "Pseudocode"),
                                 PreviewKind::Instructions => self.t("Instrucciones DEX", "DEX instructions"),
+                                PreviewKind::Idmap => self.t("Recursos · Prioridad sin verificar", "Resources · Priority unverified"),
                                 PreviewKind::Package => self.t("Paquete JavaScript", "JavaScript package"),
                             };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
