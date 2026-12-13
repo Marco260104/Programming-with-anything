@@ -186,6 +186,27 @@ fn copy_zip_entry(
     Ok(written)
 }
 
+struct ArchiveBudget(usize);
+
+impl ArchiveBudget {
+    fn new() -> Self {
+        Self(256 * 1024 * 1024)
+    }
+
+    fn open(&mut self, file: &mut File, entry: &[u8], offset: u32, name: &str) -> Result<(File, u64), String> {
+        let limit = self.0.min(128 * 1024 * 1024);
+        let cost = le32(entry, 24).max(le32(entry, 20)) as usize;
+        if cost > limit {
+            return Err(format!("Archive member exceeds remaining {limit} byte limit"));
+        }
+        self.0 -= cost;
+        let mut reader = tempfile::tempfile().map_err(|e| e.to_string())?;
+        let size = copy_zip_entry(file, entry, offset, name, limit, &mut reader)?;
+        reader.rewind().map_err(|e| e.to_string())?;
+        Ok((reader, size))
+    }
+}
+
 fn resource_archive(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let mut file = File::open(path).map_err(|e| format!("Cannot open resource APK: {e}"))?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
@@ -412,16 +433,9 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     }
     candidates.sort_by_key(|item| item.2);
     let mut results = Vec::new();
-    let mut budget = 256 * 1024 * 1024usize;
+    let mut budget = ArchiveBudget::new();
     for &(name, header, _) in candidates.iter().take(8) {
-        let limit = budget.min(128 * 1024 * 1024);
-        let cost = le32(header, 24).max(le32(header, 20)) as usize;
-        if cost <= limit {
-            budget -= cost;
-        }
-        let result = (|| -> Result<Value, String> {
-            let mut reader = tempfile::tempfile().map_err(|e| e.to_string())?;
-            let size = copy_zip_entry(file, header, offset, name, limit, &mut reader)?;
+        let result = budget.open(file, header, offset, name).and_then(|(mut reader, size)| {
             let mut magic = [0u8; 4];
             read_at(&mut reader, 0, &mut magic)?;
             let report = if super::macho::matches(&magic) {
@@ -431,8 +445,8 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             } else {
                 return Err("No Mach-O signature".into());
             };
-            serde_json::from_str(&report).map_err(|e| e.to_string())
-        })();
+            serde_json::from_str::<Value>(&report).map_err(|e| e.to_string())
+        });
         results.push(match result {
             Ok(report) => json!({"path": name, "binary": report}),
             Err(error) => json!({"path": name, "error": error}),
@@ -572,12 +586,11 @@ pub fn apk_with_options(
             Err(error) => manifest_details["resource_resolution"] = json!({"error":error}),
         }
     }
+    let mut budget = ArchiveBudget::new();
     let mut dex_results = Vec::new();
     for (name, entry) in dex_entries {
         let result =
-            zip_entry(file, &entry, central_offset, &name, 8 * 1024 * 1024).and_then(|data| {
-                let size = data.len() as u64;
-                let mut cursor = std::io::Cursor::new(data);
+            budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
                 dex(&mut cursor, size, &name).and_then(|text| {
                     serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())
                 })
@@ -589,15 +602,16 @@ pub fn apk_with_options(
     }
     let mut native_results = Vec::new();
     for (name, entry) in native_entries {
-        let result = zip_entry(file, &entry, central_offset, &name, 8 * 1024 * 1024).and_then(|data| {
-            let size = data.len() as u64;
-            if data.len() < 20 || !data.starts_with(b"\x7fELF") { return Err("Native library is not an ELF file".into()); }
+        let result = budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
+            let mut data = [0u8; 20];
+            if size < 20 || cursor.read_exact(&mut data).is_err() || !data.starts_with(b"\x7fELF") {
+                return Err("Native library is not an ELF file".into());
+            }
             let machine = match data[5] {
                 1 => u16::from_le_bytes([data[18], data[19]]),
                 2 => u16::from_be_bytes([data[18], data[19]]),
                 _ => return Err("Unsupported ELF byte order".into()),
             };
-            let mut cursor = std::io::Cursor::new(data);
             let mut analysis = super::elf::inspect(&mut cursor, size)?;
             analysis["machine"] = json!(match machine { 3=>"x86",62=>"x86_64",40=>"ARM",183=>"ARM64",243=>"RISC-V",_=>"unknown" });
             Ok(analysis)
@@ -607,7 +621,7 @@ pub fn apk_with_options(
             Err(error) => json!({"name":name,"error":error}),
         });
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries up to 8 MiB each are decoded sequentially. Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries are streamed sequentially to temporary storage (128 MiB each, 256 MiB combined). Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
 }
 
 pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, String> {
@@ -846,6 +860,31 @@ mod tests {
             ok && output.contains("resolved_default") && output.contains("return v0;"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn archive_budget_rejects_oversized_entries_before_extraction() {
+        let zip = sample_zip(&[("a", vec![0; 128])]);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&zip).unwrap();
+        let (_, offset, mut header) = zip_directory(&mut file, zip.len() as u64).unwrap();
+        let mut budget = ArchiveBudget(200);
+        assert_eq!(budget.open(&mut file, &header, offset, "a").unwrap().1, 128);
+        assert!(budget.open(&mut file, &header, offset, "a").is_err());
+        assert_eq!(budget.0, 72);
+        header[24..28].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(ArchiveBudget::new().open(&mut file, &header, offset, "a").is_err());
+    }
+
+    #[test]
+    #[ignore = "Set REA_SAMPLE_APK to a benchmark APK containing classes.dex and an ELF library"]
+    fn benchmark_apk_streaming() {
+        let mut file = File::open(std::env::var_os("REA_SAMPLE_APK").unwrap()).unwrap();
+        let size = file.metadata().unwrap().len();
+        let output = apk(&mut file, size, "benchmark.apk").unwrap();
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert!(report["dex"][0]["analysis"].is_object(), "{output}");
+        assert!(report["native_libraries"][0]["analysis"].is_object(), "{output}");
     }
 
     #[test]
