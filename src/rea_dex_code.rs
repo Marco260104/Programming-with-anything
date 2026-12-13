@@ -1,3 +1,6 @@
+#[path = "rea_dex_exceptions.rs"]
+mod exceptions;
+
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
@@ -77,6 +80,9 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let mut branch = None;
         let (width, text, pseudo) = match op {
             0x00 if word == 0 => (1, "nop".to_owned(), Some("nop;".to_owned())),
+            0x0d if tries != 0 && u16::from(a) < registers => {
+                (1, format!("move-exception v{a}"), None)
+            }
             0x0e => (1, "return-void".to_owned(), Some("return;".to_owned())),
             0x0f => (1, format!("return v{a}"), Some(format!("return v{a};"))),
             0x11 => (
@@ -589,7 +595,14 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                 let body = if code == 0 {
                     Value::Null
                 } else {
-                    instructions(&bytes, code)?
+                    let mut body = instructions(&bytes, code)?;
+                    if u16_at(&bytes, code + 6)? != 0 {
+                        match exceptions::parse(&bytes, header, code, &body) {
+                            Ok(table) => body["exceptions"] = table,
+                            Err(error) => body["exceptions_error"] = json!(error),
+                        }
+                    }
+                    body
                 };
                 if code != 0 && body["decoded_all"] != true {
                     all_decoded = false;
@@ -685,6 +698,34 @@ mod tests {
         assert_eq!(result["references"][1]["target"]["name"], "save");
         assert_eq!(result["references"][2]["kind"], "field");
         assert!(result["methods"][0]["code"]["pseudocode"].is_null());
+        let mut guarded = bytes.clone();
+        guarded[262] = 1;
+        guarded[268] = 7;
+        guarded[282..286].copy_from_slice(&[0x0d, 0, 0x0e, 0]);
+        guarded[286..288].fill(0);
+        guarded[288..301].copy_from_slice(&[0,0,0,0,5,0,1,0,1,0x7f,0,5,5]);
+        let read = |data: &[u8]| {
+            let report = inspect(&mut std::io::Cursor::new(data), data.len() as u64, &header).unwrap();
+            report["methods"][0]["code"].clone()
+        };
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("notes.dex"), &guarded).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/notes.dex analiza errores").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("catch_all") && output.contains("move-exception"), "{output}");
+        let body = read(&guarded);
+        let table = &body["exceptions"];
+        assert_eq!(table["instruction_boundaries_checked"], true);
+        assert_eq!(table["ranges"][0]["end_exclusive_code_units"], 5);
+        assert_eq!(table["handlers"][0]["clauses"][0]["descriptor"], "Lpkg/Example;");
+        assert_eq!(table["handlers"][0]["clauses"][1]["catch_all"], true);
+        assert!(body["pseudocode"].is_null());
+        for (at, value) in [(286, 1), (292, 3), (294, 2), (299, 1), (300, 7)] {
+            let mut bad = guarded.clone();
+            bad[at] = value;
+            assert!(read(&bad)["exceptions_error"].is_string(), "{at}");
+        }
+
         bytes[200..208].copy_from_slice(b"\x05llam\xc3\xa1\0");
         bytes[240..247].copy_from_slice(b"\x04caf\xc3\xa9\0");
         let unicode = inspect(
