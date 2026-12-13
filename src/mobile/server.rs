@@ -512,6 +512,12 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
                 _ => return Err(400),
             },
         },
+        "/api/rea-page" => {
+            let number = |key: &str| args[key].as_u64().and_then(|v| usize::try_from(v).ok()).ok_or(400u16);
+            let version = text("version")?;
+            if version.len() != 16 || !version.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(400); }
+            Command::ReaPage { project: text("project")?, chat: text("chat")?, index: number("index")?, version, page: number("page")? }
+        }
         "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0),
             before: match args.get("before") {
                 None | Some(Value::Null) => None,
@@ -605,6 +611,17 @@ mod tests {
             assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":invalid})), Err(400)));
         }
         assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":24})), Ok(Command::Chat { before: Some(24), .. })));
+    }
+
+    #[test]
+    fn rea_report_page_validates_message_and_cursor() {
+        let request = json!({"project":"p","chat":"c","index":42,"version":"0123456789abcdef","page":0});
+        assert!(matches!(command_for("/api/rea-page", &request), Ok(Command::ReaPage { index:42, page:0, .. })));
+        for (key, value) in [("index",json!(-1)),("page",json!(1.2)),("version",json!("changed")),("chat",Value::Null)] {
+            let mut invalid = request.clone();
+            invalid[key] = value;
+            assert!(matches!(command_for("/api/rea-page", &invalid), Err(400)));
+        }
     }
 
     #[test]

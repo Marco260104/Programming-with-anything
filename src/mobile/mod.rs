@@ -25,6 +25,7 @@ pub enum Command {
     State,
     Skills,
     ReaFiles { project: String, path: String, query: String, filter: String },
+    ReaPage { project: String, chat: String, index: usize, version: String, page: usize },
     Chat { project: String, chat: String, since: u64, before: Option<usize> },
     Send { project: String, chat: Option<String>, text: String },
     Reply { project: String, chat: String, text: String },

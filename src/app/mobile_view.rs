@@ -14,6 +14,48 @@ use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
 const HISTORY_PAGE: usize = 24;
+const REPORT_PAGE: usize = 6000;
+
+fn rea_result(name: &str) -> bool {
+    matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings")
+}
+
+fn report_version(block: &str) -> String {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    block.hash(&mut hash);
+    format!("{:016x}", hash.finish())
+}
+
+fn report_page(text: &str, page: usize) -> Result<&str, String> {
+    let start = page.checked_mul(REPORT_PAGE).filter(|start| *start < text.len()).ok_or("Invalid report page")?;
+    let end = start.saturating_add(REPORT_PAGE).min(text.len());
+    Ok(&text[text.floor_char_boundary(start)..text.floor_char_boundary(end)])
+}
+
+fn read_report(block: &str, version: &str, page: usize) -> Result<Value, String> {
+    if report_version(block) != version { return Err("Report changed. Refresh the chat.".into()); }
+    let (name, content) = flow::stored_result(block).ok_or("Invalid report")?;
+    if !rea_result(&name) { return Err("Expected an REA result".into()); }
+    Ok(json!({"content":report_page(&content, page)?, "page":page, "pages":content.len().div_ceil(REPORT_PAGE)}))
+}
+
+#[test]
+fn report_pages_preserve_unicode_and_reject_stale_requests() {
+    let content = format!("{}🗒️{}", "a".repeat(REPORT_PAGE-1), "á".repeat(REPORT_PAGE));
+    let block = crate::actions::format_result("inspect_binary", &content);
+    let version = report_version(&block);
+    let mut all = String::new();
+    for index in 0..4 {
+        let result = read_report(&block, &version, index).unwrap();
+        all.push_str(result["content"].as_str().unwrap());
+    }
+    assert_eq!(all, content);
+    assert!(read_report(&block, &version, 4).is_err());
+    assert!(read_report(&block, &version, usize::MAX).is_err());
+    assert!(read_report(&block, "changed", 0).is_err());
+    let other = crate::actions::format_result("read", &content);
+    assert!(read_report(&other, &report_version(&other), 0).is_err());
+}
 
 fn history_window(len: usize, before: Option<usize>) -> std::ops::Range<usize> {
     let end = before.unwrap_or(len).min(len);
@@ -157,6 +199,13 @@ impl App {
                 let root = self.project_root(&project).ok_or("Project not found")?;
                 return Ok(Answer::ReaFiles { root, path, query, filter });
             }
+            Command::ReaPage { project, chat, index, version, page } => {
+                let message = self.ws.projects.iter().find(|p| p.id == project)
+                    .and_then(|p| p.chats.iter().find(|c| c.id == chat))
+                    .and_then(|c| c.messages.get(index))
+                    .filter(|m| matches!(m.role, Role::Tool)).ok_or("Report not found")?;
+                read_report(&message.content, &version, page)
+            }
             Command::Chat { project, chat, since, before } => self.mobile_chat(&project, &chat, since, before),
             Command::Send { project, chat, text } => {
                 if !self.ws.projects.iter().any(|p| p.id == project) {
@@ -261,17 +310,22 @@ impl App {
         let es = self.spanish();
         let messages: Vec<Value> = chat.messages[window.clone()]
             .iter()
-            .filter_map(|m| match m.role {
+            .enumerate()
+            .filter_map(|(index, m)| match m.role {
                 Role::User => Some(json!({ "role": "user", "content": truncate(&m.content, 40_000) })),
                 Role::Assistant => Some(json!({ "role": "assistant", "content": truncate(&m.content, 60_000) })),
                 Role::Tool => flow::stored_result(&m.content).map(|(name, content)| {
+                    let paged = rea_result(&name) && content.len() > REPORT_PAGE;
+                    let page = paged.then(|| json!({"index":window.start + index,"version":report_version(&m.content),
+                        "pages":content.len().div_ceil(REPORT_PAGE)}));
                     let failed = content.starts_with("SKIPPED") || content.starts_with("READ_ONLY") || content.contains("Exit code: 1");
                     json!({
                         "role": "tool",
                         "name": name,
                         "method_view": crate::rea::method_view::preview(&name, &content),
                         "methods": crate::actions::method_choices(&name, &content),
-                        "content": truncate(&content, 6_000),
+                        "report_page": page,
+                        "content": if paged { report_page(&content, 0).unwrap_or_default().to_owned() } else { truncate(&content, 6_000) },
                         "failed": failed,
                         "changes": m.changes.as_deref().map(|c| truncate(c, 60_000)),
                     })

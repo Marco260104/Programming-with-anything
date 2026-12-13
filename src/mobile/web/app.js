@@ -57,6 +57,9 @@
     reaFormat: ['Filtrar por plataforma', 'Filter by platform'],
     reaNoMatch: ['Sin coincidencias. Cambia el filtro o la búsqueda.', 'No matches. Change the filter or search.'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
+    reaPagePrev: ['Anterior', 'Previous'],
+    reaPageNext: ['Siguiente', 'Next'],
+    reaPage: ['Página del informe', 'Report page'],
     reaDependencies: ['Bibliotecas declaradas', 'Declared libraries'],
     reaDeps: ['Dependencias', 'Dependencies'],
     reaDepsPrompt: ['Ver bibliotecas declaradas por arquitectura', 'Show declared libraries by architecture'],
@@ -1012,6 +1015,41 @@
     msgs.append(nav);
   }
 
+  function reportPager(meta, output) {
+    const project = S.project, chat = S.chat;
+    const nav = el('nav', 'rea-pages');
+    nav.setAttribute('aria-label', t('reaPage'));
+    const prev = el('button', 'chip', t('reaPagePrev'));
+    const next = el('button', 'chip', t('reaPageNext'));
+    const count = el('span');
+    count.setAttribute('aria-live', 'polite');
+    prev.type = next.type = 'button';
+    let page = 0;
+    function refresh() {
+      prev.disabled = page === 0;
+      next.disabled = page + 1 >= meta.pages;
+      count.textContent = (page + 1) + ' / ' + meta.pages;
+    }
+    async function load(target) {
+      if (target < 0 || target >= meta.pages || (prev.disabled && next.disabled)) return;
+      prev.disabled = next.disabled = true;
+      try {
+        const data = await api('/api/rea-page', { project, chat, index: meta.index, version: meta.version, page: target });
+        if (!nav.isConnected || S.project !== project || S.chat !== chat) return;
+        output.textContent = data.content;
+        output.scrollTop = output.scrollLeft = 0;
+        page = target;
+      } catch (error) {
+        if (nav.isConnected) toast(error.message);
+      } finally { refresh(); }
+    }
+    prev.addEventListener('click', () => load(page - 1));
+    next.addEventListener('click', () => load(page + 1));
+    nav.append(prev, count, next);
+    refresh();
+    return nav;
+  }
+
   function renderChat() {
     const d = S.data && S.chat ? S.data : null;
     const msgs = $('messages');
@@ -1064,7 +1102,10 @@
         const sum = el('summary');
         const first = (m.content.split('\n')[0] || '').slice(0, 120);
         sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
-        det.append(sum, el('pre', null, m.content));
+        const output = el('pre', null, m.content);
+        det.append(sum);
+        if (m.report_page) det.append(reportPager(m.report_page, output));
+        det.append(output);
         msgs.append(det);
         const methods = m.method_view?.kind === 'reaAssembly' ? m.method_view.targets : m.methods;
         if (methods?.length) {
