@@ -757,6 +757,8 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
         }
     }
     if let Some(super::DexQuery::Search(text, start)) = query {
+        let class = text.strip_prefix("class:").map(|name| format!("L{};", name.replace('.', "/")));
+        let mut last_owner = None;
         let needle = text.to_lowercase();
         let mut next = None;
         let mut scanned = 0usize;
@@ -768,7 +770,15 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
             }
             scanned += 1;
             let name = method_name(&bytes, header, index)?;
-            if needle != "*" && !name.to_lowercase().contains(&needle) { continue; }
+            if let Some(expected) = &class {
+                let at = u32_at(header, 92)? as usize + index as usize * 8;
+                let owner = u32::from(u16_at(&bytes, at)?);
+                if last_owner.as_ref().is_none_or(|(previous, _)| *previous != owner) {
+                    let descriptor = super::dex_refs::type_name(&bytes, header, owner)?;
+                    last_owner = Some((owner, descriptor == *expected));
+                }
+                if last_owner != Some((owner, true)) { continue; }
+            } else if needle != "*" && !name.to_lowercase().contains(&needle) { continue; }
             let mut item = json!({"method_index":index,"name":name,"has_code":has_code});
             if let Ok(identity) = super::dex_refs::resolve(&bytes, header, "method", index) {
                 item["class"] = identity["class"].clone();

@@ -79,7 +79,7 @@ pub(super) fn decode_string(bytes: &[u8]) -> Result<String, String> {
     if units.len() != length as usize { return Err("DEX string length mismatch".into()); }
     String::from_utf16(&units).map_err(|_| "DEX string has unpaired UTF-16 surrogates".into())
 }
-fn type_name(bytes: &[u8], header: &[u8], index: u32) -> Result<String, String> {
+pub(super) fn type_name(bytes: &[u8], header: &[u8], index: u32) -> Result<String, String> {
     if index >= u32_at(header, 64)? {
         return Err("Type index out of bounds".into());
     }

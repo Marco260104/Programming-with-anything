@@ -1197,6 +1197,28 @@ pub(crate) mod tests {
             result["class_names"]["entries"][0]["descriptor"],
             "Lnotes/Note;"
         );
+        let project = tempfile::tempdir().unwrap();
+        let zip = sample_zip(&[("classes.dex", bytes.clone()), ("classes2.dex", bytes.clone())]);
+        std::fs::write(project.path().join("My Notes.apk"), zip).unwrap();
+        let report = json!({"path":"/workspace/My Notes.apk","format":"APK (ZIP directory)",
+            "manifest":{"launchers":{"entries":[{"activity":"notes.Note","component":"notes.Icon"},
+                {"activity":"notes.Note"},{"activity":"bad /dex 1"}]}}});
+        let choices = crate::actions::method_choices("inspect_binary", &report.to_string());
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].kind, "launcher");
+        for (class, expected) in [("notes.Note", 2), ("notes.note", 0), ("notes.Not", 0)] {
+            let request = choices[0].command.replace("notes.Note", class);
+            let action = crate::actions::rea_initial_action(&request).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            let search: Value = serde_json::from_str(&output).unwrap();
+            assert_eq!(search["match_count"], expected, "{output}");
+            if expected > 0 {
+                let methods = crate::actions::method_choices("inspect_binary", &output);
+                assert_eq!(methods.len(), 2);
+                assert!(methods[1].command.contains("/dex 0 classes2.dex"));
+            }
+        }
         bytes[204..219].copy_from_slice(b"\x0cLnotes/\xc3\x91ote;\0");
         let unicode: Value = serde_json::from_str(
             &dex(&mut std::io::Cursor::new(&bytes), bytes.len() as u64, "notes.dex").unwrap(),

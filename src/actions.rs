@@ -462,7 +462,7 @@ pub struct MethodChoice {
 }
 
 fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
-    if !content.contains("\"methods\"") || content.contains("\"dex_method_index\"") {
+    if (!content.contains("\"methods\"") && !content.contains("\"launchers\"")) || content.contains("\"dex_method_index\"") {
         return Vec::new();
     }
     #[derive(Deserialize)]
@@ -471,7 +471,14 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         format: String,
         code: Option<Code>,
         dex: Option<Vec<Entry>>,
+        manifest: Option<Manifest>,
     }
+    #[derive(Deserialize)]
+    struct Manifest { launchers: Option<Launchers> }
+    #[derive(Deserialize)]
+    struct Launchers { entries: Vec<Launcher> }
+    #[derive(Deserialize)]
+    struct Launcher { activity: String }
     #[derive(Deserialize)]
     struct Entry { name: String, analysis: Option<Analysis> }
     #[derive(Deserialize)]
@@ -493,11 +500,27 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         return Vec::new();
     }
     let mut groups = Vec::new();
+    let mut choices = Vec::new();
     match report.format.as_str() {
         "Android DEX" if path.to_ascii_lowercase().ends_with(".dex") => {
             groups.push((String::new(), report.code));
         }
         "APK (ZIP directory)" if path.to_ascii_lowercase().ends_with(".apk") => {
+            if let Some(launchers) = report.manifest.and_then(|m| m.launchers) {
+                let mut seen = std::collections::HashSet::new();
+                for entry in launchers.entries {
+                    let class = entry.activity;
+                    if class.len() > 122 || !class.split('.').all(|part| !part.is_empty()
+                        && part.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '$')))
+                        || !seen.insert(class.clone()) { continue; }
+                    choices.push(MethodChoice {
+                        kind: "launcher",
+                        label: format!("MAIN · {class}"),
+                        command: format!("@rea \"{path}\" /method class:{class} "),
+                    });
+                    if choices.len() == 4 { break; }
+                }
+            }
             for entry in report.dex.unwrap_or_default().into_iter().take(4) {
                 if valid_dex_entry(&entry.name) {
                     groups.push((format!(" {}", entry.name), entry.analysis.and_then(|a| a.code)));
@@ -506,7 +529,6 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         }
         _ => return Vec::new(),
     }
-    let mut choices = Vec::new();
     for (suffix, code) in groups {
         let Some(methods) = code.and_then(|code| code.methods) else { continue };
         for method in methods.into_iter().filter(|m| m.code.is_some()).take(6) {
