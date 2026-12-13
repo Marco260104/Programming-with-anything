@@ -111,6 +111,9 @@ pub fn inspect_with_options(
     {
         return Err("Resource options require an APK target.".into());
     }
+    if b.starts_with(b"PK\x03\x04") && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ipa")) {
+        return formats::ipa(&mut file, metadata.len(), display);
+    }
     if b.starts_with(b"IDMP") {
         return idmap::inspect(&mut file, metadata.len(), display);
     }

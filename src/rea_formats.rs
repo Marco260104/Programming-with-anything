@@ -163,7 +163,7 @@ fn zip_entry(
         0 => decoded = data,
         8 => {
             flate2::read::DeflateDecoder::new(&data[..])
-                .take((limit + 1) as u64)
+                .take((expanded + 1) as u64)
                 .read_to_end(&mut decoded)
                 .map_err(|e| format!("Invalid manifest compression: {e}"))?;
         }
@@ -258,14 +258,7 @@ pub fn apk_with_config(
     apk_with_options(file, size, display, resource_config_hex, &[], &[])
 }
 
-pub fn apk_with_options(
-    file: &mut File,
-    size: u64,
-    display: &str,
-    resource_config_hex: Option<&str>,
-    resource_apks: &[std::path::PathBuf],
-    resource_package_map: &[super::resources::PackageRemap],
-) -> Result<String, String> {
+fn zip_directory(file: &mut File, size: u64) -> Result<(u16, u32, Vec<u8>), String> {
     if size < 22 {
         return Err("Truncated ZIP end record.".into());
     }
@@ -289,17 +282,91 @@ pub fn apk_with_options(
         || central_size == u32::MAX
         || central_offset == u32::MAX
     {
-        return Err("Multi-disk and ZIP64 APKs are not supported.".into());
+        return Err("Multi-disk and ZIP64 archives are not supported.".into());
     }
     if count > 4096
         || central_size > 1024 * 1024
         || u64::from(central_offset) + u64::from(central_size)
             > size - tail_size as u64 + end as u64
     {
-        return Err("APK directory exceeds inspection limits or has invalid bounds.".into());
+        return Err("ZIP directory exceeds inspection limits or has invalid bounds.".into());
     }
     let mut directory = vec![0; central_size as usize];
     read_at(file, u64::from(central_offset), &mut directory)?;
+    Ok((count, central_offset, directory))
+}
+
+pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
+    let (count, offset, directory) = zip_directory(file, size)?;
+    let mut remaining = directory.as_slice();
+    let mut candidates = Vec::new();
+    let mut names = std::collections::HashSet::new();
+    let mut bundles = std::collections::BTreeSet::new();
+    for _ in 0..count {
+        let header = remaining.get(..46).ok_or("Truncated IPA directory")?;
+        if !header.starts_with(b"PK\x01\x02") {
+            return Err("Malformed IPA directory".into());
+        }
+        let end = 46 + usize::from(le16(header, 28));
+        let next = end + usize::from(le16(header, 30)) + usize::from(le16(header, 32));
+        let raw = remaining.get(46..end).ok_or("Truncated IPA name")?;
+        remaining = remaining.get(next..).ok_or("Truncated IPA entry")?;
+        let name = std::str::from_utf8(raw).map_err(|_| "Invalid IPA filename")?;
+        let mut parts = name.split('/');
+        let (Some("Payload"), Some(bundle), Some(leaf), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next()) else { continue };
+        if !bundle.ends_with(".app") || leaf.is_empty() { continue; }
+        if name.len() > 512 || name.contains(['\\', '\0']) || matches!(leaf, "." | "..") || !names.insert(name) {
+            return Err("Invalid or duplicate IPA bundle entry".into());
+        }
+        bundles.insert(bundle);
+        if !leaf.contains('.') || leaf == bundle.trim_end_matches(".app") {
+            candidates.push((name, header, leaf != bundle.trim_end_matches(".app")));
+        }
+    }
+    if !remaining.is_empty() { return Err("Unexpected trailing IPA directory data".into()); }
+    candidates.sort_by_key(|item| item.2);
+    let mut results = Vec::new();
+    let mut budget = 16 * 1024 * 1024usize;
+    for &(name, header, _) in candidates.iter().take(8) {
+        let limit = budget.min(8 * 1024 * 1024);
+        let expanded = le32(header, 24) as usize;
+        if expanded <= limit && le32(header, 20) as usize <= limit {
+            budget -= expanded;
+        }
+        let result = zip_entry(file, header, offset, name, limit).and_then(|bytes| {
+            let size = bytes.len() as u64;
+            let mut reader = std::io::Cursor::new(bytes.as_slice());
+            let report = if super::macho::matches(&bytes) {
+                super::macho::inspect(&mut reader, size, name)?
+            } else if super::macho::matches_universal(&bytes) {
+                super::macho::inspect_universal(&mut reader, size, name)?
+            } else {
+                return Err("No Mach-O signature".into());
+            };
+            serde_json::from_str::<Value>(&report).map_err(|e| e.to_string())
+        });
+        results.push(match result {
+            Ok(report) => json!({"path": name, "binary": report}),
+            Err(error) => json!({"path": name, "error": error}),
+        });
+    }
+    Ok(json!({"format":"IPA", "path":display, "entries":count,
+        "bundles":bundles.iter().take(16).collect::<Vec<_>>(),
+        "truncated":candidates.len()>8 || bundles.len()>16, "candidates":results,
+        "scope":"Top-level bundle executable candidates by filename only. Info.plist and signatures are not validated. Up to 8 MiB per file and 16 MiB total."
+    }).to_string())
+}
+
+pub fn apk_with_options(
+    file: &mut File,
+    size: u64,
+    display: &str,
+    resource_config_hex: Option<&str>,
+    resource_apks: &[std::path::PathBuf],
+    resource_package_map: &[super::resources::PackageRemap],
+) -> Result<String, String> {
+    let (count, central_offset, directory) = zip_directory(file, size)?;
     let mut cursor = 0usize;
     let mut entries = Vec::new();
     let mut dex_count = 0usize;
@@ -500,6 +567,23 @@ mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn ipa_chat_inspects_bundle_and_rejects_duplicate_candidates() {
+        let mut binary = vec![0u8; 32];
+        binary[..4].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe]);
+        binary[4..8].copy_from_slice(&0x0100000cu32.to_le_bytes());
+        let name = "Payload/Notes.app/Notes";
+        let project = tempfile::tempdir().unwrap();
+        let path = project.path().join("notes.ipa");
+        std::fs::write(&path, sample_zip(&[(name, binary.clone())])).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/notes.ipa analiza").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains(name) && output.contains("Mach-O"), "{output}");
+        std::fs::write(&path, sample_zip(&[(name, binary.clone()), (name, binary)])).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(!ok && output.contains("duplicate"), "{output}");
     }
 
     fn sample_zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
