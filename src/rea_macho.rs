@@ -330,6 +330,13 @@ mod tests {
         let arm: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
         assert_eq!(arm["entry_disassembly"]["architecture"], "ARM64");
         assert_eq!(arm["entry_disassembly"]["stop_reason"], "control_flow_boundary");
+        bytes[128..132].copy_from_slice(&0xd2800540u32.to_le_bytes());
+        std::fs::write(project.path().join("app"), &bytes).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok, "{output}");
+        let preview = super::super::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(preview.native && preview.title.contains("ARM64") && preview.text.contains("ret"));
+        assert_eq!(preview.register_code.as_deref(), Some("x0 = 0x2a;\nreturn;"));
         bytes[92..96].copy_from_slice(&1u32.to_le_bytes());
         let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
         assert!(result["entry_disassembly_error"].as_str().unwrap().contains("not executable"));
