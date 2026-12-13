@@ -495,7 +495,15 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
     Ok(match path {
         "/api/state" => Command::State,
         "/api/skills" => Command::Skills,
-        "/api/rea-files" => Command::ReaFiles { project: text("project")?, path: text("path")? },
+        "/api/rea-files" => Command::ReaFiles {
+            project: text("project")?,
+            path: text("path")?,
+            query: match args.get("query") {
+                None => String::new(),
+                Some(Value::String(q)) if q.len() <= 1024 => q.clone(),
+                _ => return Err(400),
+            },
+        },
         "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0) },
         "/api/send" => {
             let t = body()?;

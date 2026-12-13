@@ -34,7 +34,7 @@
     reaFolder: ['Carpeta del proyecto', 'Project folder'],
     reaUp: ['Carpeta anterior', 'Parent folder'],
     reaEmpty: ['No hay archivos en esta carpeta.', 'There are no files in this folder.'],
-    reaMore: ['La lista está limitada a 500 elementos.', 'The list is limited to 500 items.'],
+    reaMore: ['Se muestran 500 resultados. Escribe más para acotar la búsqueda.', 'Showing 500 matches. Type more to narrow the search.'],
     reaBadName: ['Este nombre de archivo no se puede insertar en el chat.', 'This file name cannot be inserted into the chat.'],
     binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
     binaryToolHint: ['Analiza manifiestos y recursos APK, DEX internos y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos. REA: licencia MIT.', 'Inspect APK manifests and resources, embedded DEX, and U-Boot headers. Reconstructs simple DEX methods only. REA: MIT license.'],
@@ -561,6 +561,9 @@
       let entries = [];
       let parent = null;
       let truncated = false;
+      let initial;
+      let timer;
+      const project = S.project;
       let generation = 0;
       function render() {
         list.replaceChildren();
@@ -568,8 +571,8 @@
           const up = el('button', 'rea-file', '↑  ' + t('reaUp'));
           up.type = 'button'; up.addEventListener('click', () => load(parent)); list.append(up);
         }
-        const query = filter.value.toLocaleLowerCase();
-        const matches = entries.filter((entry) => entry.name.toLocaleLowerCase().includes(query));
+        const query = filter.value.toLowerCase();
+        const matches = entries.filter((entry) => entry.name.toLowerCase().includes(query));
         for (const entry of matches) {
           const row = el('button', 'rea-file', (entry.directory ? '▸  ' : '▧  ') + entry.name);
           row.type = 'button';
@@ -584,18 +587,42 @@
         if (!matches.length) list.append(el('p', 'muted', t('reaEmpty')));
         if (truncated) list.append(el('p', 'muted', t('reaMore')));
       }
-      async function load(path) {
+      async function load(path, query = '') {
+        clearTimeout(timer);
         const requested = ++generation;
+        if (!box.isConnected || project !== S.project) return;
+        if (!query) filter.disabled = true;
+        list.replaceChildren();
         try {
-          const data = await api('/api/rea-files', { project: S.project, path });
-          if (requested !== generation || !box.isConnected) return;
+          const data = await api('/api/rea-files', { project, path, query });
+          if (requested !== generation || !box.isConnected || project !== S.project) return;
+          if (!query) initial = data;
           current = data.path; entries = data.entries || []; parent = data.parent; truncated = data.truncated;
-          pathLabel.textContent = current; filter.value = ''; render();
-        } catch (err) { toast(err.message); }
+          pathLabel.textContent = current; filter.value = query; render();
+        } catch (err) {
+          if (requested === generation && box.isConnected) {
+            if (initial && !query) render();
+            toast(err.message);
+          }
+        } finally {
+          if (requested === generation) filter.disabled = false;
+        }
       }
-      filter.addEventListener('input', render);
+      filter.addEventListener('input', () => {
+        if (!initial) return;
+        clearTimeout(timer);
+        generation++;
+        const query = filter.value;
+        if (!initial.truncated || !query) {
+          entries = initial.entries;
+          truncated = initial.truncated;
+          return render();
+        }
+        list.replaceChildren();
+        timer = setTimeout(() => load(current, query), 220);
+      });
       box.append(title, pathLabel, filter, list);
-      load(current);
+      queueMicrotask(() => load(current));
     });
   }
   $('tools-btn').addEventListener('click', showReaInfo);

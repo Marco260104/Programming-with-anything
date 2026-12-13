@@ -546,15 +546,16 @@ pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {
     Ok(virtual_path)
 }
 
-pub fn rea_files(root: &Path, directory: &str) -> ToolResult<Value> {
+pub fn rea_files(root: &Path, directory: &str, query: &str) -> ToolResult<Value> {
     let workspace = Workspace::new(root)?;
     let dir = workspace.resolve_existing_dir(directory)?;
+    let query = query.to_lowercase();
     let mut entries = Vec::new();
     let mut truncated = false;
     for result in fs::read_dir(&dir).map_err(|e| format!("Cannot list folder: {e}"))? {
         let entry = result.map_err(|e| e.to_string())?;
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
-        if name.eq_ignore_ascii_case(".git") { continue; }
+        if name.eq_ignore_ascii_case(".git") || (!query.is_empty() && !name.to_lowercase().contains(&query)) { continue; }
         let metadata = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
         if is_redirect(&metadata) || !(metadata.is_file() || metadata.is_dir()) { continue; }
         if entries.len() == 500 { truncated = true; break; }
@@ -1753,15 +1754,32 @@ mod tests {
         std::fs::create_dir(root.path().join("apps")).unwrap();
         std::fs::create_dir(root.path().join(".git")).unwrap();
         std::fs::write(root.path().join("apps/my app.apk"), b"MZtest").unwrap();
-        let listing = rea_files(root.path(), "/workspace").unwrap();
+        let listing = rea_files(root.path(), "/workspace", "").unwrap();
         assert_eq!(listing["entries"].as_array().unwrap().len(), 1);
         assert_eq!(listing["entries"][0]["path"], "/workspace/apps");
-        let child = rea_files(root.path(), "/workspace/apps").unwrap();
+        let child = rea_files(root.path(), "/workspace/apps", "").unwrap();
         assert_eq!(child["parent"], "/workspace");
         assert_eq!(child["entries"][0]["path"], "/workspace/apps/my app.apk");
         assert_eq!(rea_target(root.path(), &root.path().join("apps/my app.apk")).unwrap(), "/workspace/apps/my app.apk");
-        assert!(rea_files(root.path(), "/workspace/../").is_err());
-        assert!(rea_files(root.path(), "/workspace/.git").is_err());
+        assert!(rea_files(root.path(), "/workspace/../", "").is_err());
+        assert!(rea_files(root.path(), "/workspace/.git", "").is_err());
+    }
+
+    #[test]
+    fn rea_filters_before_limiting_mobile_results() {
+        let root = tempfile::tempdir().unwrap();
+        for i in 0..501 {
+            fs::write(root.path().join(format!("Demo-{i:03}.APK")), []).unwrap();
+        }
+        let first = rea_files(root.path(), "/workspace", "").unwrap();
+        assert_eq!(first["truncated"], true);
+        let entries = first["entries"].as_array().unwrap();
+        let missing = (0..501).map(|i| format!("Demo-{i:03}.APK"))
+            .find(|name| !entries.iter().any(|item| item["name"] == *name)).unwrap();
+        let filtered = rea_files(root.path(), "/workspace", &missing.to_lowercase()).unwrap();
+        assert_eq!(filtered["truncated"], false);
+        assert_eq!(filtered["entries"][0]["name"], missing);
+        assert_eq!(filtered["entries"].as_array().unwrap().len(), 1);
         assert!(rea_target(root.path(), &root.path().join("../outside.apk")).is_err());
     }
 
