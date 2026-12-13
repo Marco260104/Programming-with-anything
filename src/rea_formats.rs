@@ -641,7 +641,10 @@ pub fn apk_with_options(
         let (name, entry) = dex_entries.first().ok_or("DEX entry not found in APK")?;
         if name != target { return Err("Unexpected DEX entry".into()); }
         let (mut reader, size) = budget.open(file, entry, central_offset, name)?;
-        return dex_report(&mut reader, size, name, false, Some(index));
+        let output = dex_report(&mut reader, size, name, false, Some(index))?;
+        let mut report: Value = serde_json::from_str(&output).map_err(|e| e.to_string())?;
+        report["path"] = json!(display);
+        return Ok(report.to_string());
     }
     let mut dex_results = Vec::new();
     for (name, entry) in dex_entries {
@@ -748,7 +751,13 @@ mod tests {
         assert!(report["pages"][0]["error"].is_string());
         assert_eq!(report["match_count"], 15);
         let choices = crate::actions::method_choices("inspect_binary", &output);
-        assert_eq!(choices.len(), 15);
+        assert_eq!(choices.len(), 16);
+        assert_eq!(choices[15].kind, "pending");
+        let pending = crate::actions::rea_initial_action(&choices[15].command).unwrap();
+        let (ok, page) = crate::flow::run_step(project.path(), &pending);
+        assert!(ok, "{page}");
+        let found = crate::actions::method_choices("inspect_binary", &page);
+        assert_eq!(found[0].command, r#"@rea "/workspace/my notes.apk" /dex 0 classes17.dex "#);
         assert_eq!(choices[0].command, r#"@rea "/workspace/my notes.apk" /dex 0 classes2.dex "#);
         let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
         let (ok, body) = crate::flow::run_step(project.path(), &selected);
@@ -779,6 +788,19 @@ mod tests {
         assert_eq!(search["pages"][4]["dex"], "classes5.dex");
         assert_eq!(search["pages"][4]["search"]["next_dex_start"], 20);
         assert_eq!(search["match_count"], 24);
+        let mut choices = crate::actions::method_choices("inspect_binary", &output);
+        for start in [20, 40] {
+            let next = choices.iter().find(|item| item.kind == "next").unwrap();
+            assert!(next.command.contains(&format!("/page {start} classes5.dex")));
+            let action = crate::actions::rea_initial_action(&next.command).unwrap();
+            let (ok, page) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{page}");
+            choices = crate::actions::method_choices("inspect_binary", &page);
+        }
+        assert_eq!(choices.len(), 1);
+        let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+        let (ok, method) = crate::flow::run_step(project.path(), &selected);
+        assert!(ok && method.contains("return v0;"), "{method}");
         let action = crate::actions::rea_initial_action("@rea /workspace/app.dex /method test").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("next_dex_start"), "{output}");

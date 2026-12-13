@@ -357,7 +357,13 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
                 args.dex_method_index = Some(words.next()?.parse().ok()?);
                 if ext == "apk" { args.dex_entry = Some(words.next()?.to_owned()); }
             }
-            Some(_) => args.dex_method_query = Some(words.next().unwrap_or_default().to_owned()),
+            Some(_) => {
+                args.dex_method_query = Some(words.next().unwrap_or_default().to_owned());
+                if words.next() == Some("/page") {
+                    args.dex_start = Some(words.next()?.parse().ok()?);
+                    if ext == "apk" { args.dex_entry = Some(words.next()?.to_owned()); }
+                }
+            }
             None => {}
         }
     }
@@ -369,6 +375,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
 
 #[derive(serde::Serialize)]
 pub struct MethodChoice {
+    pub kind: &'static str,
     pub label: String,
     pub command: String,
 }
@@ -385,11 +392,26 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
     let apk = path.to_ascii_lowercase().ends_with(".apk");
     if !apk && !path.to_ascii_lowercase().ends_with(".dex") { return Vec::new(); }
     let mut choices = Vec::new();
+    let valid_entry = |entry: &str| entry.len() <= 64 && entry.strip_prefix("classes")
+        .and_then(|s| s.strip_suffix(".dex")).is_some_and(|n| n.is_empty() ||
+            (n != "1" && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())));
+    let continuation = |start: u64, entry: &str| -> Option<MethodChoice> {
+        let query = report["dex_method_query"].as_str()?;
+        if query.is_empty() || query.len() > 128 || query.chars().any(|c| c.is_whitespace() || c.is_control())
+            || query.contains("/workspace/") || start > 65535 || (apk && !valid_entry(entry)) {
+            return None;
+        }
+        let suffix = if apk { format!(" {entry}") } else { String::new() };
+        Some(MethodChoice {
+            kind: if start == 0 { "pending" } else { "next" },
+            label: format!("{query}{suffix} · #{start}"),
+            command: format!("@rea \"{path}\" /method {query} /page {start}{suffix} "),
+        })
+    };
     let pages = report["pages"].as_array().map(Vec::as_slice).unwrap_or(std::slice::from_ref(&report));
     for page in pages {
         let entry = page["dex"].as_str().unwrap_or("");
-        if apk && (!entry.starts_with("classes") || !entry.ends_with(".dex") ||
-            entry.len() > 64 || !entry.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')) {
+        if apk && !valid_entry(entry) {
             continue;
         }
         for item in page["search"]["matches"].as_array().into_iter().flatten() {
@@ -399,10 +421,19 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
             let title: String = method.chars().filter(|c| !c.is_control()).take(48).collect();
             let suffix = if apk { format!(" {entry}") } else { String::new() };
             choices.push(MethodChoice {
+                kind: "method",
                 label: format!("{title} · #{index}{suffix}"),
                 command: format!("@rea \"{path}\" /dex {index}{suffix} "),
             });
-            if choices.len() == 40 { return choices; }
+            if choices.len() >= 56 { return choices; }
+        }
+        if let Some(start) = page["search"]["next_dex_start"].as_u64() {
+            choices.extend(continuation(start, entry));
+        }
+    }
+    if apk {
+        for entry in report["pending_entries"].as_array().into_iter().flatten().take(16) {
+            if let Some(name) = entry.as_str() { choices.extend(continuation(0, name)); }
         }
     }
     choices
