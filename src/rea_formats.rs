@@ -478,7 +478,7 @@ pub fn apk_with_options(
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[super::resources::PackageRemap],
-    method: Option<(super::DexQuery<'_>, &str)>,
+    method: Option<(super::DexQuery<'_>, Option<&str>)>,
 ) -> Result<String, String> {
     let (count, central_offset, directory) = zip_directory(file, size)?;
     let mut cursor = 0usize;
@@ -504,7 +504,7 @@ pub fn apk_with_options(
             return Err("Truncated ZIP central directory entry.".into());
         }
         let name = String::from_utf8_lossy(&directory[cursor + 46..cursor + 46 + name_len]);
-        if method.is_some_and(|(_, target)| target != name) {
+        if method.is_some_and(|(_, target)| target.is_some_and(|t| t != name) || !name.starts_with("classes")) {
             cursor = next;
             continue;
         }
@@ -537,8 +537,8 @@ pub fn apk_with_options(
                 return Err("Duplicate or oversized APK DEX entry name".into());
             }
             dex_count += 1;
-            if dex_entries.len() < 4 {
-                dex_entries.push((name.to_string(), directory[cursor..next].to_vec()));
+            if dex_entries.len() < 4 || method.is_some() {
+                dex_entries.push((name.to_string(), directory[cursor..cursor + 46].to_vec()));
             }
         }
         if name.starts_with("lib/") && name.ends_with(".so") {
@@ -566,6 +566,35 @@ pub fn apk_with_options(
     }
     if cursor != directory.len() {
         return Err("Unexpected data in ZIP central directory.".into());
+    }
+    if let Some((super::DexQuery::Search(query, 0), None)) = method {
+        let mut budget = ArchiveBudget::new();
+        let mut pages = Vec::new();
+        let mut pending = Vec::new();
+        let mut matches = 0usize;
+        for (name, entry) in dex_entries {
+            if pages.len() >= 16 || matches >= 20 {
+                pending.push(name);
+                continue;
+            }
+            let page = (|| -> Result<Value, String> {
+                if le32(&entry, 24) > 16 * 1024 * 1024 {
+                    return Err("DEX exceeds the 16 MiB code inspection limit".into());
+                }
+                let (mut reader, size) = budget.open(file, &entry, central_offset, &name)?;
+                let report = dex_report(&mut reader, size, &name, false, Some(super::DexQuery::Search(query, 0)))?;
+                serde_json::from_str(&report).map_err(|e| e.to_string())
+            })();
+            match page {
+                Ok(result) => {
+                    matches += result["search"]["matches"].as_array().map_or(0, Vec::len);
+                    pages.push(result);
+                }
+                Err(error) => pages.push(json!({"dex":name,"error":error})),
+            }
+        }
+        return Ok(json!({"path":display,"dex_method_query":query,"dex_count":dex_count,
+            "pages":pages,"pending_entries":pending,"match_count":matches}).to_string());
     }
     if manifest_details.get("elements").is_some() {
         let tables_result = (|| -> Result<Vec<Vec<u8>>, String> {
@@ -608,7 +637,7 @@ pub fn apk_with_options(
         }
     }
     let mut budget = ArchiveBudget::new();
-    if let Some((index, target)) = method {
+    if let Some((index, Some(target))) = method {
         let (name, entry) = dex_entries.first().ok_or("DEX entry not found in APK")?;
         if name != target { return Err("Unexpected DEX entry".into()); }
         let (mut reader, size) = budget.open(file, entry, central_offset, name)?;
@@ -706,6 +735,22 @@ mod tests {
     }
 
     #[test]
+    fn chat_search_reports_bad_and_pending_dex_entries() {
+        let names: Vec<_> = (2..=17).map(|i| format!("classes{i}.dex")).collect();
+        let mut entries = vec![("classes.dex", b"bad".to_vec())];
+        entries.extend(names.iter().map(|name| (name.as_str(), sample_dex())));
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("my notes.apk"), sample_zip(&entries)).unwrap();
+        let action = crate::actions::rea_initial_action(r#"@rea "/workspace/my notes.apk" /método test"#).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok, "{output}");
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert!(report["pages"][0]["error"].is_string());
+        assert_eq!(report["match_count"], 15);
+        assert_eq!(report["pending_entries"], json!(["classes17.dex"]));
+    }
+
+    #[test]
     fn focuses_on_method_beyond_both_apk_preview_limits() {
         let mut dex = sample_dex();
         dex.resize(700, 0);
@@ -720,6 +765,17 @@ mod tests {
         let zip = sample_zip(&[("classes.dex",sample_dex()),("classes2.dex",sample_dex()),
             ("classes3.dex",sample_dex()),("classes4.dex",sample_dex()),("classes5.dex",dex)]);
         std::fs::write(project.path().join("app.apk"), zip).unwrap();
+        let action = crate::actions::rea_initial_action(r#"@rea "/workspace/app.apk" /metodo TEST"#).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok, "{output}");
+        let search: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(search["dex_count"], 5);
+        assert_eq!(search["pages"][4]["dex"], "classes5.dex");
+        assert_eq!(search["pages"][4]["search"]["next_dex_start"], 20);
+        assert_eq!(search["match_count"], 24);
+        let action = crate::actions::rea_initial_action("@rea /workspace/app.dex /method test").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("next_dex_start"), "{output}");
         let query = |path: &str, entry: Option<&str>, index: u32| {
             let tool = json!({"name":"inspect_binary","arguments":{"path":path,
                 "dex_method_index":index,"dex_entry":entry}});

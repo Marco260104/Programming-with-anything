@@ -348,7 +348,14 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None };
+    if matches!(ext.as_str(), "apk" | "dex") {
+        let message = paths.replace_all(request, " ");
+        let mut words = message.split_whitespace();
+        if words.any(|word| matches!(word, "/metodo" | "/método" | "/method")) {
+            args.dex_method_query = Some(words.next().unwrap_or_default().to_owned());
+        }
+    }
     match ext.as_str() {
         "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
         _ => Some(Action::InspectBinary(args)),

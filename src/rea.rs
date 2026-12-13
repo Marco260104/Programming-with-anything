@@ -104,8 +104,8 @@ pub fn inspect_with_options(
         if b.starts_with(b"dex\n") && entry.is_none() {
             return formats::dex_report(&mut file, metadata.len(), display, true, Some(index));
         }
-        if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || entry.is_none() {
-            return Err("Omit dex_entry for a standalone DEX and include it for an APK".into());
+        if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || (entry.is_none() && !matches!(index, DexQuery::Search(_, 0))) {
+            return Err("Omit dex_entry for standalone DEX. APK index lookups and search continuation require dex_entry".into());
         }
     }
     if code_address.is_some() && !has_elf_magic(b) && !has_dos_mz_magic(b) && !macho::matches(b) {
@@ -123,7 +123,7 @@ pub fn inspect_with_options(
             resource_config_hex,
             resource_apks,
             resource_package_map,
-            method.and_then(|(index, name)| name.map(|n| (index, n))),
+            method,
         );
     }
     if resource_config_hex.is_some()

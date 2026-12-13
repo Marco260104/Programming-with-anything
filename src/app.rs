@@ -813,6 +813,7 @@ impl App {
                         ui.add_space(12.0);
                         ui.label(self.t("1. Elige un archivo de la carpeta del proyecto.", "1. Choose a file from the project folder."));
                         ui.label(self.t("2. Escribe qué comportamiento quieres investigar y envía el mensaje.", "2. Describe the behavior you want to investigate and send the message."));
+                        ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
                         ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
                         ui.add_space(10.0);
                         ui.label(RichText::new(self.t("El análisis es parcial: no recupera automáticamente el código fuente completo.", "Analysis is partial: it does not automatically recover complete source code.")).color(p.soft));

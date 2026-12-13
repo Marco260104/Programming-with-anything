@@ -12,7 +12,7 @@
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
-    reaInfo: ['Elige un archivo del proyecto, describe qué quieres investigar y envía el mensaje. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, describe what you want to investigate, and send your message. The local inspection is included in the prompt for your agent.'],
+    reaInfo: ['Elige un archivo del proyecto, describe qué quieres investigar y envía el mensaje. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, describe what you want to investigate, and send your message. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
     reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
     reaChoose: ['Elegir archivo', 'Choose file'],
     reaFolder: ['Carpeta del proyecto', 'Project folder'],
