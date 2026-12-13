@@ -61,7 +61,7 @@ pub fn inspect_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    inspect_with_options(path, display, resource_config_hex, &[], &[])
+    inspect_with_options(path, display, resource_config_hex, &[], &[], None)
 }
 
 pub fn inspect_with_options(
@@ -70,6 +70,7 @@ pub fn inspect_with_options(
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[resources::PackageRemap],
+    code_address: Option<u64>,
 ) -> Result<String, String> {
     if let Some(config) = resource_config_hex {
         if config.len() > 504
@@ -87,6 +88,7 @@ pub fn inspect_with_options(
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
+    if code_address.is_some() && !has_elf_magic(b) { return Err("code_address is currently supported only for standalone ELF files.".into()); }
     if b.starts_with(b"PK\x03\x04")
         && path
             .extension()
@@ -150,7 +152,7 @@ pub fn inspect_with_options(
                 _ => "unknown",
             });
         }
-        match elf::inspect(&mut file, metadata.len()) {
+        match elf::inspect_at(&mut file, metadata.len(), code_address) {
             Ok(details) => facts["elf_details"] = details,
             Err(error) => facts["elf_details_error"] = json!(error),
         }

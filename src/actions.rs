@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>> }
+pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -348,7 +348,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None };
+    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None };
     match ext.as_str() {
         "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
         _ => Some(Action::InspectBinary(args)),
@@ -408,14 +408,14 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
-            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]))
+            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address)
         },
         Action::SearchBinaryStrings(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() { return Err("Resource options are only supported by inspect_binary.".into()); }
+            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             crate::rea::javascript::inspect(&path, &workspace.display(&path))
         },

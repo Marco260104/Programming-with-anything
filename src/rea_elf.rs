@@ -155,6 +155,10 @@ fn dependencies(file: &mut (impl Read + Seek), size: u64, segments: &[Segment], 
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String> {
+    inspect_at(file,size,None)
+}
+
+pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, code_address: Option<u64>) -> Result<Value, String> {
     let mut header = [0u8; 64];
     read(file, size, 0, &mut header[..16])?;
     if &header[..4] != b"\x7fELF" { return Err("Invalid ELF signature".into()); }
@@ -185,12 +189,13 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
     if count > 128 { result["dependencies_error"] = json!("Program header limit prevents reliable dependency mapping"); }
     else { match dependencies(file,size,&segments,wide,le) { Ok(value)=>result["dependencies"]=value, Err(error)=>result["dependencies_error"]=json!(error) } }
     let machine = u16at(&header,18,le);
-    if count <= 128 && entry != 0 && le && matches!((machine,wide), (3,false) | (62,true) | (183,true)) {
+    let start = code_address.unwrap_or(entry);
+    if count <= 128 && (start != 0 || code_address.is_some()) && le && matches!((machine,wide), (3,false) | (62,true) | (183,true)) {
         let decode = (|| -> Result<Value, String> {
             let mut selected = None;
             for segment in segments.iter().filter(|s| s.kind == 1) {
-                if entry < segment.address { continue; }
-                let delta = entry - segment.address;
+                if start < segment.address { continue; }
+                let delta = start - segment.address;
                 if delta >= segment.file_size { continue; }
                 let offset = segment.offset.checked_add(delta).ok_or("ELF entry offset overflow")?;
                 if offset >= size { continue; }
@@ -201,7 +206,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
             let available = (segment.file_size - delta).min(size - offset).min(256);
             let mut bytes = vec![0u8; available as usize];
             read(file,size,offset,&mut bytes)?;
-            Ok(super::trace::inspect(&bytes, entry, |data, address| if machine == 183 { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if wide {64} else {32}, address) }, |target| {
+            Ok(super::trace::inspect(&bytes, start, |data, address| if machine == 183 { super::arm64::disassemble(data, address) } else { super::x86::disassemble(data, if wide {64} else {32}, address) }, |target| {
                 let mut selected = None;
                 for segment in segments.iter().filter(|s| s.kind == 1) {
                     let Some(delta) = target.checked_sub(segment.address) else { continue };
@@ -217,10 +222,14 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
                 Ok(data)
             }))
         })();
+        let field = if code_address.is_some() { "code_disassembly" } else { "entry_disassembly" };
+        let error_field = if code_address.is_some() { "code_disassembly_error" } else { "entry_disassembly_error" };
         match decode { Ok(mut value)=>{
             if matches!(u16at(&header,16,le), 2 | 3) { annotate_symbols(&mut value, &result["symbol_tables"]); }
-            result["entry_disassembly"]=value;
-        }, Err(error)=>result["entry_disassembly_error"]=json!(error) }
+            result[field]=value;
+        }, Err(error)=>result[error_field]=json!(error) }
+    } else if code_address.is_some() {
+        result["code_disassembly_error"] = json!("Targeted code inspection is unavailable for this ELF architecture or program header count.");
     }
     Ok(result)
 }
@@ -289,6 +298,18 @@ mod tests {
         bytes[753..760].copy_from_slice(b"target\0");
         let labeled = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert_eq!(labeled["entry_disassembly"]["reference_trace"]["edges"][0]["target_symbol_candidates"][0], "target");
+        std::fs::write(project.path().join("app"), &bytes).unwrap();
+        let request = r#"<programming-with-anything-tool>{"name":"inspect_binary","arguments":{"path":"/workspace/app","code_address":4288}}</programming-with-anything-tool>"#;
+        let parsed = crate::actions::parse_reply(request);
+        assert_eq!(parsed.actions.len(), 1);
+        let (ok, output) = crate::flow::run_step(project.path(), &parsed.actions[0]);
+        assert!(ok && output.contains("code_disassembly") && output.contains("target"), "{output}");
+        let targeted = inspect_at(&mut Cursor::new(&bytes), bytes.len() as u64, Some(0x10c0)).unwrap();
+        assert_eq!(targeted["entry_point"], 0x1140);
+        assert_eq!(targeted["code_disassembly"]["start_address"], 0x10c0);
+        assert_eq!(targeted["code_disassembly"]["symbol_candidates"][0], "target");
+        let invalid = inspect_at(&mut Cursor::new(&bytes), bytes.len() as u64, Some(0x9999)).unwrap();
+        assert!(invalid["code_disassembly_error"].as_str().unwrap().contains("file-backed"));
         bytes[18..20].copy_from_slice(&183u16.to_le_bytes());
         bytes[320..328].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
         let arm = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
