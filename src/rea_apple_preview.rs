@@ -12,6 +12,21 @@ struct Binary {
     architecture_count: Option<usize>,
     #[serde(default)]
     slices: Vec<Slice>,
+    #[serde(default)]
+    libraries: Vec<Library>,
+    #[serde(default)]
+    dependency_scan_partial: bool,
+}
+
+#[derive(Deserialize)]
+struct Library {
+    path: String,
+    #[serde(default)]
+    archive_candidates: Vec<String>,
+    #[serde(default)]
+    duplicate_archive_path: bool,
+    #[serde(default)]
+    candidates_truncated: bool,
 }
 
 #[derive(Deserialize)]
@@ -57,7 +72,35 @@ fn header(info: &Binary, lines: &mut Vec<String>) -> bool {
         return true;
     };
     lines.push(format!("Mach-O · {machine} · {bits} bit · LC {count}"));
-    info.truncated || machine == "unknown"
+    let mut partial = info.truncated || machine == "unknown" || info.dependency_scan_partial;
+    let visible = info
+        .libraries
+        .iter()
+        .filter(|lib| !lib.archive_candidates.is_empty() || lib.duplicate_archive_path)
+        .chain(
+            info.libraries
+                .iter()
+                .filter(|lib| lib.archive_candidates.is_empty() && !lib.duplicate_archive_path),
+        );
+    for lib in visible.take(6) {
+        let path = reason(Some(&lib.path));
+        lines.push(format!("• {path}"));
+        if lib.duplicate_archive_path {
+            lines.push("× ZIP".into());
+        }
+        for candidate in &lib.archive_candidates {
+            lines.push(format!("  ZIP · {}", reason(Some(candidate))));
+        }
+        partial |= lib.duplicate_archive_path
+            || lib.candidates_truncated
+            || lib.path.len() > 96
+            || lib.archive_candidates.iter().any(|v| v.len() > 96);
+    }
+    if info.libraries.len() > 6 {
+        lines.push(format!("… +{}", info.libraries.len() - 6));
+        partial = true;
+    }
+    partial
 }
 
 fn binary_lines(binary: &Binary, lines: &mut Vec<String>) -> bool {

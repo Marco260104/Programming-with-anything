@@ -139,6 +139,7 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_
     let mut segments = Vec::new();
     let mut text_segments = Vec::new();
     let mut libraries = Vec::new();
+    let mut runpaths = Vec::new();
     let mut entry = None;
     let mut encrypted = None;
     let mut symbol_table = None;
@@ -165,16 +166,21 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_
             if name == "__TEXT" { text_segments.push((address,virtual_size,file_offset,file_size,prot)); }
             segments.push(json!({"name":name,"virtual_address":address,"virtual_size":virtual_size,"file_offset":file_offset,"file_size":file_size,
                 "file_range_valid":file_offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":prot & 1 != 0,"writable":prot & 2 != 0,"executable":prot & 4 != 0}));
-        } else if matches!(kind, 0xc | 0x80000018 | 0x8000001f | 0x80000023 | 0x20) {
-            if length < 24 { return Err("Truncated Mach-O library command".into()); }
-            read(file, size, offset, &mut command[..24])?;
+        } else if matches!(kind, 0xc | 0x80000018 | 0x8000001f | 0x80000023 | 0x20 | 0x8000001c) {
+            let minimum = if kind == 0x8000001c { 12 } else { 24 };
+            if length < minimum { return Err("Truncated Mach-O path command".into()); }
+            read(file, size, offset, &mut command[..minimum as usize])?;
             let name_offset = u32at(&command, 8, little) as u64;
-            if name_offset < 24 || name_offset >= length { return Err("Invalid Mach-O library name offset".into()); }
+            if name_offset < minimum || name_offset >= length { return Err("Invalid Mach-O library name offset".into()); }
             let mut name = vec![0; (length - name_offset).min(1024) as usize];
             read(file, size, offset + name_offset, &mut name)?;
             let end = name.iter().position(|&b| b == 0).ok_or("Unterminated or oversized Mach-O library name")?;
             let path = std::str::from_utf8(&name[..end]).map_err(|_| "Invalid Mach-O library name")?;
-            libraries.push(json!({"path":path,"weak":kind == 0x80000018,"reexport":kind == 0x8000001f,"upward":kind == 0x80000023}));
+            if kind == 0x8000001c {
+                runpaths.push(path.to_owned());
+            } else {
+                libraries.push(json!({"path":path,"weak":kind == 0x80000018,"reexport":kind == 0x8000001f,"upward":kind == 0x80000023}));
+            }
         } else if kind == 2 {
             if length < 24 { return Err("Truncated Mach-O symbol table command".into()); }
             if symbol_table.is_some() { return Err("Duplicate Mach-O symbol table commands".into()); }
@@ -195,7 +201,7 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_
     if commands <= 256 && offset != end { return Err("Mach-O command count and size disagree".into()); }
     let mut value: Value = json!({"path":display,"format":"Mach-O","size_bytes":size,"bits":if is_64 {64} else {32},"endianness":if little {"little"} else {"big"},
         "machine":match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" },
-        "file_type":u32at(&header,12,little),"load_command_count":commands,"truncated":commands>256,"segments":segments,"libraries":libraries,
+        "file_type":u32at(&header,12,little),"load_command_count":commands,"truncated":commands>256,"segments":segments,"libraries":libraries,"runpaths":runpaths,
         "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static headers, bounded symbols and entry-point instructions where supported; signatures and code semantics are not validated."});
     if let Some(spec) = symbol_table {
         match symbols(file, size, spec, is_64, little) {

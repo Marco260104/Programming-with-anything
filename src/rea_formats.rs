@@ -482,6 +482,9 @@ pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str,
     Ok(resources)
 }
 
+#[path = "rea_ipa_dependencies.rs"]
+mod ipa_dependencies;
+
 pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
     let (count, offset, directory) = zip_directory(file, size)?;
     let mut remaining = directory.as_slice();
@@ -489,6 +492,7 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     let mut names = std::collections::HashSet::new();
     let mut bundles = std::collections::BTreeSet::new();
     let mut extensions = std::collections::BTreeSet::new();
+    let mut inventory = ipa_dependencies::Inventory::default();
     for _ in 0..count {
         let header = remaining.get(..46).ok_or("Truncated IPA directory")?;
         if !header.starts_with(b"PK\x01\x02") {
@@ -502,6 +506,7 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
         let mut parts = name.split('/');
         let (Some("Payload"), Some(app)) = (parts.next(), parts.next()) else { continue };
         if !app.ends_with(".app") || app == ".app" { continue; }
+        inventory.record(name);
         let (leaf, extension) = match (parts.next(), parts.next(), parts.next(), parts.next()) {
             (Some(leaf), None, None, None) => (leaf, false),
             (Some("PlugIns"), Some(plugin), Some(leaf), None)
@@ -573,7 +578,12 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             serde_json::from_str::<Value>(&report).map_err(|e| e.to_string())
         });
         results.push(match result {
-            Ok(report) => json!({"path": name, "binary": report}),
+            Ok(mut report) => {
+                if declared.contains(name) { inventory.annotate(name, &mut report); }
+                let mut item = json!({"path":name});
+                item["binary"] = report;
+                item
+            }
             Err(error) => json!({"path": name, "error": error}),
         });
     }
@@ -1297,6 +1307,19 @@ pub(crate) mod tests {
         macho[..8].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1]);
         let mut extension = macho.clone();
         extension[4] = 7;
+        extension[16..20].copy_from_slice(&2u32.to_le_bytes());
+        extension[20..24].copy_from_slice(&128u32.to_le_bytes());
+        for (kind, at, name) in [
+            (0x8000001cu32, 12usize, "@executable_path/../../Frameworks"),
+            (0xcu32, 24usize, "@rpath/Shared.framework/Shared"),
+        ] {
+            let mut command = [0u8; 64];
+            command[..4].copy_from_slice(&kind.to_le_bytes());
+            command[4..8].copy_from_slice(&64u32.to_le_bytes());
+            command[8..12].copy_from_slice(&(at as u32).to_le_bytes());
+            command[at..at + name.len()].copy_from_slice(name.as_bytes());
+            extension.extend(command);
+        }
         let action = crate::actions::rea_initial_action(r#"@rea "/workspace/Notes.ipa""#).unwrap();
         for info in [plugin.to_vec(), binary] {
             let zip = sample_zip(&[
@@ -1304,6 +1327,7 @@ pub(crate) mod tests {
                 ("Payload/A.app/PlugIns/Share.appex/Share.Core", extension.clone()),
                 ("Payload/A.app/Info.plist", host.to_vec()),
                 ("Payload/A.app/ZNotes", macho.clone()),
+                ("Payload/A.app/Frameworks/Shared.framework/Shared", macho.clone()),
                 ("Payload/A.app/Other/Ignore.appex/Info.plist", plugin.to_vec()),
             ]);
             std::fs::write(project.path().join("Notes.ipa"), zip).unwrap();
@@ -1320,6 +1344,8 @@ pub(crate) mod tests {
             let (app, plugin) = card.text.split_once("\n\n").unwrap();
             assert!(app.contains("ARM64") && !app.contains("x86_64"));
             assert!(plugin.contains("x86_64") && !plugin.contains("ARM64"));
+            assert!(plugin.contains("ZIP · Payload/A.app/Frameworks/Shared.framework/Shared"));
+            assert!(!app.contains("Shared.framework"));
             assert!(!card.partial);
             assert!(!output.contains("nested.decoy"));
         }
