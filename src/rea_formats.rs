@@ -801,6 +801,10 @@ mod tests {
         let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
         let (ok, method) = crate::flow::run_step(project.path(), &selected);
         assert!(ok && method.contains("return v0;"), "{method}");
+        let view = super::super::method_view::preview("inspect_binary", &method).unwrap();
+        assert!(view.pseudo && !view.partial);
+        assert_eq!(view.title, "test · classes5.dex · #40");
+        assert_eq!(view.text, "v0 = 5;\nreturn v0;");
         let action = crate::actions::rea_initial_action("@rea /workspace/app.dex /method test").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("next_dex_start"), "{output}");

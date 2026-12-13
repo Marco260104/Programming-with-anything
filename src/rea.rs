@@ -12,6 +12,8 @@ mod arm64;
 mod dex_code;
 #[path = "rea_dex_links.rs"]
 mod dex_links;
+#[path = "rea_preview.rs"]
+pub mod method_view;
 #[path = "rea_dex_refs.rs"]
 mod dex_refs;
 #[path = "rea_dynamic.rs"]

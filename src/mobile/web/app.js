@@ -11,6 +11,10 @@
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
+    reaPseudo: ['Pseudocódigo', 'Pseudocode'],
+    reaInstructions: ['Instrucciones DEX', 'DEX instructions'],
+    reaPartial: ['Parcial', 'Partial'],
+    reaCopy: ['Copiar', 'Copy'],
     reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
     reaMethods: ['Elige un método o continúa la búsqueda', 'Choose a method or continue searching'],
     reaNext: ['Más resultados', 'More results'],
@@ -874,6 +878,16 @@
         det.append(sum, diffView(m.changes));
         msgs.append(det);
       } else {
+        if (m.method_view) {
+          const view = m.method_view;
+          const panel = el('section', 'rea-preview');
+          const row = el('div', 'rea-preview-head');
+          const kind = t(view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
+          row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
+          panel.append(el('strong', null, view.title), row, el('pre', null, view.text));
+          msgs.append(panel);
+        }
         const det = el('details', 'tool' + (m.failed ? ' failed' : ''));
         const sum = el('summary');
         const first = (m.content.split('\n')[0] || '').slice(0, 120);

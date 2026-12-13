@@ -220,7 +220,9 @@ details.tool summary::-webkit-details-marker { display: none; }
 details.tool summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 details.tool summary svg { width: 16px; height: 16px; color: var(--mute); }
 details.tool.failed summary, details.tool.failed summary svg { color: var(--red); }
-details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280px; overflow: auto; padding: 12px 14px; font: 12px/1.5 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rea-preview { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px 0; overflow-wrap: anywhere; min-width: 0; }
+.rea-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rea-preview pre, details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280px; overflow: auto; padding: 12px 14px; font: 12px/1.5 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- action cards ---------- */
 .card { margin: 18px 0 4px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset; animation: rise .35s var(--ease) both; display: grid; gap: 12px; }

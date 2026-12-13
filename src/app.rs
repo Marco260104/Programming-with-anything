@@ -1095,6 +1095,23 @@ impl App {
                 }
                 Role::Tool => {
                     if let Some((name, content)) = flow::stored_result(&message.content) {
+                        if let Some(view) = crate::rea::method_view::preview(&name, &content) {
+                            let kind = if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
+                                else { self.t("Instrucciones DEX", "DEX instructions") };
+                            ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
+                            ui.horizontal(|ui| {
+                                ui.label(kind);
+                                if view.partial { ui.label(self.t("Parcial", "Partial")); }
+                                if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
+                                    ui.ctx().copy_text(view.text.clone());
+                                }
+                            });
+                            egui::Frame::new().fill(p.sunk).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                                    ui.add(egui::Label::new(RichText::new(view.text).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                });
+                            });
+                        }
                         self.tool_row(ui, &name, &content, es);
                         let choices = crate::actions::method_choices(&name, &content);
                         if !choices.is_empty() {

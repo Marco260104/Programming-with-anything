@@ -243,6 +243,7 @@ impl App {
                     json!({
                         "role": "tool",
                         "name": name,
+                        "method_view": crate::rea::method_view::preview(&name, &content),
                         "methods": crate::actions::method_choices(&name, &content),
                         "content": truncate(&content, 6_000),
                         "failed": failed,
