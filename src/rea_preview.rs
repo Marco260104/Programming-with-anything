@@ -1,19 +1,24 @@
 use serde::Serialize;
 use serde_json::Value;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Preview {
     pub title: String,
     pub text: String,
     pub pseudo: bool,
+    pub native: bool,
+    pub targets: Vec<crate::actions::MethodChoice>,
     pub partial: bool,
 }
 
 pub fn preview(name: &str, content: &str) -> Option<Preview> {
-    if name != "inspect_binary"
-        || content.len() > 512 * 1024
-        || !content.contains("\"dex_method_index\"")
-    {
+    if name != "inspect_binary" {
+        return None;
+    }
+    if content.contains("\"entry_disassembly\"") || content.contains("\"code_disassembly\"") {
+        return native_preview(content);
+    }
+    if content.len() > 512 * 1024 || !content.contains("\"dex_method_index\"") {
         return None;
     }
     let report: Value = serde_json::from_str(content).ok()?;
@@ -62,7 +67,99 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         title,
         text,
         pseudo,
+        native: false,
+        targets: Vec::new(),
         partial,
+    })
+}
+
+fn native_preview(content: &str) -> Option<Preview> {
+    use serde::Deserialize;
+    #[derive(Deserialize)]
+    struct Details {
+        code_disassembly: Option<Value>,
+        entry_disassembly: Option<Value>,
+    }
+    #[derive(Deserialize)]
+    struct Report {
+        format: String,
+        path: String,
+        pe_details: Option<Details>,
+        elf_details: Option<Details>,
+        code_disassembly: Option<Value>,
+        entry_disassembly: Option<Value>,
+    }
+    let report: Report = serde_json::from_str(content).ok()?;
+    let path = report.path;
+    let details = match report.format.as_str() {
+        "PE" => report.pe_details?,
+        "ELF" => report.elf_details?,
+        "Mach-O" => Details {
+            code_disassembly: report.code_disassembly,
+            entry_disassembly: report.entry_disassembly,
+        },
+        _ => return None,
+    };
+    let block = details.code_disassembly.or(details.entry_disassembly)?;
+    let address = block["start_address"].as_u64()?;
+    let arch = block["architecture"].as_str()?;
+    let file: String = path
+        .rsplit('/')
+        .next()?
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    let title = format!("{file} · {} · {arch} · 0x{address:x}", report.format);
+    let mut lines = Vec::new();
+    for row in block["instructions"].as_array()?.iter().take(64) {
+        let ip = row["address"].as_u64()?;
+        let mut line = format!("0x{ip:x}  {}", row["instruction"].as_str()?);
+        if let Some(name) = row["import_reference"]["name"].as_str() {
+            let library = row["import_reference"]["library"].as_str().unwrap_or("");
+            let label: String = format!("{library}!{name}")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(96)
+                .collect();
+            line.push_str(&format!("  ; {label}"));
+        }
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let mut targets = Vec::new();
+    if path.starts_with("/workspace/") && !path.contains(['"', '\n', '\r']) && path.len() <= 1024 {
+        for target in block["reference_trace"]["candidate_blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(7)
+        {
+            let Some(ip) = target["start_address"].as_u64() else {
+                continue;
+            };
+            if !target["instructions"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty())
+            {
+                continue;
+            }
+            targets.push(crate::actions::MethodChoice {
+                kind: "address",
+                label: format!("0x{ip:x}"),
+                command: format!("@rea \"{path}\" /addr 0x{ip:x} "),
+            });
+        }
+    }
+    Some(Preview {
+        title,
+        text: lines.join("\n"),
+        pseudo: false,
+        native: true,
+        partial: true,
+        targets,
     })
 }
 

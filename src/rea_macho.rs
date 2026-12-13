@@ -314,6 +314,8 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app analiza el inicio").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("push rbp"), "{output}");
+        let preview = super::super::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(preview.native && preview.text.contains("push rbp"));
         let target = 0x100000081u64;
         let tool = json!({"name":"inspect_binary","arguments":{"path":"/workspace/app","code_address":target}});
         let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));

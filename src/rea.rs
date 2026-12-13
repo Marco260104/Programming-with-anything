@@ -425,6 +425,8 @@ mod tests {
         let v: Value =
             serde_json::from_str(&inspect(&exe, "/workspace/test.exe").unwrap()).unwrap();
         assert_eq!(v["format"], "PE");
+        let preview = method_view::preview("inspect_binary", &v.to_string()).unwrap();
+        assert!(preview.native && preview.title.contains("PE") && preview.text.starts_with("0x"));
         assert_eq!(v["machine"], "x86_64");
         assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");
         assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);

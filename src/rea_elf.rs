@@ -274,6 +274,16 @@ mod tests {
         assert!(ok && output.contains("libc.so.6") && output.contains("push rbp"), "{output}");
         bytes[192] = 0xc3;
         bytes[320..326].copy_from_slice(&[0xe8,0x7b,0xff,0xff,0xff,0xc3]);
+        std::fs::write(project.path().join("app"), &bytes).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok);
+        let view = super::super::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(view.native && view.text.contains("call"));
+        let follow = crate::actions::rea_initial_action(&view.targets[0].command).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &follow);
+        assert!(ok);
+        let next = super::super::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(next.text.starts_with("0x10c0  ret"));
         let cross_window = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["to"], 0x10c0);
         assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["within_window"], false);

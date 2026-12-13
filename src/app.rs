@@ -1095,8 +1095,18 @@ impl App {
                 }
                 Role::Tool => {
                     if let Some((name, content)) = flow::stored_result(&message.content) {
-                        if let Some(view) = crate::rea::method_view::preview(&name, &content) {
-                            let kind = if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
+                        let preview_id = Id::new(("rea-preview", &name, &content));
+                        let preview = ui.data_mut(|data| data.get_temp::<Option<crate::rea::method_view::Preview>>(preview_id))
+                            .unwrap_or_else(|| {
+                                let value = crate::rea::method_view::preview(&name, &content);
+                                ui.data_mut(|data| data.insert_temp(preview_id, value.clone()));
+                                value
+                            });
+                        let native = preview.as_ref().is_some_and(|view| view.native);
+                        let mut targets = Vec::new();
+                        if let Some(view) = preview {
+                            targets = view.targets;
+                            let kind = if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
                                 else { self.t("Instrucciones DEX", "DEX instructions") };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
                             ui.horizontal(|ui| {
@@ -1114,14 +1124,16 @@ impl App {
                         }
                         self.tool_row(ui, &name, &content, es);
                         let cache = Id::new(("rea-methods", &name, &content));
-                        let choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
+                        let mut choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
                             .unwrap_or_else(|| {
                                 let items = crate::actions::method_choices(&name, &content);
                                 ui.data_mut(|data| data.insert_temp(cache, items.clone()));
                                 items
                             });
+                        choices.append(&mut targets);
                         if !choices.is_empty() {
-                            ui.label(self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching"));
+                            ui.label(if native { self.t("Explorar direcciones", "Explore addresses") }
+                                else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
                             egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
                                 for choice in choices {
                                     let label = match choice.kind {

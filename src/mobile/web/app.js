@@ -11,6 +11,8 @@
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
+    reaAssembly: ['Ensamblador', 'Assembly'],
+    reaAddresses: ['Explorar direcciones', 'Explore addresses'],
     reaPseudo: ['Pseudocódigo', 'Pseudocode'],
     reaInstructions: ['Instrucciones DEX', 'DEX instructions'],
     reaPartial: ['Parcial', 'Partial'],
@@ -883,7 +885,7 @@
           const view = m.method_view;
           const panel = el('section', 'rea-preview');
           const row = el('div', 'rea-preview-head');
-          const kind = t(view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          const kind = t(view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title), row, el('pre', null, view.text));
@@ -895,10 +897,11 @@
         sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
         det.append(sum, el('pre', null, m.content));
         msgs.append(det);
-        if (m.methods?.length) {
+        const methods = m.method_view?.native ? m.method_view.targets : m.methods;
+        if (methods?.length) {
           const choices = el('div', 'rea-files');
-          choices.append(el('div', 'muted', t('reaMethods')));
-          for (const method of m.methods) {
+          choices.append(el('div', 'muted', t(m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
+          for (const method of methods) {
             const prefix = method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
             const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
             button.type = 'button';
