@@ -128,6 +128,19 @@ fn zip_entry(
     expected_name: &str,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
+    let mut decoded = Vec::new();
+    copy_zip_entry(file, entry, central_offset, expected_name, limit, &mut decoded)?;
+    Ok(decoded)
+}
+
+fn copy_zip_entry(
+    file: &mut File,
+    entry: &[u8],
+    central_offset: u32,
+    expected_name: &str,
+    limit: usize,
+    output: &mut impl std::io::Write,
+) -> Result<u64, String> {
     let flags = le16(entry, 8);
     let method = le16(entry, 10);
     let compressed = le32(entry, 20) as usize;
@@ -141,7 +154,7 @@ fn zip_entry(
     let mut local = [0u8; 30];
     read_at(file, local_offset, &mut local)?;
     if &local[..4] != b"PK\x03\x04" || le16(&local, 8) != method || le16(&local, 6) != flags {
-        return Err("Invalid manifest local ZIP header".into());
+        return Err("Invalid local ZIP header".into());
     }
     let name_length = le16(&local, 26) as usize;
     let extra = le16(&local, 28) as usize;
@@ -149,30 +162,28 @@ fn zip_entry(
     if data_offset + compressed as u64 > u64::from(central_offset)
         || name_length != expected_name.len()
     {
-        return Err("Invalid manifest ZIP bounds".into());
+        return Err("Invalid ZIP bounds".into());
     }
     let mut name = vec![0u8; name_length];
     read_at(file, local_offset + 30, &mut name)?;
     if name != expected_name.as_bytes() {
-        return Err("Manifest ZIP header name mismatch".into());
+        return Err("ZIP header name mismatch".into());
     }
-    let mut data = vec![0u8; compressed];
-    read_at(file, data_offset, &mut data)?;
-    let mut decoded = Vec::new();
-    match method {
-        0 => decoded = data,
+    file.seek(SeekFrom::Start(data_offset)).map_err(|e| e.to_string())?;
+    let mut source = file.take(compressed as u64);
+    let written = match method {
+        0 if compressed == expanded => std::io::copy(&mut source, output),
+        0 => return Err("Stored ZIP entry sizes disagree".into()),
         8 => {
-            flate2::read::DeflateDecoder::new(&data[..])
-                .take((expanded + 1) as u64)
-                .read_to_end(&mut decoded)
-                .map_err(|e| format!("Invalid manifest compression: {e}"))?;
+            let decoder = flate2::read::DeflateDecoder::new(source);
+            std::io::copy(&mut decoder.take(expanded as u64 + 1), output)
         }
-        _ => return Err(format!("Unsupported manifest compression method {method}")),
+        _ => return Err(format!("Unsupported ZIP compression method {method}")),
+    }.map_err(|e| format!("Cannot stream ZIP entry: {e}"))?;
+    if written != expanded as u64 {
+        return Err("Decompressed size does not match the ZIP directory".into());
     }
-    if decoded.len() != expanded || decoded.len() > limit {
-        return Err("Manifest decompressed size does not match the ZIP directory".into());
-    }
-    Ok(decoded)
+    Ok(written)
 }
 
 fn resource_archive(path: &std::path::Path) -> Result<Vec<u8>, String> {
@@ -401,25 +412,27 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     }
     candidates.sort_by_key(|item| item.2);
     let mut results = Vec::new();
-    let mut budget = 16 * 1024 * 1024usize;
+    let mut budget = 256 * 1024 * 1024usize;
     for &(name, header, _) in candidates.iter().take(8) {
-        let limit = budget.min(8 * 1024 * 1024);
-        let expanded = le32(header, 24) as usize;
-        if expanded <= limit && le32(header, 20) as usize <= limit {
-            budget -= expanded;
+        let limit = budget.min(128 * 1024 * 1024);
+        let cost = le32(header, 24).max(le32(header, 20)) as usize;
+        if cost <= limit {
+            budget -= cost;
         }
-        let result = zip_entry(file, header, offset, name, limit).and_then(|bytes| {
-            let size = bytes.len() as u64;
-            let mut reader = std::io::Cursor::new(bytes.as_slice());
-            let report = if super::macho::matches(&bytes) {
+        let result = (|| -> Result<Value, String> {
+            let mut reader = tempfile::tempfile().map_err(|e| e.to_string())?;
+            let size = copy_zip_entry(file, header, offset, name, limit, &mut reader)?;
+            let mut magic = [0u8; 4];
+            read_at(&mut reader, 0, &mut magic)?;
+            let report = if super::macho::matches(&magic) {
                 super::macho::inspect(&mut reader, size, name)?
-            } else if super::macho::matches_universal(&bytes) {
+            } else if super::macho::matches_universal(&magic) {
                 super::macho::inspect_universal(&mut reader, size, name)?
             } else {
                 return Err("No Mach-O signature".into());
             };
-            serde_json::from_str::<Value>(&report).map_err(|e| e.to_string())
-        });
+            serde_json::from_str(&report).map_err(|e| e.to_string())
+        })();
         results.push(match result {
             Ok(report) => json!({"path": name, "binary": report}),
             Err(error) => json!({"path": name, "error": error}),
@@ -428,7 +441,7 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     Ok(json!({"format":"IPA", "metadata":metadata, "path":display, "entries":count,
         "bundles":bundles.iter().take(16).collect::<Vec<_>>(),
         "truncated":candidates.len()>8 || bundles.len()>16, "candidates":results,
-        "scope":"Declared executables first, then filename candidates. Signatures are not verified. Up to 8 MiB per file and 16 MiB total."
+        "scope":"Declared executables first, then filename candidates. Signatures are not verified. Streamed sequentially to temporary storage, up to 128 MiB per file and 256 MiB total."
     }).to_string())
 }
 
@@ -641,6 +654,26 @@ mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn ipa_streams_large_executable_and_bounds_misreported_sizes() {
+        let mut binary = vec![0; 9 * 1024 * 1024];
+        binary[..4].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe]);
+        binary[4..8].copy_from_slice(&0x0100000cu32.to_le_bytes());
+        let name = "Payload/Notes.app/Notes";
+        let zip = sample_zip(&[(name, binary)]);
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&zip).unwrap();
+        let size = zip.len() as u64;
+        let report = ipa(&mut file, size, "notes.ipa").unwrap();
+        assert!(report.contains("Mach-O"), "{report}");
+        let (_, offset, mut directory) = zip_directory(&mut file, size).unwrap();
+        directory[24..28].copy_from_slice(&32u32.to_le_bytes());
+        let mut sink = Vec::new();
+        let error = copy_zip_entry(&mut file, &directory, offset, name, 1024 * 1024, &mut sink).unwrap_err();
+        assert!(error.contains("size"));
+        assert_eq!(sink.len(), 33);
     }
 
     #[test]
