@@ -33,7 +33,11 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             lines.dedup();
             let labels = lines.iter().map(|line| format!("L{line}")).collect::<Vec<_>>().join(", ");
             let count = item["reference_count"].as_u64().unwrap_or(items.len() as u64);
-            let tail = if item["references_truncated"] == true { " …" } else { "" };
+            let start = item["reference_start"].as_u64().unwrap_or(0);
+            let tail = if start + (items.len() as u64) < count { " …" } else { "" };
+            let count = if item["references_truncated"] == true {
+                format!("{}–{} / {count}", start + 1, start + items.len() as u64)
+            } else { count.to_string() };
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),

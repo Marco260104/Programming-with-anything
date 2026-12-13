@@ -89,7 +89,7 @@ impl<'a> Visit<'a> for Index {
     }
 }
 
-fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> Value {
+fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<(usize, usize)>) -> Value {
     let allocator = Allocator::default();
     let result = Parser::new(&allocator, source, ty).parse();
     if result.panicked || !result.errors.is_empty() {
@@ -112,7 +112,7 @@ fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> 
             index.record("source_map_comment", comment.span, text);
         }
     }
-    if let Some(item) = selected.and_then(|i| index.items.get_mut(i)) {
+    if let Some((item, offset)) = selected.and_then(|(i, offset)| index.items.get_mut(i).map(|item| (item, offset))) {
         let semantics = oxc_semantic::SemanticBuilder::new().build(&result.program);
         let semantic = semantics.semantic;
         let mut ids = semantic.scoping().symbol_ids().filter(|&id| {
@@ -124,7 +124,7 @@ fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> 
             let mut total = 0usize;
             for reference in semantic.symbol_references(id) {
                 total += 1;
-                if refs.len() == 32 {
+                if total <= offset || refs.len() == super::REF_PAGE {
                     continue;
                 }
                 let span = semantic.reference_span(reference);
@@ -140,9 +140,10 @@ fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> 
                 );
             }
             refs.sort_by_key(|r| r["start_byte"].as_u64());
-            item["references"] = json!(refs);
+            item["reference_start"] = json!(offset);
+            item["references"] = Value::Array(refs);
             item["reference_count"] = json!(total);
-            item["references_truncated"] = json!(total > 32);
+            item["references_truncated"] = json!(total > super::REF_PAGE);
         }
     }
     json!({"items":index.items,"count":index.total,"truncated":index.total > skip + super::MAX_ITEMS})
@@ -152,7 +153,7 @@ pub(super) fn inspect(
     source: &str,
     extension: &str,
     skip: usize,
-    selected: Option<usize>,
+    selected: Option<(usize, usize)>,
 ) -> Result<Value, String> {
     let ty = SourceType::from_path(format!("source.{}", extension.to_ascii_lowercase()))
         .map_err(|e| e.to_string())?;

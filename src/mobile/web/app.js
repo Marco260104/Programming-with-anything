@@ -15,6 +15,8 @@
     reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
+    reaPrevUses: ['Usos anteriores', 'Previous uses'],
+    reaNextUses: ['Más usos', 'More uses'],
     reaCall: ['Llamada', 'Call'],
     reaConstruct: ['Instancia', 'Instance'],
     reaUsage: ['Uso', 'Usage'],
@@ -952,7 +954,7 @@
         const methods = m.method_view?.native ? m.method_view.targets : m.methods;
         if (methods?.length) {
           const choices = el('div', 'rea-files');
-          const uses = {call:'reaCall', construct:'reaConstruct', reference:'reaUsage', declaration:'reaBack'};
+          const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', declaration:'reaBack'};
           choices.append(el('div', 'muted', t(uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')

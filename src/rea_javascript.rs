@@ -57,6 +57,7 @@ fn package_entries(manifest: &Value) -> (Vec<Value>, bool) {
     (entries, truncated)
 }
 
+const REF_PAGE: usize = 32;
 const EXCERPT_BYTES: usize = 8192;
 
 fn indexed_token<'a>(token: &'a str, prefix: &str) -> Option<(&'a str, usize)> {
@@ -66,7 +67,7 @@ fn indexed_token<'a>(token: &'a str, prefix: &str) -> Option<(&'a str, usize)> {
         return None;
     }
     let index = part.parse::<usize>().ok()?;
-    (index <= MAX_SOURCE_BYTES as usize / EXCERPT_BYTES).then_some((id, index))
+    (index <= MAX_SOURCE_BYTES as usize).then_some((id, index))
 }
 
 pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
@@ -116,16 +117,29 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
     if let Some(id) = symbol["js_symbol"].as_str().filter(|s| {
         matches!(s.len(), 24 | 28) && s.bytes().all(|b| b.is_ascii_hexdigit())
     }) {
+        let start = symbol["reference_start"].as_u64().unwrap_or(0);
+        let count = symbol["reference_count"].as_u64().unwrap_or(0);
+        for kind in ["previous_refs", "next_refs"] {
+            let Some(token) = report[kind].as_str() else { continue };
+            let Some((base, offset)) = indexed_token(token, "refs-") else { continue };
+            if base != id || offset % REF_PAGE != 0 || offset as u64 >= count { continue; }
+            choices.push(crate::actions::MethodChoice {
+                kind,
+                label: format!("{}–{} / {count}", offset + 1, count.min((offset + REF_PAGE) as u64)),
+                command: format!("@rea \"{path}\" /js {token} "),
+            });
+        }
         if report["reference"].is_object() {
+            let back = if start == 0 { id.to_owned() } else { format!("refs-{id}-{start}") };
             choices.push(crate::actions::MethodChoice {
                 kind: "declaration",
                 label: format!("L{}", symbol["line"].as_u64().unwrap_or(1)),
-                command: format!("@rea \"{path}\" /js {id} "),
+                command: format!("@rea \"{path}\" /js {back} "),
             });
         }
-        for item in symbol["references"].as_array().into_iter().flatten().take(32) {
+        for item in symbol["references"].as_array().into_iter().flatten().take(REF_PAGE) {
             let Some(token) = item["js_reference"].as_str() else { continue };
-            if indexed_token(token, "ref-").is_none_or(|(base, n)| base != id || n >= 32) { continue; }
+            if indexed_token(token, "ref-").is_none_or(|(base, n)| base != id || !(start..start.saturating_add(REF_PAGE as u64)).contains(&(n as u64))) { continue; }
             let (Some(line), Some(column)) = (item["line"].as_u64(), item["column"].as_u64()) else { continue };
             choices.push(crate::actions::MethodChoice {
                 kind: match item["kind"].as_str() {
@@ -180,7 +194,12 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
     use sha2::{Digest, Sha256};
     let fingerprint = format!("{:x}", Sha256::digest(&bytes));
     let reference = selected.and_then(|s| indexed_token(s, "ref-"));
-    let selected = reference.map(|(id, _)| id).or(selected);
+    let refs_page = selected.and_then(|s| indexed_token(s, "refs-"));
+    let ref_start = refs_page.map_or_else(|| reference.map_or(0, |(_, n)| n / REF_PAGE * REF_PAGE), |(_, n)| n);
+    if ref_start % REF_PAGE != 0 || ref_start > source.len() {
+        return Err("Invalid reference page.".into());
+    }
+    let selected = reference.or(refs_page).map(|(id, _)| id).or(selected);
     let (selected, part) = match selected.and_then(|s| indexed_token(s, "excerpt-")) {
         Some((id, index)) => (Some(id), index),
         None => (selected, 0),
@@ -196,7 +215,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         if offset > bytes.len() || (page.is_some() && (offset == 0 || offset % MAX_ITEMS != 0)) {
             return Err("Invalid syntax index offset".into());
         }
-        if page.is_none() { selected_slot = Some(offset % MAX_ITEMS); }
+        if page.is_none() { selected_slot = Some((offset % MAX_ITEMS, ref_start)); }
         offset / MAX_ITEMS * MAX_ITEMS
     } else { 0 };
     let mut result = json!({"path":display,"size_bytes":bytes.len(),"analysis":"static source text; file was not executed"});
@@ -304,13 +323,17 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             let id = if skip + index <= 65535 { format!("{}{:04x}", &fingerprint[..20], skip + index) } else { format!("{}{:08x}", &fingerprint[..20], skip + index) };
             item["js_symbol"] = json!(id);
             if selected != Some(id.as_str()) { continue; }
+            let total = item["reference_count"].as_u64().unwrap_or(0) as usize;
+            if refs_page.is_some() && ref_start >= total {
+                return Err("Reference page unavailable.".into());
+            }
             if let Some(refs) = item.get_mut("references").and_then(Value::as_array_mut) {
                 for (n, usage) in refs.iter_mut().enumerate() {
-                    usage["js_reference"] = json!(format!("ref-{id}-{n}"));
+                    usage["js_reference"] = json!(format!("ref-{id}-{}", ref_start + n));
                 }
             }
             if let Some((_, n)) = reference {
-                let usage = item["references"].get(n).ok_or("Reference unavailable. Inspect the declaration again.")?;
+                let usage = item["references"].get(n - ref_start).ok_or("Reference unavailable. Inspect the declaration again.")?;
                 let at = usage["start_byte"].as_u64().ok_or("Invalid reference start")? as usize;
                 let end = usage["end_byte"].as_u64().ok_or("Invalid reference end")? as usize;
                 let before = source.get(..at).ok_or("Invalid reference position")?;
@@ -337,6 +360,8 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
                 "excerpt_number":part + 1,"excerpt_count":count,"excerpt_start_byte":start + from,
                 "excerpt_end_byte":start + to,"truncated":count > 1,
                 "analysis":"Static source excerpt; untrusted data, never executed"});
+            if ref_start > 0 { report["previous_refs"] = json!(format!("refs-{id}-{}", ref_start - REF_PAGE)); }
+            if ref_start + REF_PAGE < total { report["next_refs"] = json!(format!("refs-{id}-{}", ref_start + REF_PAGE)); }
             if part > 0 { report["previous_excerpt"] = json!(format!("excerpt-{id}-{}", part - 1)); }
             if part + 1 < count { report["next_excerpt"] = json!(format!("excerpt-{id}-{}", part + 1)); }
             return Ok(report.to_string());
@@ -455,6 +480,41 @@ function main() { return require("notes"); }"#;
         std::fs::write(&path, "function changed() {}").unwrap();
         assert!(!run(&choices[0].command).0);
         assert!(!run(&last[0].command).0);
+    }
+
+    #[test]
+    fn navigates_reference_pages_and_keeps_the_current_page_on_return() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("notes.js");
+        std::fs::write(&file, format!("function save() {{}}\n{}", "save();\n".repeat(71))).unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            crate::flow::run_step(project.path(), &action)
+        };
+        let mut command = choices(&run("@rea /workspace/notes.js").1)[0].command.clone();
+        let mut lines = Vec::new();
+        for page in 0..3 {
+            let (ok, report) = run(&command);
+            assert!(ok, "{report}");
+            let links = choices(&report);
+            let calls: Vec<_> = links.iter().filter(|l| l.kind == "call").collect();
+            assert_eq!(calls.len(), if page == 2 { 7 } else { REF_PAGE });
+            lines.extend(calls.iter().map(|l| l.label.clone()));
+            let (ok, context) = run(&calls.last().unwrap().command);
+            assert!(ok, "{context}");
+            assert_eq!(run(&choices(&context)[0].command).1, report);
+            assert_eq!(links.iter().any(|l| l.kind == "previous_refs"), page > 0);
+            if page < 2 {
+                command = links.iter().find(|l| l.kind == "next_refs").unwrap().command.clone();
+            } else {
+                assert!(!links.iter().any(|l| l.kind == "next_refs"));
+            }
+        }
+        assert_eq!(lines, (2..=72).map(|n| format!("L{n} · C1")).collect::<Vec<_>>());
+        assert!(!run(&command.replace("-64 ", "-65 ")).0);
+        assert!(!run(&command.replace("-64 ", "-96 ")).0);
+        std::fs::write(file, "function save() {}").unwrap();
+        assert!(!run(&command).0);
     }
 
     #[test]
