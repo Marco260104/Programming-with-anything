@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_entry: Option<String> }
+pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -348,7 +348,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_entry: None };
+    let args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None };
     match ext.as_str() {
         "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
         _ => Some(Action::InspectBinary(args)),
@@ -408,17 +408,22 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
-            if args.dex_entry.is_some() && args.dex_method_index.is_none() {
-                return Err("dex_entry requires dex_method_index".into());
-            }
-            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, args.dex_method_index.map(|index| (index, args.dex_entry.as_deref())))
+            let method = match (args.dex_method_index, args.dex_method_query.as_deref(), args.dex_start) {
+                (Some(index), None, None) => Some(crate::rea::DexQuery::Index(index)),
+                (None, Some(text), start) if !text.trim().is_empty() && text.len() <= 128 => {
+                    Some(crate::rea::DexQuery::Search(text.trim(), start.unwrap_or(0)))
+                }
+                (None, None, None) if args.dex_entry.is_none() => None,
+                _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
+            };
+            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, method.map(|index| (index, args.dex_entry.as_deref())))
         },
         Action::SearchBinaryStrings(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
+            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             crate::rea::javascript::inspect(&path, &workspace.display(&path))
         },

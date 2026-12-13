@@ -628,7 +628,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
     inspect_selected(file, size, header, None)
 }
 
-pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header: &[u8], selected: Option<u32>) -> Result<Value, String> {
+pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header: &[u8], query: Option<super::DexQuery<'_>>) -> Result<Value, String> {
     if size > 16 * 1024 * 1024 {
         return Ok(json!({"skipped":"DEX exceeds the 16 MiB code inspection limit"}));
     }
@@ -642,6 +642,12 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
     }
     let class_count = u32_at(header, 96)?;
     let classes_offset = u32_at(header, 100)? as usize;
+    let selected = match query {
+        Some(super::DexQuery::Index(index)) => Some(index),
+        _ => None,
+    };
+    let mut definitions = std::collections::BTreeMap::new();
+    let mut member_budget = 262144usize;
     let owner = if let Some(index) = selected {
         if index >= u32_at(header, 88)? { return Err("DEX method index out of bounds".into()); }
         let at = u32_at(header, 92)? as usize + index as usize * 8;
@@ -653,7 +659,8 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
     let mut all_decoded = true;
     let mut truncated = class_count > 200;
     let mut owner_seen = false;
-    let limit = if selected.is_some() { 65536 } else { 200 };
+    let limit = if query.is_some() { 65536 } else { 200 };
+    if query.is_some() && class_count > limit { return Err("Too many DEX classes".into()); }
     for class in 0..class_count.min(limit) {
         let pos = classes_offset + class as usize * 32;
         if let Some(expected) = owner {
@@ -677,6 +684,10 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
         {
             return Err("DEX class data exceeds inspection limits".into());
         }
+        if matches!(query, Some(super::DexQuery::Search(..))) {
+            let members = static_fields + instance_fields + direct_methods + virtual_methods;
+            member_budget = member_budget.checked_sub(members as usize).ok_or("DEX search member limit exceeded")?;
+        }
         for _ in 0..static_fields + instance_fields {
             uleb(&bytes, &mut data)?;
             uleb(&bytes, &mut data)?;
@@ -689,6 +700,15 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                     .ok_or("DEX method index overflow")?;
                 let _access = uleb(&bytes, &mut data)?;
                 let code = uleb(&bytes, &mut data)? as usize;
+                if let Some(super::DexQuery::Search(_, start)) = query {
+                    if index < start { continue; }
+                    if index >= u32_at(header, 88)? || index > 65535 { return Err("Invalid DEX method index".into()); }
+                    let at = u32_at(header, 92)? as usize + index as usize * 8;
+                    if u32::from(u16_at(&bytes, at)?) != u32_at(&bytes, pos)? || definitions.insert(index, code != 0).is_some() {
+                        return Err("Invalid or duplicate DEX method definition".into());
+                    }
+                    continue;
+                }
                 if let Some(target) = selected {
                     if index != target { continue; }
                     if !methods.is_empty() { return Err("Duplicate DEX method definition".into()); }
@@ -735,6 +755,30 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 methods.push(method);
             }
         }
+    }
+    if let Some(super::DexQuery::Search(text, start)) = query {
+        let needle = text.to_lowercase();
+        let mut next = None;
+        let mut scanned = 0usize;
+        let mut matches = Vec::new();
+        for (index, has_code) in definitions {
+            if matches.len() == 20 || scanned == 4096 {
+                next = Some(index);
+                break;
+            }
+            scanned += 1;
+            let name = method_name(&bytes, header, index)?;
+            if !name.to_lowercase().contains(&needle) { continue; }
+            let mut item = json!({"method_index":index,"name":name,"has_code":has_code});
+            if let Ok(identity) = super::dex_refs::resolve(&bytes, header, "method", index) {
+                item["class"] = identity["class"].clone();
+                if identity["prototype"].is_object() {
+                    item["prototype"] = identity["prototype"].clone();
+                }
+            }
+            matches.push(item);
+        }
+        return Ok(json!({"matches":matches,"dex_start":start,"scanned":scanned,"next_dex_start":next}));
     }
     if selected.is_some() {
         if methods.is_empty() { return Err("No local definition found for this DEX method index".into()); }

@@ -73,7 +73,7 @@ pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<St
     dex_report(file, size, display, true, None)
 }
 
-pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool, method: Option<u32>) -> Result<String, String> {
+pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool, method: Option<super::DexQuery<'_>>) -> Result<String, String> {
     let mut header = [0u8; 112];
     read_at(file, 0, &mut header)?;
     if &header[..4] != b"dex\n" || !header[4..7].iter().all(u8::is_ascii_digit) || header[7] != 0 {
@@ -102,9 +102,12 @@ pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str
         }
         tables.insert(name.into(), json!({"count":count,"offset":offset}));
     }
-    if let Some(index) = method {
-        let code = super::dex_code::inspect_selected(file, size, &header, Some(index))?;
-        return Ok(json!({"dex":display,"dex_method_index":index,"code":code}).to_string());
+    if let Some(query) = method {
+        let code = super::dex_code::inspect_selected(file, size, &header, Some(query))?;
+        return Ok(match query {
+            super::DexQuery::Index(index) => json!({"dex":display,"dex_method_index":index,"code":code}),
+            super::DexQuery::Search(text, _) => json!({"dex":display,"dex_method_query":text,"search":code}),
+        }.to_string());
     }
     let mut strings = Vec::<Value>::new();
     let mut decoded_strings = Vec::<Value>::new();
@@ -475,7 +478,7 @@ pub fn apk_with_options(
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[super::resources::PackageRemap],
-    method: Option<(u32, &str)>,
+    method: Option<(super::DexQuery<'_>, &str)>,
 ) -> Result<String, String> {
     let (count, central_offset, directory) = zip_directory(file, size)?;
     let mut cursor = 0usize;
@@ -724,7 +727,26 @@ mod tests {
             crate::flow::run_step(project.path(), &parsed.actions[0])
         };
         for (path, entry) in [("/workspace/app.dex",None),("/workspace/app.apk",Some("classes5.dex"))] {
-            let (ok, output) = query(path, entry, 40);
+            let mut start = 0;
+            let mut indices = Vec::new();
+            for _ in 0..3 {
+                let tool = json!({"name":"inspect_binary","arguments":{"path":path,
+                    "dex_method_query":"EsT","dex_entry":entry,"dex_start":start}});
+                let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
+                let (ok, output) = crate::flow::run_step(project.path(), &parsed.actions[0]);
+                assert!(ok, "{output}");
+                let page: Value = serde_json::from_str(&output).unwrap();
+                let search = &page["search"];
+                for item in search["matches"].as_array().unwrap() {
+                    let index = item["method_index"].as_u64().unwrap() as u32;
+                    assert_eq!(item["has_code"], index == 40);
+                    indices.push(index);
+                }
+                if search["next_dex_start"].is_null() { break; }
+                start = search["next_dex_start"].as_u64().unwrap() as u32;
+            }
+            assert_eq!(indices, (0..41).collect::<Vec<_>>());
+            let (ok, output) = query(path, entry, *indices.last().unwrap());
             assert!(ok, "{output}");
             let report: Value = serde_json::from_str(&output).unwrap();
             let methods = &report["code"]["methods"];

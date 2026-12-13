@@ -66,6 +66,12 @@ pub fn inspect_with_config(
     inspect_with_options(path, display, resource_config_hex, &[], &[], None, None)
 }
 
+#[derive(Clone, Copy)]
+pub enum DexQuery<'a> {
+    Index(u32),
+    Search(&'a str, u32),
+}
+
 pub fn inspect_with_options(
     path: &Path,
     display: &str,
@@ -73,7 +79,7 @@ pub fn inspect_with_options(
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[resources::PackageRemap],
     code_address: Option<u64>,
-    method: Option<(u32, Option<&str>)>,
+    method: Option<(DexQuery<'_>, Option<&str>)>,
 ) -> Result<String, String> {
     if let Some(config) = resource_config_hex {
         if config.len() > 504
@@ -99,7 +105,7 @@ pub fn inspect_with_options(
             return formats::dex_report(&mut file, metadata.len(), display, true, Some(index));
         }
         if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || entry.is_none() {
-            return Err("Use dex_method_index alone for a DEX or include dex_entry for an APK".into());
+            return Err("Omit dex_entry for a standalone DEX and include it for an APK".into());
         }
     }
     if code_address.is_some() && !has_elf_magic(b) && !has_dos_mz_magic(b) && !macho::matches(b) {
