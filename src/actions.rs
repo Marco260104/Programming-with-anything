@@ -308,6 +308,12 @@ fn rea_path_pattern() -> Regex {
     Regex::new(r#"(?i)(?:"(/workspace/[^"\r\n]+)"|`(/workspace/[^`\r\n]+)`|(/workspace/[^\s"`]+))"#).expect("valid REA path pattern")
 }
 
+pub fn rea_target_only(draft: &str) -> bool {
+    let Some(rest) = draft.trim().strip_prefix("@rea ").map(str::trim) else { return false };
+    let Some(path) = rest.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else { return false };
+    path.starts_with("/workspace/") && path.len() > "/workspace/".len() && !path.contains(['"', '\r', '\n'])
+}
+
 pub fn rea_insert_target(draft: &str, path: &str) -> String {
     if crate::exchange::mentions_rea(draft) {
         let pattern = rea_path_pattern();
@@ -1766,6 +1772,17 @@ mod tests {
         assert_eq!(rea_target(root.path(), &root.path().join("apps/my app.apk")).unwrap(), "/workspace/apps/my app.apk");
         assert!(rea_files(root.path(), "/workspace/../", "").is_err());
         assert!(rea_files(root.path(), "/workspace/.git", "").is_err());
+    }
+
+    #[test]
+    fn rea_suggestions_only_for_fresh_picker_targets() {
+        let draft = rea_insert_target("", "/workspace/My Notes.apk");
+        assert!(rea_target_only(&draft));
+        for suffix in [" /metodo save", " /js token", " my question", " \"/workspace/b.apk\""] {
+            assert!(!rea_target_only(&format!("{draft}{suffix}")));
+        }
+        assert!(!rea_target_only("@rea "));
+        assert!(!rea_target_only(&rea_insert_target("notes", "/workspace/a.exe")));
     }
 
     #[test]

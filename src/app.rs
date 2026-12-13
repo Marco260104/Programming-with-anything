@@ -812,7 +812,7 @@ impl App {
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(12.0);
                         ui.label(self.t("1. Elige un archivo de la carpeta del proyecto.", "1. Choose a file from the project folder."));
-                        ui.label(self.t("2. Escribe qué comportamiento quieres investigar y envía el mensaje.", "2. Describe the behavior you want to investigate and send the message."));
+                        ui.label(self.t("2. Elige Resumen, Inicio o Datos, o escribe tu pregunta. Revisa el mensaje y envíalo.", "2. Choose Overview, Startup or Data, or type your question. Review and send the message."));
                         ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
                         ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
                         ui.add_space(10.0);
@@ -1473,6 +1473,23 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
+                        if crate::actions::rea_target_only(&self.composer) {
+                            let suggestions = [
+                                (self.t("Resumen", "Overview"), self.t("Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses.")),
+                                (self.t("Inicio", "Startup"), self.t("Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next.")),
+                                (self.t("Datos", "Data"), self.t("¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified.")),
+                            ];
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(10.0);
+                                for (label, prompt) in suggestions {
+                                    if ui.button(label).on_hover_text(prompt).clicked() {
+                                        self.composer = format!("{} {prompt}", self.composer.trim_end());
+                                        self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                    }
+                                }
+                            });
+                            ui.add_space(6.0);
+                        }
                         // Controls row: attach, access picker, send.
                         ui.horizontal(|ui| {
                             ui.add_space(10.0);
@@ -1725,6 +1742,10 @@ impl App {
         if name == "@rea" { self.choose_rea_file(); }
         self.slash_index = 0;
         ctx.data_mut(|d| d.remove::<egui::Rect>(Id::new("slash-menu-rect")));
+        self.focus_composer_end(ctx, input);
+    }
+
+    fn focus_composer_end(&self, ctx: &egui::Context, input: Id) {
         ctx.memory_mut(|m| m.request_focus(input));
         if let Some(mut state) = TextEdit::load_state(ctx, input) {
             let end = egui::text::CCursor::new(self.composer.chars().count());

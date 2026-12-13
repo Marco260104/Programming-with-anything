@@ -28,7 +28,13 @@
     reaNext: ['Más resultados', 'More results'],
     reaPending: ['Buscar en', 'Search in'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
-    reaInfo: ['Elige un archivo del proyecto, describe qué quieres investigar y envía el mensaje. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, describe what you want to investigate, and send your message. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
+    reaSummary: ["Resumen", "Overview"],
+    reaSummaryPrompt: ["Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses."],
+    reaEntry: ["Inicio", "Startup"],
+    reaEntryPrompt: ["Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next."],
+    reaStorage: ["Datos", "Data"],
+    reaStoragePrompt: ["¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified."],
+    reaInfo: ['Elige un archivo del proyecto, elige Resumen, Inicio o Datos o escribe tu pregunta. Revisa y envía el mensaje. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, choose Overview, Startup or Data or type a question. Review and send your message. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
     reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
     reaChoose: ['Elegir archivo', 'Choose file'],
     reaFolder: ['Carpeta del proyecto', 'Project folder'],
@@ -1132,7 +1138,25 @@
   // ---------- composer and slash skills ----------
   const input = $('input');
   const fine = window.matchMedia('(pointer: fine)').matches;
+  function updateReaSuggestions() {
+    const row = $('rea-suggestions');
+    row.hidden = !/^@rea +"\/workspace\/[^"\r\n]+"$/.test(input.value.trim());
+    row.replaceChildren();
+    if (row.hidden) return;
+    for (const key of ['reaSummary', 'reaEntry', 'reaStorage']) {
+      const option = el('button', 'chip', t(key));
+      option.type = 'button';
+      option.title = t(key + 'Prompt');
+      option.addEventListener('click', () => {
+        input.value = input.value.trimEnd() + ' ' + option.title;
+        autosize();
+        input.focus();
+      });
+      row.append(option);
+    }
+  }
   function autosize() {
+    updateReaSuggestions();
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.34) + 'px';
     $('send').disabled = !input.value.trim();

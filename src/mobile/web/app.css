@@ -291,6 +291,7 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 #input { display: block; width: 100%; resize: none; border: 0; outline: none; background: none; color: var(--ink); font: 15.5px/1.45 var(--sans); max-height: 32vh; padding: 14px 18px 6px; }
 #input::placeholder { color: var(--mute); }
 .composer-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px 10px; }
+#rea-suggestions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
 .chip { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); font-size: 13px; font-weight: 550; color: var(--soft); white-space: nowrap; min-width: 0; transition: background .15s, color .15s; }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip svg { width: 15px; height: 15px; }
