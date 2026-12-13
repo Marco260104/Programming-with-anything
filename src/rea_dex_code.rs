@@ -520,7 +520,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
             "decoded_all":pc == count,"instructions":decoded,"pseudocode":null,"complete":false,
-            "limitations":"Structured pseudocode requires one protected region, no jumps and terminating catch blocks. DEX integer division and remainder throw on zero."});
+            "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
                 if complete && pc == count && targets.is_empty() && pseudocode.len() == starts.len() {
@@ -861,6 +861,42 @@ mod tests {
         }
         let code = instructions(&bytes, 0).unwrap();
         assert_eq!(code["pseudocode"], json!(["if (v0 != 0) goto L3;", "return;", "L3:", "nop;", "return;"]));
+    }
+
+    #[test]
+    fn renders_shared_and_nested_handlers_but_rejects_cycles() {
+        let mut bytes = vec![0u8; 16];
+        bytes[0] = 2;
+        bytes[6] = 2;
+        bytes[12] = 10;
+        for word in [0x0093u16, 0x0100, 0x000f, 0x010d, 0x0094, 0x0100, 0x000f, 0x010d, 0x0012, 0x000f] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend([0,0,0,0,2,0,1,0, 4,0,0,0,2,0,3,0, 2,0,3,0,7]);
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["pseudocode"][5], "    try {");
+        assert_eq!(result["pseudocode"][6], "        v0 = dex::rem_int(v0, v1);");
+        assert_eq!(result["pseudocode"][8], "    catch (* caught_exception) {");
+        bytes[12] = 7;
+        bytes[30..32].fill(0);
+        bytes.drain(32..36);
+        bytes[46] = 1;
+        bytes[48] = 1;
+        bytes.truncate(51);
+        let cyclic = instructions(&bytes, 0).unwrap();
+        assert_eq!(cyclic["exceptions"]["instruction_boundaries_checked"], true);
+        assert!(cyclic["pseudocode"].is_null());
+
+        bytes.truncate(16);
+        bytes[12] = 8;
+        for word in [0x0093u16, 0x0100, 0x0094, 0x0100, 0x000f, 0x010d, 0x0012, 0x000f] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend([0,0,0,0,2,0,1,0, 2,0,0,0,2,0,1,0, 1,0,5]);
+        let result = instructions(&bytes, 0).unwrap();
+        let lines = result["pseudocode"].as_array().unwrap();
+        assert_eq!(lines.iter().filter(|line| **line == "catch (* caught_exception) {").count(), 2);
+        assert_eq!(lines.last().unwrap(), "return v0;");
     }
 
     #[test]

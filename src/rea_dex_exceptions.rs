@@ -99,68 +99,121 @@ pub(super) fn parse(
     Ok(json!({"ranges":ranges,"handlers":handlers,"instruction_boundaries_checked":decoded}))
 }
 
+struct Region {
+    start: usize,
+    end: usize,
+    catches: Vec<(String, usize)>,
+}
+
+struct Renderer<'a> {
+    code: &'a [(usize, String)],
+    regions: Vec<Region>,
+    destinations: BTreeSet<usize>,
+    active: BTreeSet<usize>,
+    visited: BTreeSet<usize>,
+    lines: Vec<String>,
+}
+
+impl Renderer<'_> {
+    fn block(&mut self, start: usize, depth: usize) -> Option<()> {
+        if depth > 4 || !self.active.insert(start) {
+            return None;
+        }
+        self.visited.insert(start);
+        let stop = self
+            .destinations
+            .range(start + 1..)
+            .next()
+            .copied()
+            .unwrap_or(self.code.len());
+        let indent = "    ".repeat(depth);
+        let mut pc = start;
+        while pc < stop {
+            if self.lines.len() >= 192 {
+                return None;
+            }
+            if let Some(region) = self.regions.iter().find(|region| region.start == pc) {
+                if region.end > stop {
+                    return None;
+                }
+                self.lines.push(format!("{indent}try {{"));
+                for (_, line) in &self.code[pc..region.end] {
+                    self.lines.push(format!("{indent}    {line}"));
+                }
+                self.lines.push(format!("{indent}}}"));
+                pc = region.end;
+                for (kind, target) in region.catches.clone() {
+                    self.lines
+                        .push(format!("{indent}catch ({kind} caught_exception) {{"));
+                    self.block(target, depth + 1)?;
+                    self.lines.push(format!("{indent}}}"));
+                }
+            } else {
+                self.lines.push(format!("{indent}{}", self.code[pc].1));
+                pc += 1;
+            }
+        }
+        self.active.remove(&start);
+        (self.lines.len() <= 192).then_some(())
+    }
+}
+
 pub(super) fn render(table: &Value, code: &[(usize, String)]) -> Option<Vec<String>> {
-    let [range] = table["ranges"].as_array()?.as_slice() else {
-        return None;
-    };
-    let [handler] = table["handlers"].as_array()?.as_slice() else {
-        return None;
-    };
     let index = |offset: &Value| {
         code.iter()
             .position(|(pc, _)| Some(*pc as u64) == offset.as_u64())
     };
-    let start = index(&range["start_code_units"])?;
-    let end = index(&range["end_exclusive_code_units"])?;
-    let clauses = handler["clauses"].as_array()?;
-    let mut destinations = clauses
-        .iter()
-        .map(|c| index(&c["target_code_units"]))
-        .collect::<Option<Vec<_>>>()?;
-    destinations.sort_unstable();
-    destinations.dedup();
-    let first = *destinations.first()?;
-    if first < end || clauses.len() > 8 {
-        return None;
+    let handlers = table["handlers"].as_array()?;
+    let mut destinations = BTreeSet::new();
+    let mut regions = Vec::new();
+    let mut remaining = 32usize;
+    for range in table["ranges"].as_array()? {
+        let start = index(&range["start_code_units"])?;
+        let end = index(&range["end_exclusive_code_units"])?;
+        if end <= start {
+            return None;
+        }
+        let handler = handlers
+            .iter()
+            .find(|h| h["offset_bytes"] == range["handler_offset_bytes"])?;
+        let clauses = handler["clauses"].as_array()?;
+        remaining = remaining.checked_sub(clauses.len())?;
+        let mut catches = Vec::new();
+        for clause in clauses {
+            let target = index(&clause["target_code_units"])?;
+            if target == 0 {
+                return None;
+            }
+            destinations.insert(target);
+            let kind = if clause["catch_all"] == true {
+                "*".to_owned()
+            } else {
+                serde_json::to_string(clause["descriptor"].as_str()?).ok()?
+            };
+            catches.push((kind, target));
+        }
+        regions.push(Region {
+            start,
+            end,
+            catches,
+        });
     }
-    let terminal = |line: &str| line.starts_with("return") || line.starts_with("throw ");
     for (i, (_, line)) in code.iter().enumerate() {
         let boundary = destinations.contains(&(i + 1)) || i + 1 == code.len();
-        if terminal(line) != boundary
-            || (line.contains("caught_exception") && !destinations.contains(&i))
+        let terminal = line.starts_with("return") || line.starts_with("throw ");
+        if terminal != boundary || (line.contains("caught_exception") && !destinations.contains(&i))
         {
             return None;
         }
     }
-    let mut lines = Vec::new();
-    for (_, line) in &code[..start] {
-        lines.push(line.clone());
-    }
-    lines.push("try {".into());
-    for (_, line) in &code[start..end] {
-        lines.push(format!("    {line}"));
-    }
-    lines.push("}".into());
-    for clause in clauses {
-        let target = index(&clause["target_code_units"])?;
-        let stop = destinations
-            .iter()
-            .copied()
-            .find(|&n| n > target)
-            .unwrap_or(code.len());
-        let kind = if clause["catch_all"] == true {
-            "*".to_owned()
-        } else {
-            serde_json::to_string(clause["descriptor"].as_str()?).ok()?
-        };
-        lines.push(format!("catch ({kind} caught_exception) {{"));
-        for (_, line) in &code[target..stop] {
-            lines.push(format!("    {line}"));
-        }
-        lines.push("}".into());
-    }
-    for (_, line) in &code[end..first] {
-        lines.push(line.clone());
-    }
-    Some(lines)
+    let mut renderer = Renderer {
+        code,
+        regions,
+        destinations,
+        active: BTreeSet::new(),
+        visited: BTreeSet::new(),
+        lines: Vec::new(),
+    };
+    renderer.block(0, 0)?;
+    (renderer.visited.len() == renderer.destinations.len() + 1).then_some(renderer.lines)
 }
