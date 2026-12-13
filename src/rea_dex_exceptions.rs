@@ -98,3 +98,69 @@ pub(super) fn parse(
     }
     Ok(json!({"ranges":ranges,"handlers":handlers,"instruction_boundaries_checked":decoded}))
 }
+
+pub(super) fn render(table: &Value, code: &[(usize, String)]) -> Option<Vec<String>> {
+    let [range] = table["ranges"].as_array()?.as_slice() else {
+        return None;
+    };
+    let [handler] = table["handlers"].as_array()?.as_slice() else {
+        return None;
+    };
+    let index = |offset: &Value| {
+        code.iter()
+            .position(|(pc, _)| Some(*pc as u64) == offset.as_u64())
+    };
+    let start = index(&range["start_code_units"])?;
+    let end = index(&range["end_exclusive_code_units"])?;
+    let clauses = handler["clauses"].as_array()?;
+    let mut destinations = clauses
+        .iter()
+        .map(|c| index(&c["target_code_units"]))
+        .collect::<Option<Vec<_>>>()?;
+    destinations.sort_unstable();
+    destinations.dedup();
+    let first = *destinations.first()?;
+    if first < end || clauses.len() > 8 {
+        return None;
+    }
+    let terminal = |line: &str| line.starts_with("return") || line.starts_with("throw ");
+    for (i, (_, line)) in code.iter().enumerate() {
+        let boundary = destinations.contains(&(i + 1)) || i + 1 == code.len();
+        if terminal(line) != boundary
+            || (line.contains("caught_exception") && !destinations.contains(&i))
+        {
+            return None;
+        }
+    }
+    let mut lines = Vec::new();
+    for (_, line) in &code[..start] {
+        lines.push(line.clone());
+    }
+    lines.push("try {".into());
+    for (_, line) in &code[start..end] {
+        lines.push(format!("    {line}"));
+    }
+    lines.push("}".into());
+    for clause in clauses {
+        let target = index(&clause["target_code_units"])?;
+        let stop = destinations
+            .iter()
+            .copied()
+            .find(|&n| n > target)
+            .unwrap_or(code.len());
+        let kind = if clause["catch_all"] == true {
+            "*".to_owned()
+        } else {
+            serde_json::to_string(clause["descriptor"].as_str()?).ok()?
+        };
+        lines.push(format!("catch ({kind} caught_exception) {{"));
+        for (_, line) in &code[target..stop] {
+            lines.push(format!("    {line}"));
+        }
+        lines.push("}".into());
+    }
+    for (_, line) in &code[end..first] {
+        lines.push(line.clone());
+    }
+    Some(lines)
+}

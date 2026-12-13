@@ -59,7 +59,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let mut pc = 0usize;
     let mut decoded = Vec::new();
     let mut pseudocode = Vec::new();
-    let mut complete = tries == 0;
+    let mut complete = true;
     let mut targets = std::collections::BTreeSet::new();
     let mut starts = std::collections::BTreeSet::new();
     let mut after_terminal = Vec::new();
@@ -67,7 +67,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
-        if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x92 | 0x95..=0x97)
+        if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x97)
             && u16::from(a) >= registers)
             || (matches!(op, 0x12 | 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
                 && u16::from(a & 0xf) >= registers)
@@ -81,7 +81,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let (width, text, pseudo) = match op {
             0x00 if word == 0 => (1, "nop".to_owned(), Some("nop;".to_owned())),
             0x0d if tries != 0 && u16::from(a) < registers => {
-                (1, format!("move-exception v{a}"), None)
+                (1, format!("move-exception v{a}"), Some(format!("v{a} = caught_exception;")))
             }
             0x0e => (1, "return-void".to_owned(), Some("return;".to_owned())),
             0x0f => (1, format!("return v{a}"), Some(format!("return v{a};"))),
@@ -224,6 +224,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX array register out of bounds".into()); }
                 (1, format!("array-length v{left}, v{right}"), None)
             }
+            0x27 if u16::from(a) < registers => (1, format!("throw v{a}"), Some(format!("throw v{a};"))),
             0x1d | 0x1e | 0x27 => {
                 complete = false;
                 if u16::from(a) >= registers { return Err("DEX object register out of bounds".into()); }
@@ -396,7 +397,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (2, format!("if-{condition} v{left}, {rhs}, {target}"),
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
-            0x90..=0x92 | 0x95..=0x97 if pc + 1 < count => {
+            0x90..=0x97 if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = args as u8;
                 let right = (args >> 8) as u8;
@@ -407,11 +408,14 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     0x90 => ("add-int", "wrapping_add"),
                     0x91 => ("sub-int", "wrapping_sub"),
                     0x92 => ("mul-int", "wrapping_mul"),
+                    0x93 => ("div-int", "div_int"),
+                    0x94 => ("rem-int", "rem_int"),
                     0x95 => ("and-int", "bitand"),
                     0x96 => ("or-int", "bitor"),
                     _ => ("xor-int", "bitxor"),
                 };
                 let expr = match operation {
+                    "div_int" | "rem_int" => format!("dex::{operation}(v{left}, v{right})"),
                     "bitand" => format!("v{left} & v{right}"),
                     "bitor" => format!("v{left} | v{right}"),
                     "bitxor" => format!("v{left} ^ v{right}"),
@@ -513,6 +517,24 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     if pc == count && !targets.is_subset(&starts) {
         return Err("DEX branch points inside an instruction".into());
     }
+    if tries != 0 {
+        let mut body = json!({"registers":registers,"instruction_code_units":count,
+            "decoded_all":pc == count,"instructions":decoded,"pseudocode":null,"complete":false,
+            "limitations":"Structured pseudocode requires one protected region, no jumps and terminating catch blocks. DEX integer division and remainder throw on zero."});
+        match exceptions::parse(bytes, bytes, offset, &body) {
+            Ok(table) => {
+                if complete && pc == count && targets.is_empty() && pseudocode.len() == starts.len() {
+                    if let Some(lines) = exceptions::render(&table, &pseudocode) {
+                        body["pseudocode"] = json!(lines);
+                        body["complete"] = json!(true);
+                    }
+                }
+                body["exceptions"] = table;
+            }
+            Err(error) => body["exceptions_error"] = json!(error),
+        }
+        return Ok(body);
+    }
     if after_terminal.iter().any(|offset| !targets.contains(offset)) {
         complete = false;
     }
@@ -595,14 +617,7 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                 let body = if code == 0 {
                     Value::Null
                 } else {
-                    let mut body = instructions(&bytes, code)?;
-                    if u16_at(&bytes, code + 6)? != 0 {
-                        match exceptions::parse(&bytes, header, code, &body) {
-                            Ok(table) => body["exceptions"] = table,
-                            Err(error) => body["exceptions_error"] = json!(error),
-                        }
-                    }
-                    body
+                    instructions(&bytes, code)?
                 };
                 if code != 0 && body["decoded_all"] != true {
                     all_decoded = false;
@@ -720,6 +735,18 @@ mod tests {
         assert_eq!(table["handlers"][0]["clauses"][0]["descriptor"], "Lpkg/Example;");
         assert_eq!(table["handlers"][0]["clauses"][1]["catch_all"], true);
         assert!(body["pseudocode"].is_null());
+        let mut typed = guarded.clone();
+        for (i, word) in [0x0094u16, 0x0100, 0, 0, 0x000f, 0x010d, 0x0127].iter().enumerate() {
+            typed[272 + 2*i..274 + 2*i].copy_from_slice(&word.to_le_bytes());
+        }
+        typed[292] = 2;
+        let structured = read(&typed);
+        let lines = structured["pseudocode"].as_array().unwrap();
+        assert_eq!(lines[3], r#"catch ("Lpkg/Example;" caught_exception) {"#);
+        assert_eq!(lines[7], "catch (* caught_exception) {");
+        std::fs::write(project.path().join("notes.dex"), &typed).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("dex::rem_int") && output.contains("throw v1;"), "{output}");
         for (at, value) in [(286, 1), (292, 3), (294, 2), (299, 1), (300, 7)] {
             let mut bad = guarded.clone();
             bad[at] = value;
@@ -834,6 +861,24 @@ mod tests {
         }
         let code = instructions(&bytes, 0).unwrap();
         assert_eq!(code["pseudocode"], json!(["if (v0 != 0) goto L3;", "return;", "L3:", "nop;", "return;"]));
+    }
+
+    #[test]
+    fn renders_guarded_division_with_catch_all_and_rejects_fallthrough() {
+        let mut bytes = vec![0u8; 16];
+        bytes[0] = 2;
+        bytes[6] = 1;
+        bytes[12] = 6;
+        for word in [0x0093u16, 0x0100, 0x000f, 0x010d, 0x0012, 0x000f] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend([0,0,0,0,2,0,1,0,1,0,3]);
+        let body = instructions(&bytes, 0).unwrap();
+        assert_eq!(body["pseudocode"], json!(["try {", "    v0 = dex::div_int(v0, v1);",
+            "}", "catch (* caught_exception) {", "    v1 = caught_exception;", "    v0 = 0;",
+            "    return v0;", "}", "return v0;"]));
+        bytes[20] = 0;
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
     }
 
     #[test]
