@@ -12,6 +12,65 @@ fn u64at(b: &[u8], n: usize, le: bool) -> u64 { let x = b[n..n+8].try_into().unw
 
 struct Segment { kind: u32, offset: u64, address: u64, file_size: u64, executable: bool }
 
+fn symbol_tables(file: &mut (impl Read + Seek), size: u64, header: &[u8], wide: bool, le: bool) -> Result<Value, String> {
+    let (offset, width, count) = if wide { (u64at(header,40,le),u16at(header,58,le),u16at(header,60,le)) }
+        else { (u64::from(u32at(header,32,le)),u16at(header,46,le),u16at(header,48,le)) };
+    if count == 0 && offset == 0 { return Ok(json!({"tables":[],"truncated":false,"available":false})); }
+    if count == 0 { return Err("Extended ELF section counts are not supported".into()); }
+    let minimum = if wide {64u16} else {40};
+    if width < minimum || offset.checked_add(u64::from(width) * u64::from(count)).is_none_or(|end| end > size) { return Err("ELF section table exceeds file bounds".into()); }
+    let read_section = |file: &mut _, index: u32| -> Result<[u8;64],String> {
+        if index >= u32::from(count) { return Err("ELF linked section index out of bounds".into()); }
+        let mut b = [0u8;64];
+        read(file,size,offset + u64::from(index) * u64::from(width), &mut b[..usize::from(minimum)])?;
+        Ok(b)
+    };
+    let mut tables = Vec::new();
+    let mut truncated = count > 512;
+    for i in 0..u32::from(count).min(512) {
+        let section = read_section(file, i)?;
+        let kind = u32at(&section,4,le);
+        if kind != 2 && kind != 11 { continue; }
+        if tables.len() == 2 { truncated = true; break; }
+        let result = (|| -> Result<Value,String> {
+            let (data_offset, data_size, link, entry_size) = if wide { (u64at(&section,24,le),u64at(&section,32,le),u32at(&section,40,le),u64at(&section,56,le)) }
+                else { (u64::from(u32at(&section,16,le)),u64::from(u32at(&section,20,le)),u32at(&section,24,le),u64::from(u32at(&section,36,le))) };
+            let expected = if wide {24u64} else {16};
+            if entry_size < expected || data_size % entry_size != 0 || data_offset.checked_add(data_size).is_none_or(|end| end > size) { return Err("Invalid ELF symbol table bounds or entry size".into()); }
+            let strings = read_section(file,link)?;
+            if u32at(&strings,4,le) != 3 { return Err("ELF symbols do not link to a string table".into()); }
+            let (strings_offset, strings_size) = if wide { (u64at(&strings,24,le),u64at(&strings,32,le)) }
+                else { (u64::from(u32at(&strings,16,le)),u64::from(u32at(&strings,20,le))) };
+            if strings_offset.checked_add(strings_size).is_none_or(|end| end > size) { return Err("ELF string table exceeds file bounds".into()); }
+            let total = data_size / entry_size;
+            let mut entries = Vec::new();
+            for index in 0..total.min(128) {
+                let mut item = [0u8;24];
+                read(file,size,data_offset + index * entry_size,&mut item[..expected as usize])?;
+                let name_index = u64::from(u32at(&item,0,le));
+                let (info,other,section_index,value,symbol_size) = if wide { (item[4],item[5],u16at(&item,6,le),u64at(&item,8,le),u64at(&item,16,le)) }
+                    else { (item[12],item[13],u16at(&item,14,le),u64::from(u32at(&item,4,le)),u64::from(u32at(&item,8,le))) };
+                let mut symbol = json!({"index":index,"binding":info >> 4,"type":info & 15,"visibility":other & 3,"section_index":section_index,"value":value,"size":symbol_size});
+                if name_index == 0 { symbol["name"] = json!(""); }
+                else if name_index >= strings_size { symbol["name_error"] = json!("ELF symbol name index out of bounds"); }
+                else {
+                    let mut name = vec![0; (strings_size-name_index).min(512) as usize];
+                    read(file,size,strings_offset+name_index,&mut name)?;
+                    match name.iter().position(|&b| b == 0) {
+                        Some(end) => match std::str::from_utf8(&name[..end]) { Ok(s)=>symbol["name"]=json!(s),Err(_)=>symbol["name_error"]=json!("Symbol name is not UTF-8") },
+                        None => symbol["name_error"] = json!("Symbol name is unterminated or exceeds limit"),
+                    }
+                }
+                entries.push(symbol);
+            }
+            Ok(json!({"section_index":i,"kind":if kind==11 {"dynamic"} else {"static"},"entries":entries,"total":total,"truncated":total>128}))
+        })();
+        tables.push(match result { Ok(table)=>table, Err(error)=>json!({"section_index":i,"error":error}) });
+    }
+    Ok(json!({"tables":tables,"truncated":truncated,"available":true,
+        "limitations":"Section-based symbol tables only; stripped files may omit sections and symbols. Symbol values may be relative and do not establish execution."}))
+}
+
 fn dependencies(file: &mut (impl Read + Seek), size: u64, segments: &[Segment], wide: bool, le: bool) -> Result<Value, String> {
     let dynamic: Vec<_> = segments.iter().filter(|s| s.kind == 2).collect();
     if dynamic.is_empty() { return Ok(json!({"libraries":[],"dynamic_segment_present":false,"truncated":false})); }
@@ -82,7 +141,8 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
         segments.push(Segment {kind,offset,address,file_size,executable: flags & 1 != 0});
     }
     let mut result = json!({"entry_point":entry,"program_header_count":count,"segments":output,"truncated":count>128,
-        "limitations":"Static program headers, bounded dependencies and entry-point instructions where supported; symbols and relocations are not analyzed."});
+        "limitations":"Static program headers, bounded symbols and dependencies, and entry-point instructions where supported; relocations are not analyzed."});
+    match symbol_tables(file,size,&header,wide,le) { Ok(value)=>result["symbol_tables"]=value, Err(error)=>result["symbol_tables_error"]=json!(error) }
     if count > 128 { result["dependencies_error"] = json!("Program header limit prevents reliable dependency mapping"); }
     else { match dependencies(file,size,&segments,wide,le) { Ok(value)=>result["dependencies"]=value, Err(error)=>result["dependencies_error"]=json!(error) } }
     let machine = u16at(&header,18,le);
@@ -201,5 +261,50 @@ mod tests {
         bytes[42..44].copy_from_slice(&32u16.to_be_bytes());
         bytes[44..46].copy_from_slice(&1u16.to_be_bytes());
         assert!(inspect(&mut Cursor::new(&bytes), bytes.len() as u64).is_err());
+    }
+
+    #[test]
+    fn reads_bounded_elf64_symbol_table_and_validates_links() {
+        let mut bytes = vec![0u8; 352];
+        bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        bytes[40..48].copy_from_slice(&64u64.to_le_bytes());
+        bytes[58..60].copy_from_slice(&64u16.to_le_bytes());
+        bytes[60..62].copy_from_slice(&3u16.to_le_bytes());
+        bytes[132..136].copy_from_slice(&11u32.to_le_bytes());
+        bytes[152..160].copy_from_slice(&256u64.to_le_bytes());
+        bytes[160..168].copy_from_slice(&48u64.to_le_bytes());
+        bytes[168..172].copy_from_slice(&2u32.to_le_bytes());
+        bytes[184..192].copy_from_slice(&24u64.to_le_bytes());
+        bytes[196..200].copy_from_slice(&3u32.to_le_bytes());
+        bytes[216..224].copy_from_slice(&304u64.to_le_bytes());
+        bytes[224..232].copy_from_slice(&16u64.to_le_bytes());
+        bytes[280..284].copy_from_slice(&1u32.to_le_bytes());
+        bytes[284] = 0x12;
+        bytes[286..288].copy_from_slice(&1u16.to_le_bytes());
+        bytes[288..296].copy_from_slice(&0x1234u64.to_le_bytes());
+        bytes[305..311].copy_from_slice(b"hello\0");
+        let result = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert_eq!(result["symbol_tables"]["tables"][0]["kind"], "dynamic");
+        assert_eq!(result["symbol_tables"]["tables"][0]["entries"][1]["name"], "hello");
+        assert_eq!(result["symbol_tables"]["tables"][0]["entries"][1]["type"], 2);
+        assert_eq!(result["symbol_tables"]["tables"][0]["entries"][1]["value"], 0x1234);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("libsample.so"), &bytes).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/libsample.so encuentra símbolos").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("hello") && output.contains("symbol_tables"), "{output}");
+        bytes[168..172].copy_from_slice(&99u32.to_le_bytes());
+        let bad = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(bad["symbol_tables"]["tables"][0]["error"].as_str().unwrap().contains("bounds"));
+    }
+
+    #[test]
+    #[ignore = "requires an external ELF path in PWA_REA_ELF_TEST_PATH"]
+    fn inspects_external_elf_symbol_tables() {
+        let path = std::env::var_os("PWA_REA_ELF_TEST_PATH").expect("set PWA_REA_ELF_TEST_PATH");
+        let mut file = std::fs::File::open(path).unwrap();
+        let size = file.metadata().unwrap().len();
+        let result = inspect(&mut file, size).unwrap();
+        assert!(result["symbol_tables"]["tables"].as_array().is_some_and(|tables| tables.iter().any(|table| table["entries"].as_array().is_some_and(|entries| !entries.is_empty()))), "{result}");
     }
 }
