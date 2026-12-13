@@ -324,7 +324,39 @@ pub fn rea_shortcuts(draft: &str) -> &'static [&'static str] {
     }
 }
 
+pub fn rea_command_target(draft: &str) -> Option<&str> {
+    let (target, tail) = draft.trim().split_once("\" ")?;
+    let target = &draft.trim()[..target.len() + 1];
+    if !rea_target_only(target) { return None; }
+    let mut words = tail.split_whitespace();
+    let valid = match words.next()? {
+        "/overlays" => true,
+        "/addr" => words.next()?.strip_prefix("0x").is_some_and(|v| u64::from_str_radix(v, 16).is_ok()),
+        "/js" => words.next().is_some(),
+        "/dex" => words.next()?.parse::<u32>().is_ok() && rea_dex_suffix(words.next()),
+        "/method" => {
+            words.next()?;
+            match words.next() {
+                None => true,
+                Some("/page") => words.next()?.parse::<u32>().is_ok() && rea_dex_suffix(words.next()),
+                _ => false,
+            }
+        }
+        _ => false,
+    };
+    (valid && words.next().is_none()).then_some(target)
+}
+
+fn rea_dex_suffix(word: Option<&str>) -> bool {
+    word.is_none_or(|entry| entry.strip_prefix("classes").and_then(|s| s.strip_suffix(".dex"))
+        .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit())))
+}
+
 pub fn rea_insert_target(draft: &str, path: &str) -> String {
+    if let Some(target) = rea_command_target(draft) {
+        if target == format!("@rea \"{path}\"") { return draft.to_owned(); }
+        return format!("@rea \"{path}\" ");
+    }
     if crate::exchange::mentions_rea(draft) {
         let pattern = rea_path_pattern();
         let matches: Vec<_> = pattern.captures_iter(draft).take(2).collect();
@@ -1928,6 +1960,23 @@ mod tests {
         assert_eq!(filtered["entries"][0]["name"], missing);
         assert_eq!(filtered["entries"].as_array().unwrap().len(), 1);
         assert!(rea_target(root.path(), &root.path().join("../outside.apk")).is_err());
+    }
+
+    #[test]
+    fn rea_reselection_drops_only_standalone_file_commands() {
+        let target = r#"@rea "/workspace/old app.apk""#;
+        for command in ["/method *", "/method save /page 42 classes2.dex", "/dex 17 classes.dex",
+            "/dex 0", "/js page-token", "/addr 0x1040", "/overlays"] {
+            let draft = format!("{target} {command} ");
+            assert_eq!(rea_command_target(&draft), Some(target));
+            assert_eq!(rea_insert_target(&draft, "/workspace/old app.apk"), draft);
+            assert_eq!(rea_insert_target(&draft, "/workspace/new.exe"), "@rea \"/workspace/new.exe\" ");
+        }
+        for text in ["explica el inicio", "/dex 17 explica", "/method save y sus llamadas", "/addr 0xff revisa esto"] {
+            let draft = format!("{target} {text}");
+            assert!(rea_command_target(&draft).is_none());
+            assert!(rea_insert_target(&draft, "/workspace/new.exe").ends_with(text));
+        }
     }
 
     #[test]

@@ -63,6 +63,8 @@
     reaStoragePrompt: ["¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified."],
     reaInfo: ['Elige un archivo del proyecto, elige Resumen, Inicio o Datos o escribe tu pregunta. Revisa y envía el mensaje. En APK, usa /locale es-EC para consultar recursos regionales. Añade /overlays si guardaste la lista de Android junto al APK como archivo .apk.overlays. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, choose Overview, Startup or Data or type a question. Review and send your message. For APKs, use /locale es-EC to inspect regional resources. Add /overlays if you saved an Android overlay list beside the APK as an .apk.overlays file. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
     reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
+    reaChangeFile: ['Cambiar archivo', 'Change file'],
+    reaClearCommand: ['Quitar comando', 'Clear command'],
     reaChoose: ['Elegir archivo', 'Choose file'],
     reaFolder: ['Carpeta del proyecto', 'Project folder'],
     reaUp: ['Carpeta anterior', 'Parent folder'],
@@ -565,7 +567,13 @@
       box.append(choose);
     });
   }
+  function reaCommandTarget(draft) {
+    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?)?)$/);
+    return match && match[1];
+  }
   function insertReaTarget(draft, path) {
+    const target = reaCommandTarget(draft);
+    if (target) return target === '@rea "' + path + '"' ? draft : '@rea "' + path + '" ';
     const hasRea = draft.split(/\s+/).some((word) => word.toLowerCase() === '@rea');
     if (hasRea) {
       const pattern = /(?:"(\/workspace\/[^"\r\n]+)"|`(\/workspace\/[^`\r\n]+)`|(\/workspace\/[^\s"`]+))/gi;
@@ -1241,9 +1249,25 @@
   const fine = window.matchMedia('(pointer: fine)').matches;
   function updateReaSuggestions() {
     const row = $('rea-suggestions');
-    row.hidden = !/^@rea +"\/workspace\/[^"\r\n]+"$/.test(input.value.trim());
+    const selected = reaCommandTarget(input.value);
+    row.hidden = !selected && !/^@rea +"\/workspace\/[^"\r\n]+"$/.test(input.value.trim());
     row.replaceChildren();
     if (row.hidden) return;
+    const change = el('button', 'chip', t('reaChangeFile'));
+    change.type = 'button';
+    change.addEventListener('click', () => openReaPicker('/workspace'));
+    row.append(change);
+    if (selected) {
+      const clear = el('button', 'chip', t('reaClearCommand'));
+      clear.type = 'button';
+      clear.addEventListener('click', () => {
+        input.value = selected + ' ';
+        autosize();
+        input.focus();
+      });
+      row.append(clear);
+      return;
+    }
     const options = [];
     const target = input.value.trimEnd();
     if (/\.(apk|dex)"$/i.test(target)) options.push(['reaListMethods', '/method *']);

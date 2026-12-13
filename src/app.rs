@@ -1564,7 +1564,19 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
-                        if crate::actions::rea_target_only(&self.composer) {
+                        if let Some(target) = crate::actions::rea_command_target(&self.composer).map(str::to_owned) {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(10.0);
+                                if ui.button(self.t("Cambiar archivo", "Change file")).clicked() {
+                                    self.choose_rea_file();
+                                }
+                                if ui.button(self.t("Quitar comando", "Clear command")).clicked() {
+                                    self.composer = format!("{target} ");
+                                    self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                }
+                            });
+                            ui.add_space(6.0);
+                        } else if crate::actions::rea_target_only(&self.composer) {
                             let suggestions = [
                                 (self.t("Resumen", "Overview"), self.t("Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses.")),
                                 (self.t("Inicio", "Startup"), self.t("Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next.")),
@@ -1572,6 +1584,9 @@ impl App {
                             ];
                             ui.horizontal_wrapped(|ui| {
                                 ui.add_space(10.0);
+                                if ui.button(self.t("Cambiar archivo", "Change file")).clicked() {
+                                    self.choose_rea_file();
+                                }
                                 for &command in crate::actions::rea_shortcuts(&self.composer) {
                                     let (label, hint) = match command {
                                         "/method *" => (self.t("Métodos", "Methods"), self.t("Listar métodos DEX. Sustituye * por un nombre para filtrar.", "List DEX methods. Replace * with a name to filter.")),
