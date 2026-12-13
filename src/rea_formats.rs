@@ -70,6 +70,10 @@ fn dex_class_names(
 }
 
 pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
+    dex_report(file, size, display, true)
+}
+
+fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool) -> Result<String, String> {
     let mut header = [0u8; 112];
     read_at(file, 0, &mut header)?;
     if &header[..4] != b"dex\n" || !header[4..7].iter().all(u8::is_ascii_digit) || header[7] != 0 {
@@ -117,7 +121,8 @@ pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<St
     }
     let class_names =
         dex_class_names(file, size, &header).unwrap_or_else(|error| json!({"error":error}));
-    let code = super::dex_code::inspect(file, size, &header)?;
+    let mut code = super::dex_code::inspect(file, size, &header)?;
+    if standalone { super::dex_links::link(vec![(display, &mut code)]); }
     serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"strings":decoded_strings,"strings_truncated":le32(&header,56)>count,"class_names":class_names,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed. String and class previews are bounded; isolated UTF-16 surrogates are reported as errors."})).map_err(|e| e.to_string())
 }
 
@@ -475,6 +480,7 @@ pub fn apk_with_options(
     let mut manifest_details = Value::Null;
     let mut resources_entry: Option<Vec<u8>> = None;
     let mut dex_entries = Vec::new();
+    let mut dex_names = std::collections::HashSet::new();
     let mut native_count = 0usize;
     let mut native_entries = Vec::new();
     let mut native_names = std::collections::HashSet::new();
@@ -515,6 +521,9 @@ pub fn apk_with_options(
             n.is_empty()
                 || (n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0') && n != "1")
         }) {
+            if name.len() > 64 || !dex_names.insert(name.to_string()) {
+                return Err("Duplicate or oversized APK DEX entry name".into());
+            }
             dex_count += 1;
             if dex_entries.len() < 4 {
                 dex_entries.push((name.to_string(), directory[cursor..next].to_vec()));
@@ -591,7 +600,7 @@ pub fn apk_with_options(
     for (name, entry) in dex_entries {
         let result =
             budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
-                dex(&mut cursor, size, &name).and_then(|text| {
+                dex_report(&mut cursor, size, &name, false).and_then(|text| {
                     serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())
                 })
             });
@@ -600,6 +609,14 @@ pub fn apk_with_options(
             Err(error) => json!({"name":name,"error":error}),
         });
     }
+    let mut reports = Vec::new();
+    let names: Vec<_> = dex_results.iter().map(|entry| entry["name"].as_str().unwrap_or("").to_owned()).collect();
+    for (entry, name) in dex_results.iter_mut().zip(&names) {
+        if let Some(code) = entry.get_mut("analysis").and_then(|analysis| analysis.get_mut("code")) {
+            reports.push((name.as_str(), code));
+        }
+    }
+    super::dex_links::link(reports);
     let mut native_results = Vec::new();
     for (name, entry) in native_entries {
         let result = budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
@@ -668,6 +685,47 @@ mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn links_calls_across_dex_files_only_for_unique_signatures() {
+        let mut source = sample_dex();
+        source.resize(300, 0);
+        for (at, value) in [(32,300u32),(56,4),(60,200),(64,2),(68,216),(72,1),
+            (76,224),(88,2),(92,236),(200,164),(204,260),(208,270),(212,280),
+            (216,1),(220,2),(228,1),(248,3),(184,4)] {
+            source[at..at+4].copy_from_slice(&value.to_le_bytes());
+        }
+        source[260..269].copy_from_slice(b"\x07LNotes;\0");
+        source[270..273].copy_from_slice(b"\x01V\0");
+        source[280..286].copy_from_slice(b"\x04save\0");
+        source[188..196].copy_from_slice(&[0x71,0,1,0,0,0,0x0e,0]);
+        let mut target = source.clone();
+        target[240] = 3;
+        target[184] = 1;
+        target[188] = 0x0e;
+        let project = tempfile::tempdir().unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/notes.apk llamadas").unwrap();
+        let inspect = |entries: &[(&str, Vec<u8>)]| {
+            std::fs::write(project.path().join("notes.apk"), sample_zip(entries)).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            output
+        };
+        let mut entries = vec![("classes.dex", source), ("classes2.dex", target.clone())];
+        let report = inspect(&entries);
+        assert!(report.contains("declared_method") && report.contains("declared_callers"), "{report}");
+        let parsed: Value = serde_json::from_str(&report).unwrap();
+        let link = &parsed["dex"][0]["analysis"]["code"]["references"][0]["declared_method"];
+        assert_eq!(link["dex"], "classes2.dex");
+        assert_eq!(link["method_index"], 0);
+        let caller = &parsed["dex"][1]["analysis"]["code"]["methods"][0]["declared_callers"][0];
+        assert_eq!(caller["dex"], "classes.dex");
+        assert_eq!(caller["offset_code_units"], 0);
+        entries.push(("classes3.dex", target));
+        assert!(!inspect(&entries).contains("declared_method"));
+        entries[2].1[228] = 0;
+        assert!(inspect(&entries).contains("declared_method"));
     }
 
     #[test]

@@ -10,6 +10,8 @@ mod configuration;
 mod arm64;
 #[path = "rea_dex_code.rs"]
 mod dex_code;
+#[path = "rea_dex_links.rs"]
+mod dex_links;
 #[path = "rea_dex_refs.rs"]
 mod dex_refs;
 #[path = "rea_dynamic.rs"]
