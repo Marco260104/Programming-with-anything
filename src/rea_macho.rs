@@ -78,6 +78,10 @@ fn symbols(file: &mut (impl Read + Seek), size: u64, spec: [u32; 4], is_64: bool
 }
 
 pub fn inspect_universal(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
+    universal_mode(file, size, display, super::NativeMode::Inspect(None))
+}
+
+pub fn universal_mode(file: &mut (impl Read + Seek), size: u64, display: &str, mode: super::NativeMode) -> Result<String, String> {
     let mut header = [0u8; 8];
     read(file, size, 0, &mut header)?;
     let wide = header[..4] == [0xca,0xfe,0xba,0xbf];
@@ -103,7 +107,7 @@ pub fn inspect_universal(file: &mut (impl Read + Seek), size: u64, display: &str
     for (cpu, subtype, start, length, alignment) in records.into_iter().take(16) {
         let mut view = Slice { file: &mut *file, start, size:length, position:0 };
         let mut item = json!({"cpu_type":cpu,"cpu_subtype":subtype,"offset":start,"size":length,"alignment_exponent":alignment});
-        match inspect(&mut view, length, display).and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| e.to_string())) {
+        match inspect_mode(&mut view, length, display, mode).and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| e.to_string())) {
             Ok(value) => {
                 let expected = match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" };
                 item["cpu_matches_header"] = if expected == "unknown" { Value::Null } else { json!(value["machine"] == expected) };
@@ -122,6 +126,11 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
 }
 
 pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_address: Option<u64>) -> Result<String, String> {
+    inspect_mode(file, size, display, super::NativeMode::Inspect(code_address))
+}
+
+pub fn inspect_mode(file: &mut (impl Read + Seek), size: u64, display: &str, mode: super::NativeMode) -> Result<String, String> {
+    let code_address = mode.address();
     let mut header = [0u8; 32];
     read(file, size, 0, &mut header[..28])?;
     let (little, is_64) = match &header[..4] {
@@ -164,8 +173,10 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_
                 (u64::from(u32at(&command,24,little)),u64::from(u32at(&command,28,little)),u64::from(u32at(&command,32,little)),u64::from(u32at(&command,36,little)),u32at(&command,44,little))
             };
             if name == "__TEXT" { text_segments.push((address,virtual_size,file_offset,file_size,prot)); }
-            segments.push(json!({"name":name,"virtual_address":address,"virtual_size":virtual_size,"file_offset":file_offset,"file_size":file_size,
-                "file_range_valid":file_offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":prot & 1 != 0,"writable":prot & 2 != 0,"executable":prot & 4 != 0}));
+            if !mode.dependencies_only() {
+                segments.push(json!({"name":name,"virtual_address":address,"virtual_size":virtual_size,"file_offset":file_offset,"file_size":file_size,
+                    "file_range_valid":file_offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":prot & 1 != 0,"writable":prot & 2 != 0,"executable":prot & 4 != 0}));
+            }
         } else if matches!(kind, 0xc | 0x80000018 | 0x8000001f | 0x80000023 | 0x20 | 0x8000001c) {
             let minimum = if kind == 0x8000001c { 12 } else { 24 };
             if length < minimum { return Err("Truncated Mach-O path command".into()); }
@@ -203,6 +214,10 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_
         "machine":match cpu { 7=>"x86",0x01000007=>"x86_64",12=>"ARM",0x0100000c=>"ARM64",_=>"unknown" },
         "file_type":u32at(&header,12,little),"load_command_count":commands,"truncated":commands>256,"segments":segments,"libraries":libraries,"runpaths":runpaths,
         "entry_file_offset":entry,"encrypted":encrypted,"limitations":"Static headers, bounded symbols and entry-point instructions where supported; signatures and code semantics are not validated."});
+    if mode.dependencies_only() {
+        value["segments"] = Value::Null;
+        return Ok(value.to_string());
+    }
     if let Some(spec) = symbol_table {
         match symbols(file, size, spec, is_64, little) {
             Ok(data) => value["symbols"] = data,

@@ -159,6 +159,11 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
 }
 
 pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, code_address: Option<u64>) -> Result<Value, String> {
+    inspect_mode(file, size, super::NativeMode::Inspect(code_address))
+}
+
+pub fn inspect_mode(file: &mut (impl Read + Seek), size: u64, mode: super::NativeMode) -> Result<Value, String> {
+    let code_address = mode.address();
     let mut header = [0u8; 64];
     read(file, size, 0, &mut header[..16])?;
     if &header[..4] != b"\x7fELF" { return Err("Invalid ELF signature".into()); }
@@ -179,15 +184,21 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, code_address: Option
         let kind = u32at(&b,0,le);
         let (flags, offset, address, file_size, memory_size) = if wide { (u32at(&b,4,le),u64at(&b,8,le),u64at(&b,16,le),u64at(&b,32,le),u64at(&b,40,le)) }
             else { (u32at(&b,24,le),u64::from(u32at(&b,4,le)),u64::from(u32at(&b,8,le)),u64::from(u32at(&b,16,le)),u64::from(u32at(&b,20,le))) };
-        output.push(json!({"index":index,"type":kind,"file_offset":offset,"file_size":file_size,"virtual_address":address,"memory_size":memory_size,
-            "file_range_valid":offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":flags & 4 != 0,"writable":flags & 2 != 0,"executable":flags & 1 != 0}));
+        if !mode.dependencies_only() {
+            output.push(json!({"index":index,"type":kind,"file_offset":offset,"file_size":file_size,"virtual_address":address,"memory_size":memory_size,
+                "file_range_valid":offset.checked_add(file_size).is_some_and(|v| v <= size),"readable":flags & 4 != 0,"writable":flags & 2 != 0,"executable":flags & 1 != 0}));
+        }
         segments.push(Segment {kind,offset,address,file_size,executable: flags & 1 != 0});
     }
     let mut result = json!({"entry_point":entry,"program_header_count":count,"segments":output,"truncated":count>128,
         "limitations":"Static program headers, bounded symbols and dependencies, and entry-point instructions where supported; relocations are not analyzed."});
-    match symbol_tables(file,size,&header,wide,le) { Ok(value)=>result["symbol_tables"]=value, Err(error)=>result["symbol_tables_error"]=json!(error) }
     if count > 128 { result["dependencies_error"] = json!("Program header limit prevents reliable dependency mapping"); }
     else { match dependencies(file,size,&segments,wide,le) { Ok(value)=>result["dependencies"]=value, Err(error)=>result["dependencies_error"]=json!(error) } }
+    if mode.dependencies_only() {
+        result["segments"] = Value::Null;
+        return Ok(result);
+    }
+    match symbol_tables(file,size,&header,wide,le) { Ok(value)=>result["symbol_tables"]=value, Err(error)=>result["symbol_tables_error"]=json!(error) }
     let machine = u16at(&header,18,le);
     let start = code_address.unwrap_or(entry);
     if count <= 128 && (start != 0 || code_address.is_some()) && le && matches!((machine,wide), (3,false) | (62,true) | (183,true)) {

@@ -47,7 +47,7 @@ fn name_at(file: &mut (impl Read + Seek), size: u64, sections: &[Section], rva: 
     Err("PE import name exceeds limit".into())
 }
 
-fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: u32, dir_size: u32, is_64: bool) -> Result<Value, String> {
+fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: u32, dir_size: u32, symbol_is_64: Option<bool>) -> Result<Value, String> {
     let mut libraries = Vec::new();
     let mut terminated = false;
     let mut truncated = false;
@@ -57,6 +57,10 @@ fn imports(file: &mut (impl Read + Seek), size: u64, sections: &[Section], dir: 
         read_rva(file, size, sections, at, &mut descriptor)?;
         if descriptor.iter().all(|&b| b == 0) { terminated = true; break; }
         let name = name_at(file, size, sections, u32le(&descriptor, 12))?;
+        let Some(is_64) = symbol_is_64 else {
+            libraries.push(json!({"library":name}));
+            continue;
+        };
         let original = u32le(&descriptor, 0);
         let iat = u32le(&descriptor, 16);
         let thunk = if original == 0 { iat } else { original };
@@ -164,7 +168,13 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     inspect_at(file, size, offset, coff, None)
 }
 
+#[cfg(test)]
 pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24], code_address: Option<u64>) -> Result<Value, String> {
+    inspect_mode(file, size, offset, coff, super::NativeMode::Inspect(code_address))
+}
+
+pub fn inspect_mode(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24], mode: super::NativeMode) -> Result<Value, String> {
+    let code_address = mode.address();
     let count = u16le(coff, 6);
     let optional_size = u16le(coff, 20) as u64;
     let optional_offset = offset.checked_add(24).ok_or("PE offset overflow")?;
@@ -234,13 +244,15 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
         if entry.is_some_and(|e| e != 0 && u64::from(e) >= u64::from(rva) && u64::from(e) < u64::from(rva) + u64::from(virtual_size.max(raw_size))) {
             entry_matches.push(index);
         }
-        sections.push(json!({"index":index,"name":name,"virtual_address":rva,"virtual_size":virtual_size,
-            "file_offset":raw_offset,"file_size":raw_size,
-            "file_range_valid":raw_size == 0 || u64::from(raw_offset) + u64::from(raw_size) <= size,
-            "characteristics":format!("0x{flags:08x}"),"readable":flags & 0x40000000 != 0,
-            "writable":flags & 0x80000000 != 0,"executable":flags & 0x20000000 != 0}));
+        if !mode.dependencies_only() {
+            sections.push(json!({"index":index,"name":name,"virtual_address":rva,"virtual_size":virtual_size,
+                "file_offset":raw_offset,"file_size":raw_size,
+                "file_range_valid":raw_size == 0 || u64::from(raw_offset) + u64::from(raw_size) <= size,
+                "characteristics":format!("0x{flags:08x}"),"readable":flags & 0x40000000 != 0,
+                "writable":flags & 0x80000000 != 0,"executable":flags & 0x20000000 != 0}));
+        }
     }
-    result["sections"] = json!(sections);
+    if !mode.dependencies_only() { result["sections"] = Value::Array(sections); }
     if let Some((rva, length)) = resource_directory.filter(|(r, _)| *r != 0 && count <= 96) {
         match version::inspect(file, size, &mappings, rva, length) {
             Ok(Some(info)) => result["version_info"] = info,
@@ -248,7 +260,7 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
             Err(error) => result["version_error"] = json!(error),
         }
     }
-    if let Some((rva, length)) = export_directory {
+    if let Some((rva, length)) = export_directory.filter(|_| !mode.dependencies_only()) {
         if rva == 0 && length == 0 { result["exports"] = json!({"entries":[],"truncated":false}); }
         else if rva == 0 || length < 40 { result["exports_error"] = json!("Invalid PE export directory"); }
         else if count > 96 { result["exports_error"] = json!("Section limit prevents reliable export mapping"); }
@@ -264,12 +276,13 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
         else if rva == 0 || length < 20 { result["imports_error"] = json!("Invalid PE import directory"); }
         else if count > 96 { result["imports_error"] = json!("Section limit prevents reliable import mapping"); }
         else {
-            match imports(file, size, &mappings, rva, length, is_64) {
+            match imports(file, size, &mappings, rva, length, (!mode.dependencies_only()).then_some(is_64)) {
                 Ok(value) => result["imports"] = value,
                 Err(error) => result["imports_error"] = json!(error),
             }
         }
     }
+    if mode.dependencies_only() { return Ok(result); }
     if count <= 96 && entry_matches.len() == 1 { result["entry_section_index"] = json!(entry_matches[0]); }
     if entry_matches.len() > 1 { result["entry_section_error"] = json!("Entry point overlaps multiple sections"); }
     if count <= 96 && matches!(machine, 0x14c | 0x8664 | 0xaa64) {
@@ -397,7 +410,7 @@ mod tests {
         data[192..194].copy_from_slice(&7u16.to_le_bytes());
         data[194..206].copy_from_slice(b"CreateFileW\0");
         let mapping = [Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }];
-        let result = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 40, true).unwrap();
+        let result = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 40, Some(true)).unwrap();
         assert_eq!(result["libraries"][0]["library"], "KERNEL32.dll");
         assert_eq!(result["libraries"][0]["symbols"][0]["name"], "CreateFileW");
         assert_eq!(result["libraries"][0]["symbols"][0]["hint"], 7);
@@ -416,11 +429,11 @@ mod tests {
         let mut ambiguous = super::super::x86::disassemble(&[0xff,0x15,0x7a,0,0,0],64,0x140001000);
         annotate_imports(&mut ambiguous, &duplicate, 0x140000000);
         assert_eq!(ambiguous["instructions"][0]["import_resolution_error"], "Ambiguous IAT slot");
-        let partial = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 20, true).unwrap();
+        let partial = imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1000, 20, Some(true)).unwrap();
         assert_eq!(partial["truncated"], true);
-        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, true).is_err());
+        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &mapping, 0x1fff, 40, Some(true)).is_err());
         let overlapping = [Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }, Section { rva:0x1000, raw_offset:0, raw_size:512, executable:false }];
-        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &overlapping, 0x1000, 40, true).unwrap_err().contains("Ambiguous"));
+        assert!(imports(&mut Cursor::new(&data), data.len() as u64, &overlapping, 0x1000, 40, Some(true)).unwrap_err().contains("Ambiguous"));
     }
 
     #[test]

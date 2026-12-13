@@ -72,7 +72,7 @@ pub fn inspect_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    inspect_with_options(path, display, resource_config_hex, &[], &[], None, None)
+    inspect_with_options(path, display, resource_config_hex, &[], &[], NativeMode::Inspect(None), None)
 }
 
 #[derive(Clone, Copy)]
@@ -82,15 +82,35 @@ pub enum DexQuery<'a> {
     Batch(&'a str, &'a str),
 }
 
+#[derive(Clone, Copy)]
+pub enum NativeMode {
+    Inspect(Option<u64>),
+    Dependencies,
+}
+
+impl NativeMode {
+    fn address(self) -> Option<u64> {
+        match self {
+            Self::Inspect(address) => address,
+            Self::Dependencies => None,
+        }
+    }
+
+    fn dependencies_only(self) -> bool {
+        matches!(self, Self::Dependencies)
+    }
+}
+
 pub fn inspect_with_options(
     path: &Path,
     display: &str,
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[resources::PackageRemap],
-    code_address: Option<u64>,
+    native: NativeMode,
     method: Option<(DexQuery<'_>, Option<&str>)>,
 ) -> Result<String, String> {
+    let code_address = native.address();
     if let Some(config) = resource_config_hex {
         if config.len() > 504
             || config.len() % 2 != 0
@@ -107,6 +127,10 @@ pub fn inspect_with_options(
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
+    if native.dependencies_only() && !has_elf_magic(b) && !has_dos_mz_magic(b)
+        && !macho::matches(b) && !macho::matches_universal(b) {
+        return Err("Dependencies require PE, ELF or Mach-O".into());
+    }
     if let Some((index, entry)) = method {
         if code_address.is_some() || resource_config_hex.is_some() || !resource_apks.is_empty() || !resource_package_map.is_empty() {
             return Err("DEX method queries cannot include native or resource options".into());
@@ -155,10 +179,10 @@ pub fn inspect_with_options(
         return formats::uimage(&mut file, metadata.len(), display);
     }
     if macho::matches(b) {
-        return macho::inspect_at(&mut file, metadata.len(), display, code_address);
+        return macho::inspect_mode(&mut file, metadata.len(), display, native);
     }
     if macho::matches_universal(b) && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("class")) {
-        return macho::inspect_universal(&mut file, metadata.len(), display);
+        return macho::universal_mode(&mut file, metadata.len(), display, native);
     }
     let mut facts = json!({"path": display, "size_bytes": metadata.len(), "analysis": "static inspection", "based_on": "REA (morluto/rea), MIT"});
     if has_elf_magic(b) {
@@ -188,7 +212,7 @@ pub fn inspect_with_options(
                 _ => "unknown",
             });
         }
-        match elf::inspect_at(&mut file, metadata.len(), code_address) {
+        match elf::inspect_mode(&mut file, metadata.len(), native) {
             Ok(details) => facts["elf_details"] = details,
             Err(error) => facts["elf_details_error"] = json!(error),
         }
@@ -211,7 +235,7 @@ pub fn inspect_with_options(
                     _ => "unknown",
                 });
                 facts["sections"] = json!(u16le(&pe, 6));
-                match pe::inspect_at(&mut file, metadata.len(), u64::from(offset), &pe, code_address) {
+                match pe::inspect_mode(&mut file, metadata.len(), u64::from(offset), &pe, native) {
                     Ok(details) => facts["pe_details"] = details,
                     Err(error) => facts["pe_details_error"] = json!(error),
                 }

@@ -150,6 +150,34 @@ pub(crate) fn check_chat(root: &std::path::Path, file: &str, expected: &str) {
         crate::actions::rea_command_target(&request),
         Some(draft.as_str())
     );
+    let display = format!("/workspace/{file}");
+    let path = root.join(file);
+    let full = super::inspect(&path, &display).unwrap();
+    let focused = super::inspect_with_options(
+        &path,
+        &display,
+        None,
+        &[],
+        &[],
+        super::NativeMode::Dependencies,
+        None,
+    )
+    .unwrap();
+    for key in ["entry_disassembly", "symbol_tables", "symbols", "exports"] {
+        assert!(!focused.contains(&format!("\"{key}\"")), "{key}");
+    }
+    assert_eq!(
+        summarize(&full, &display).unwrap(),
+        summarize(&focused, &display).unwrap()
+    );
+    if file.ends_with(".exe") {
+        println!(
+            "PE report bytes: full={} dependencies={}",
+            full.len(),
+            focused.len()
+        );
+        assert!(focused.len() < full.len());
+    }
     let action = crate::actions::rea_initial_action(&request).unwrap();
     let (ok, output) = crate::flow::run_step(root, &action);
     assert!(ok, "{output}");

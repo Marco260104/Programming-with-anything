@@ -768,7 +768,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                     return Err("Dependency summary requires only a binary path".into());
                 }
                 let display = workspace.display(&path);
-                let output = crate::rea::inspect_with_options(&path, &display, None, &[], &[], None, None)?;
+                let output = crate::rea::inspect_with_options(&path, &display, None, &[], &[], crate::rea::NativeMode::Dependencies, None)?;
                 return crate::rea::dependencies::summarize(&output, &display);
             }
             if let Some(first) = args.dex_batch_from.as_deref() {
@@ -810,7 +810,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 }
                 return mac_bundle::inspect(&workspace, bundle);
             }
-            let output = crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, method.map(|index| (index, args.dex_entry.as_deref())))?;
+            let output = crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), crate::rea::NativeMode::Inspect(args.code_address), method.map(|index| (index, args.dex_entry.as_deref())))?;
             if args.overlay_snapshot { overlay_snapshot::attach(&workspace, &path, output) } else { Ok(output) }
         },
         Action::SearchBinaryStrings(args) => {
