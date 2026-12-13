@@ -1,3 +1,5 @@
+#[path = "rea_dex_calls.rs"]
+mod calls;
 #[path = "rea_dex_exceptions.rs"]
 mod exceptions;
 
@@ -87,6 +89,8 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let mut pc = 0usize;
     let mut decoded = Vec::new();
     let mut pseudocode = Vec::new();
+    let mut pending_result = None;
+    let mut result_offsets = std::collections::BTreeSet::new();
     let mut literal_budget = 4096usize;
     let mut complete = true;
     let mut targets = std::collections::BTreeSet::new();
@@ -106,6 +110,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         {
             complete = false;
         }
+        let previous_result = pending_result.take();
         let mut branch = None;
         let (width, text, pseudo) = match op {
             0x00 if word == 0 => (1, "nop".to_owned(), Some("nop;".to_owned())),
@@ -265,7 +270,8 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (1, format!("{name} v{a}"), None)
             }
             0x0a..=0x0c => {
-                complete = false;
+                result_offsets.insert(pc);
+                complete &= previous_result == Some(op) && (op != 0x0b || u16::from(a) + 1 < registers);
                 if u16::from(a) >= registers {
                     return Err("DEX result register out of bounds".into());
                 }
@@ -274,7 +280,10 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     0x0b => "move-result-wide",
                     _ => "move-result-object",
                 };
-                (1, format!("{name} v{a}"), None)
+                let dest = if op == 0x0b {
+                    format!("wide(v{a}, v{})", u16::from(a) + 1)
+                } else { format!("v{a}") };
+                (1, format!("{name} v{a}"), Some(format!("{dest} = result;")))
             }
             0x52..=0x6d if pc + 1 < count => {
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
@@ -329,7 +338,6 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (2, format!("{name} {operands}, field@{index}"), line)
             }
             0x6e..=0x72 if pc + 2 < count => {
-                complete = false;
                 let argument_count = usize::from(a >> 4);
                 if argument_count > 5 {
                     return Err("Invalid DEX invoke argument count".into());
@@ -361,10 +369,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     .map(|r| format!("v{r}"))
                     .collect::<Vec<_>>()
                     .join(", ");
-                (3, format!("{name} {{{operands}}}, method@{method}"), None)
+                let regs = args[..argument_count].iter().copied().map(u16::from).collect::<Vec<_>>();
+                let call = calls::statement(bytes, method, name, &regs, &mut literal_budget);
+                complete &= call.is_some();
+                pending_result = call.as_ref().map(|(_, kind)| *kind);
+                (3, format!("{name} {{{operands}}}, method@{method}"), call.map(|(line, _)| line))
             }
             0x74..=0x78 if pc + 2 < count => {
-                complete = false;
                 let method = u16_at(bytes, start + (pc + 1) * 2)?;
                 let first = u16_at(bytes, start + (pc + 2) * 2)?;
                 if u32::from(first) + u32::from(a) > u32::from(registers) {
@@ -377,10 +388,14 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     0x77 => "invoke-static/range",
                     _ => "invoke-interface/range",
                 };
+                let regs = (first..first + u16::from(a)).collect::<Vec<_>>();
+                let call = calls::statement(bytes, method, name, &regs, &mut literal_budget);
+                complete &= call.is_some();
+                pending_result = call.as_ref().map(|(_, kind)| *kind);
                 (
                     3,
                     format!("{name} first=v{first}, count={a}, method@{method}"),
-                    None,
+                    call.map(|(line, _)| line),
                 )
             }
             0x28 | 0x29 | 0x2a
@@ -550,6 +565,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         }
         pc += width;
     }
+    complete &= targets.is_disjoint(&result_offsets);
     if pc == count && !targets.is_subset(&starts) {
         return Err("DEX branch points inside an instruction".into());
     }
@@ -559,6 +575,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
+                for handler in table["handlers"].as_array().into_iter().flatten() {
+                    for clause in handler["clauses"].as_array().into_iter().flatten() {
+                        if let Some(target) = clause["target_code_units"].as_u64() {
+                            complete &= !result_offsets.contains(&(target as usize));
+                        }
+                    }
+                }
                 if complete && pc == count && pseudocode.len() == starts.len() {
                     let (style, rendered) = if targets.is_empty() {
                         ("structured", exceptions::render(&table, &pseudocode))
@@ -755,6 +778,47 @@ mod tests {
         assert_eq!(result["references"][1]["target"]["name"], "save");
         assert_eq!(result["references"][2]["kind"], "field");
         assert!(result["methods"][0]["code"]["pseudocode"].is_null());
+        let mut calls = bytes.clone();
+        for (at, value) in [(72, 1u32), (76, 320), (328, 336), (336, 1), (268, 5)] {
+            calls[at..at+4].copy_from_slice(&value.to_le_bytes());
+        }
+        calls[262] = 0;
+        calls[260] = 2;
+        calls[272..282].copy_from_slice(&[0x71, 0x10, 1, 0, 1, 0, 0x0c, 0, 0x11, 0]);
+        let report = instructions(&calls, 256).unwrap();
+        assert_eq!(report["pseudocode"][0], r#"result = invoke-static method@1["Lpkg/Example;", "save"](v1);"#);
+        assert_eq!(report["pseudocode"][1], "v0 = result;");
+        calls[272..278].copy_from_slice(&[0x74, 2, 1, 0, 0, 0]);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("calls.dex"), &calls).unwrap();
+        let request = crate::actions::rea_initial_action("@rea /workspace/calls.dex llamadas").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &request);
+        assert!(ok && output.contains("this=v0, v1") && output.contains("v0 = result;"), "{output}");
+        calls[278] = 0x0a;
+        assert!(instructions(&calls, 256).unwrap()["pseudocode"].is_null());
+        calls[278] = 0x0c;
+        calls[273] = 1;
+        assert!(instructions(&calls, 256).unwrap()["pseudocode"].is_null());
+        calls[56] = 4;
+        calls[60..64].copy_from_slice(&352u32.to_le_bytes());
+        calls.copy_within(112..124, 352);
+        calls[364..368].copy_from_slice(&380u32.to_le_bytes());
+        calls[380..383].copy_from_slice(b"\x01J\0");
+        calls[64] = 2;
+        calls[68..72].copy_from_slice(&368u32.to_le_bytes());
+        calls[368] = 1;
+        calls[372] = 3;
+        calls[324] = 1;
+        calls[340] = 1;
+        calls[272..282].copy_from_slice(&[0x71, 0x20, 1, 0, 0x10, 0, 0x0b, 0, 0x0e, 0]);
+        let wide = instructions(&calls, 256).unwrap();
+        assert!(wide["pseudocode"][0].as_str().unwrap().contains("wide(v0, v1)"));
+        assert_eq!(wide["pseudocode"][1], "wide(v0, v1) = result;");
+        calls[279] = 1;
+        assert!(instructions(&calls, 256).unwrap()["pseudocode"].is_null());
+        calls[279] = 0;
+        calls[276] = 0;
+        assert!(instructions(&calls, 256).unwrap()["pseudocode"].is_null());
         let mut notes = bytes.clone();
         notes[268] = 7;
         for (i, word) in [0x001au16, 2, 0x105b, 0, 0x1054, 0, 0x0011].iter().enumerate() {
