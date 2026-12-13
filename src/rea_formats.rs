@@ -347,6 +347,7 @@ fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
         return Err("Expected Info.plist dictionary".into());
     }
     let mut fields = json!({});
+    let mut usage = Vec::new();
     let mut key = None;
     let mut depth = 1usize;
     let mut seen = std::collections::HashSet::new();
@@ -368,10 +369,19 @@ fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
             }
             value if depth == 1 => {
                 let name = key.take().ok_or("Invalid plist key")?;
-                if matches!(name.as_str(), "CFBundleExecutable" | "CFBundleIdentifier" |
+                if name.starts_with("NS") && name.ends_with("UsageDescription")
+                    && name.len() <= 96 && name.bytes().all(|b| b.is_ascii_alphanumeric())
+                    && matches!(&value, Event::String(text) if !text.trim().is_empty()) {
+                    if usage.len() < 32 { usage.push(name); }
+                    else { fields["usage_keys_truncated"] = json!(true); }
+                    continue;
+                }
+                if matches!(name.as_str(), "CFBundleDisplayName" | "CFBundleName" |
+                    "CFBundleExecutable" | "CFBundleIdentifier" |
                     "CFBundleShortVersionString" | "CFBundleVersion" | "MinimumOSVersion") {
                     if let Event::String(text) = value {
                         if text.len() > 256 || text.chars().any(char::is_control) {
+                            if matches!(name.as_str(), "CFBundleDisplayName" | "CFBundleName") { continue; }
                             return Err("Invalid bundle metadata".into());
                         }
                         fields[name] = json!(text);
@@ -382,6 +392,8 @@ fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
         }
     }
     if depth != 0 || key.is_some() { return Err("Incomplete Info.plist".into()); }
+    usage.sort_unstable();
+    fields["usage_keys"] = json!(usage);
     let exe = fields["CFBundleExecutable"].as_str().ok_or("Missing CFBundleExecutable")?;
     if matches!(exe, "" | "." | "..") || exe.contains(['/', '\\']) {
         return Err("Invalid CFBundleExecutable".into());
@@ -910,9 +922,35 @@ mod tests {
     }
 
     #[test]
+    fn ipa_bounds_privacy_keys_and_uses_bundle_name_fallback() {
+        let mut xml = String::from(r#"<plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Notes</string>
+            <key>CFBundleName</key><string>Notes Mobile</string>
+            <key>Nested</key><dict><key>NSContactsUsageDescription</key><string>ignored</string></dict>"#);
+        for i in 0..40 {
+            xml.push_str(&format!("<key>NSTest{i}UsageDescription</key><string>example</string>"));
+        }
+        xml.push_str("</dict></plist>");
+        let mut fields = bundle_metadata(xml.as_bytes()).unwrap();
+        fields["present"] = json!(true);
+        assert_eq!(fields["usage_keys"].as_array().unwrap().len(), 32);
+        assert_eq!(fields["usage_keys_truncated"], true);
+        let report = json!({"format":"IPA","metadata":{"Notes.app":fields}});
+        let view = crate::rea::method_view::preview("inspect_binary", &report.to_string()).unwrap();
+        assert_eq!(view.title, "IPA · Notes Mobile");
+        assert!(view.partial && !view.text.contains("NSContacts"));
+    }
+
+    #[test]
     fn ipa_prioritizes_declared_executable_in_xml_and_binary() {
         let xml = br#"<?xml version="1.0"?><plist version="1.0"><dict>
             <key>nested</key><dict><key>CFBundleExecutable</key><string>wrong</string></dict>
+            <key>CFBundleDisplayName</key><string>My Notes</string>
+            <key>CFBundleShortVersionString</key><string>1.4</string>
+            <key>CFBundleVersion</key><string>42</string>
+            <key>MinimumOSVersion</key><string>16.0</string>
+            <key>NSCameraUsageDescription</key><string>attach a photo</string>
+            <key>NSMicrophoneUsageDescription</key><string></string>
             <key>CFBundleExecutable</key><string>Notes.Core</string>
             <key>CFBundleIdentifier</key><string>org.test.notes</string></dict></plist>"#;
         let mut binary = Vec::new();
@@ -926,6 +964,12 @@ mod tests {
             let result: Value = serde_json::from_str(&output).unwrap();
             assert_eq!(result["metadata"]["A.app"]["CFBundleIdentifier"], "org.test.notes");
             assert_eq!(result["metadata"]["A.app"]["present"], true);
+            assert_eq!(result["metadata"]["A.app"]["usage_keys"], json!(["NSCameraUsageDescription"]));
+            let preview = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+            assert!(preview.bundle && preview.title.contains("My Notes"));
+            assert!(preview.text.contains("1.4 (42)") && preview.text.contains("iOS ≥ 16.0"));
+            assert!(preview.text.contains("NSCameraUsageDescription"));
+            assert!(!output.contains("attach a photo"));
             assert_eq!(result["candidates"][0]["path"], "Payload/A.app/Notes.Core");
         }
         assert!(bundle_metadata(&String::from_utf8_lossy(xml).replace("Notes.Core", "../app").into_bytes()).is_err());

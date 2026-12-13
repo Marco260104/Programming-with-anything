@@ -8,10 +8,43 @@ pub struct Preview {
     pub pseudo: bool,
     pub source: bool,
     pub native: bool,
+    pub bundle: bool,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
     pub partial: bool,
+}
+
+fn ipa_preview(report: &Value) -> Option<Preview> {
+    let bundles = report["metadata"].as_object()?;
+    let mut sections = Vec::new();
+    let mut title = None;
+    let mut partial = report["truncated"] == true
+        || report["bundles"].as_array().is_some_and(|list| list.len() > bundles.len());
+    for (folder, fields) in bundles.iter().take(16) {
+        if fields["error"].is_string() { partial = true; continue; }
+        let get = |key: &str| fields[key].as_str().filter(|v| !v.trim().is_empty());
+        let name = get("CFBundleDisplayName").or_else(|| get("CFBundleName"))
+            .or_else(|| get("CFBundleExecutable")).unwrap_or(folder);
+        title.get_or_insert_with(|| format!("IPA · {name}"));
+        let mut lines = vec![format!("{name} · {folder}")];
+        if let Some(id) = get("CFBundleIdentifier") { lines.push(id.to_owned()); }
+        let mut version = get("CFBundleShortVersionString").unwrap_or("").to_owned();
+        if let Some(build) = get("CFBundleVersion") { version.push_str(&format!(" ({build})")); }
+        if !version.is_empty() { lines.push(version.trim().to_owned()); }
+        if let Some(os) = get("MinimumOSVersion") { lines.push(format!("iOS ≥ {os}")); }
+        if let Some(exe) = get("CFBundleExecutable") { lines.push(format!("CFBundleExecutable · {exe}")); }
+        partial |= fields["present"] != true || fields["usage_keys_truncated"] == true;
+        for key in fields["usage_keys"].as_array().into_iter().flatten().take(32).filter_map(Value::as_str) {
+            lines.push(format!("• {key}"));
+        }
+        sections.push(lines.join("\n"));
+    }
+    Some(Preview {
+        title: title?, text: sections.join("\n\n"), bundle: true, partial,
+        source: false, native: false, pseudo: false, references: None,
+        register_code: None, targets: Vec::new(),
+    })
 }
 
 pub fn preview(name: &str, content: &str) -> Option<Preview> {
@@ -41,11 +74,15 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, register_code:None, targets:Vec::new(),
+            pseudo:false, source:true, native:false, bundle:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
     if name != "inspect_binary" {
         return None;
+    }
+    if content.len() <= 512 * 1024 && content.contains("\"IPA\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "IPA" { return ipa_preview(&report); }
     }
     if content.contains("\"entry_disassembly\"") || content.contains("\"code_disassembly\"") {
         return native_preview(content);
@@ -102,6 +139,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: false,
+        bundle: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -195,6 +233,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: true,
+        bundle: false,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))
