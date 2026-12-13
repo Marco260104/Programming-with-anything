@@ -70,10 +70,10 @@ fn dex_class_names(
 }
 
 pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
-    dex_report(file, size, display, true)
+    dex_report(file, size, display, true, None)
 }
 
-fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool) -> Result<String, String> {
+pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool, method: Option<u32>) -> Result<String, String> {
     let mut header = [0u8; 112];
     read_at(file, 0, &mut header)?;
     if &header[..4] != b"dex\n" || !header[4..7].iter().all(u8::is_ascii_digit) || header[7] != 0 {
@@ -101,6 +101,10 @@ fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalon
             return Err(format!("Invalid DEX {name} table bounds."));
         }
         tables.insert(name.into(), json!({"count":count,"offset":offset}));
+    }
+    if let Some(index) = method {
+        let code = super::dex_code::inspect_selected(file, size, &header, Some(index))?;
+        return Ok(json!({"dex":display,"dex_method_index":index,"code":code}).to_string());
     }
     let mut strings = Vec::<Value>::new();
     let mut decoded_strings = Vec::<Value>::new();
@@ -292,7 +296,7 @@ pub fn apk_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    apk_with_options(file, size, display, resource_config_hex, &[], &[])
+    apk_with_options(file, size, display, resource_config_hex, &[], &[], None)
 }
 
 fn zip_directory(file: &mut File, size: u64) -> Result<(u16, u32, Vec<u8>), String> {
@@ -471,6 +475,7 @@ pub fn apk_with_options(
     resource_config_hex: Option<&str>,
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[super::resources::PackageRemap],
+    method: Option<(u32, &str)>,
 ) -> Result<String, String> {
     let (count, central_offset, directory) = zip_directory(file, size)?;
     let mut cursor = 0usize;
@@ -496,7 +501,11 @@ pub fn apk_with_options(
             return Err("Truncated ZIP central directory entry.".into());
         }
         let name = String::from_utf8_lossy(&directory[cursor + 46..cursor + 46 + name_len]);
-        if name == "AndroidManifest.xml" {
+        if method.is_some_and(|(_, target)| target != name) {
+            cursor = next;
+            continue;
+        }
+        if name == "AndroidManifest.xml" && method.is_none() {
             if manifest {
                 return Err("Duplicate AndroidManifest.xml entries".into());
             }
@@ -596,11 +605,17 @@ pub fn apk_with_options(
         }
     }
     let mut budget = ArchiveBudget::new();
+    if let Some((index, target)) = method {
+        let (name, entry) = dex_entries.first().ok_or("DEX entry not found in APK")?;
+        if name != target { return Err("Unexpected DEX entry".into()); }
+        let (mut reader, size) = budget.open(file, entry, central_offset, name)?;
+        return dex_report(&mut reader, size, name, false, Some(index));
+    }
     let mut dex_results = Vec::new();
     for (name, entry) in dex_entries {
         let result =
             budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
-                dex_report(&mut cursor, size, &name, false).and_then(|text| {
+                dex_report(&mut cursor, size, &name, false, None).and_then(|text| {
                     serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())
                 })
             });
@@ -685,6 +700,42 @@ mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn focuses_on_method_beyond_both_apk_preview_limits() {
+        let mut dex = sample_dex();
+        dex.resize(700, 0);
+        for (at, value) in [(32,700u32),(88,41),(92,200),(148,540)] {
+            dex[at..at+4].copy_from_slice(&value.to_le_bytes());
+        }
+        dex[542] = 41;
+        for i in 1..=40 { dex[544 + i*3] = 1; }
+        dex[666..668].copy_from_slice(&[0xac,1]);
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("app.dex"), &dex).unwrap();
+        let zip = sample_zip(&[("classes.dex",sample_dex()),("classes2.dex",sample_dex()),
+            ("classes3.dex",sample_dex()),("classes4.dex",sample_dex()),("classes5.dex",dex)]);
+        std::fs::write(project.path().join("app.apk"), zip).unwrap();
+        let query = |path: &str, entry: Option<&str>, index: u32| {
+            let tool = json!({"name":"inspect_binary","arguments":{"path":path,
+                "dex_method_index":index,"dex_entry":entry}});
+            let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
+            crate::flow::run_step(project.path(), &parsed.actions[0])
+        };
+        for (path, entry) in [("/workspace/app.dex",None),("/workspace/app.apk",Some("classes5.dex"))] {
+            let (ok, output) = query(path, entry, 40);
+            assert!(ok, "{output}");
+            let report: Value = serde_json::from_str(&output).unwrap();
+            let methods = &report["code"]["methods"];
+            assert_eq!(methods.as_array().unwrap().len(), 1);
+            assert_eq!(methods[0]["method_index"], 40);
+            assert_eq!(methods[0]["code"]["pseudocode"][1], "return v0;");
+            assert!(!query(path, entry, 41).0);
+        }
+        assert!(!query("/workspace/app.apk", None, 0).0);
+        assert!(!query("/workspace/app.apk", Some("classes6.dex"), 0).0);
+        assert!(!query("/workspace/app.dex", Some("classes.dex"), 0).0);
     }
 
     #[test]

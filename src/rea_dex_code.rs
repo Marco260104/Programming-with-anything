@@ -625,6 +625,10 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Result<Value, String> {
+    inspect_selected(file, size, header, None)
+}
+
+pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header: &[u8], selected: Option<u32>) -> Result<Value, String> {
     if size > 16 * 1024 * 1024 {
         return Ok(json!({"skipped":"DEX exceeds the 16 MiB code inspection limit"}));
     }
@@ -638,13 +642,25 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
     }
     let class_count = u32_at(header, 96)?;
     let classes_offset = u32_at(header, 100)? as usize;
+    let owner = if let Some(index) = selected {
+        if index >= u32_at(header, 88)? { return Err("DEX method index out of bounds".into()); }
+        let at = u32_at(header, 92)? as usize + index as usize * 8;
+        Some(u32::from(u16_at(&bytes, at)?))
+    } else { None };
     let mut methods = Vec::new();
     let mut references = Vec::new();
     let mut references_truncated = false;
     let mut all_decoded = true;
     let mut truncated = class_count > 200;
-    for class in 0..class_count.min(200) {
+    let mut owner_seen = false;
+    let limit = if selected.is_some() { 65536 } else { 200 };
+    for class in 0..class_count.min(limit) {
         let pos = classes_offset + class as usize * 32;
+        if let Some(expected) = owner {
+            if u32_at(&bytes, pos)? != expected { continue; }
+            if owner_seen { return Err("Duplicate DEX class definition".into()); }
+            owner_seen = true;
+        }
         let mut data = u32_at(&bytes, pos + 24)? as usize;
         if data == 0 {
             continue;
@@ -673,6 +689,10 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                     .ok_or("DEX method index overflow")?;
                 let _access = uleb(&bytes, &mut data)?;
                 let code = uleb(&bytes, &mut data)? as usize;
+                if let Some(target) = selected {
+                    if index != target { continue; }
+                    if !methods.is_empty() { return Err("Duplicate DEX method definition".into()); }
+                }
                 if methods.len() >= 40 {
                     truncated = true;
                     continue;
@@ -715,6 +735,11 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Resul
                 methods.push(method);
             }
         }
+    }
+    if selected.is_some() {
+        if methods.is_empty() { return Err("No local definition found for this DEX method index".into()); }
+        return Ok(json!({"methods":methods,"references":references,"references_truncated":references_truncated,
+            "reference_scan_complete":all_decoded && !references_truncated,"scope":"Selected method only"}));
     }
     Ok(
         json!({"methods":methods,"truncated":truncated,"references":references,"references_truncated":references_truncated,"reference_scan_complete":!truncated && !references_truncated && all_decoded,"limitations":"References cover only decoded instructions in the first 200 classes and 40 methods; decoding stops at unsupported instructions. References do not establish dynamic dispatch or complete call graphs. This is not a general Java decompiler."}),

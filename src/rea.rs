@@ -63,7 +63,7 @@ pub fn inspect_with_config(
     display: &str,
     resource_config_hex: Option<&str>,
 ) -> Result<String, String> {
-    inspect_with_options(path, display, resource_config_hex, &[], &[], None)
+    inspect_with_options(path, display, resource_config_hex, &[], &[], None, None)
 }
 
 pub fn inspect_with_options(
@@ -73,6 +73,7 @@ pub fn inspect_with_options(
     resource_apks: &[std::path::PathBuf],
     resource_package_map: &[resources::PackageRemap],
     code_address: Option<u64>,
+    method: Option<(u32, Option<&str>)>,
 ) -> Result<String, String> {
     if let Some(config) = resource_config_hex {
         if config.len() > 504
@@ -90,6 +91,17 @@ pub fn inspect_with_options(
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
+    if let Some((index, entry)) = method {
+        if code_address.is_some() || resource_config_hex.is_some() || !resource_apks.is_empty() || !resource_package_map.is_empty() {
+            return Err("DEX method queries cannot include native or resource options".into());
+        }
+        if b.starts_with(b"dex\n") && entry.is_none() {
+            return formats::dex_report(&mut file, metadata.len(), display, true, Some(index));
+        }
+        if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || entry.is_none() {
+            return Err("Use dex_method_index alone for a DEX or include dex_entry for an APK".into());
+        }
+    }
     if code_address.is_some() && !has_elf_magic(b) && !has_dos_mz_magic(b) && !macho::matches(b) {
         return Err("code_address requires a standalone ELF, PE or thin Mach-O file.".into());
     }
@@ -105,6 +117,7 @@ pub fn inspect_with_options(
             resource_config_hex,
             resource_apks,
             resource_package_map,
+            method.and_then(|(index, name)| name.map(|n| (index, n))),
         );
     }
     if resource_config_hex.is_some()
