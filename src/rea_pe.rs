@@ -1,3 +1,6 @@
+#[path = "rea_pe_version.rs"]
+mod version;
+
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
@@ -175,6 +178,7 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
     let mut entry = None;
     let mut image_base = None;
     let machine = u16le(coff, 4);
+    let mut resource_directory = None;
     let mut import_directory = None;
     let mut export_directory = None;
     if optional_size >= 32 {
@@ -190,6 +194,11 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
                         let mut directory = [0u8; 8];
                         read_at(file, size, optional_offset + directory_offset - 8, &mut directory)?;
                         export_directory = Some((u32le(&directory, 0), u32le(&directory, 4)));
+                    }
+                    if u32le(&dirs, 0) > 2 && optional_size >= directory_offset + 16 {
+                        let mut directory = [0u8; 8];
+                        read_at(file, size, optional_offset + directory_offset + 8, &mut directory)?;
+                        resource_directory = Some((u32le(&directory, 0), u32le(&directory, 4)));
                     }
                     if u32le(&dirs, 0) > 1 && optional_size >= directory_offset + 8 {
                         let mut directory = [0u8; 8];
@@ -232,6 +241,13 @@ pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &
             "writable":flags & 0x80000000 != 0,"executable":flags & 0x20000000 != 0}));
     }
     result["sections"] = json!(sections);
+    if let Some((rva, length)) = resource_directory.filter(|(r, _)| *r != 0 && count <= 96) {
+        match version::inspect(file, size, &mappings, rva, length) {
+            Ok(Some(info)) => result["version_info"] = info,
+            Ok(None) => {}
+            Err(error) => result["version_error"] = json!(error),
+        }
+    }
     if let Some((rva, length)) = export_directory {
         if rva == 0 && length == 0 { result["exports"] = json!({"entries":[],"truncated":false}); }
         else if rva == 0 || length < 40 { result["exports_error"] = json!("Invalid PE export directory"); }

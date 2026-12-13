@@ -10,6 +10,7 @@ pub struct Preview {
     pub native: bool,
     pub bundle: bool,
     pub android: bool,
+    pub windows_metadata: bool,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
@@ -63,7 +64,7 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     }
     lines.extend(permissions.into_iter().map(|name| format!("• {name}")));
     Some(Preview {
-        title, text: lines.join("\n"), bundle: false, android: true, partial,
+        title, text: lines.join("\n"), bundle: false, android: true, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -95,7 +96,7 @@ fn ipa_preview(report: &Value) -> Option<Preview> {
         sections.push(lines.join("\n"));
     }
     Some(Preview {
-        title: title?, text: sections.join("\n\n"), bundle: true, android: false, partial,
+        title: title?, text: sections.join("\n\n"), bundle: true, android: false, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -128,7 +129,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, bundle:false, android:false, register_code:None, targets:Vec::new(),
+            pseudo:false, source:true, native:false, bundle:false, android:false, windows_metadata:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
     if name != "inspect_binary" {
@@ -141,6 +142,30 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     if content.len() <= 512 * 1024 && content.contains("\"IPA\"") {
         let report: Value = serde_json::from_str(content).ok()?;
         if report["format"] == "IPA" { return ipa_preview(&report); }
+    }
+    if content.len() <= 512 * 1024 && content.contains("\"version_info\"") {
+        #[derive(serde::Deserialize)]
+        struct Pe { version_info: Value }
+        #[derive(serde::Deserialize)]
+        struct Report { pe_details: Pe }
+        if let Ok(report) = serde_json::from_str::<Report>(content) {
+            let info = report.pe_details.version_info;
+            let product = info["ProductName"].as_str().or_else(|| info["FileDescription"].as_str()).unwrap_or("PE");
+            let version = info["ProductVersion"].as_str().or_else(|| info["product_version"].as_str()).unwrap_or("");
+            let identity = format!("{product} · {version}");
+            if let Some(mut view) = native_preview(content) {
+                view.title = format!("{identity} · {}", view.title);
+                return Some(view);
+            }
+            let lines = ["file_version", "product_version", "CompanyName", "OriginalFilename"]
+                .iter().filter_map(|key| info[*key].as_str().map(|value| format!("{key} · {value}")))
+                .collect::<Vec<_>>();
+            return Some(Preview {
+                title: identity, text: lines.join("\n"), windows_metadata: true, bundle: false,
+                android: false, partial: false, source: false, native: false, pseudo: false,
+                references: None, register_code: None, targets: Vec::new(),
+            });
+        }
     }
     if content.contains("\"entry_disassembly\"") || content.contains("\"code_disassembly\"") {
         return native_preview(content);
@@ -197,7 +222,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: false,
-        bundle: false, android: false,
+        bundle: false, android: false, windows_metadata: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -291,7 +316,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: true,
-        bundle: false, android: false,
+        bundle: false, android: false, windows_metadata: false,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))
@@ -305,6 +330,16 @@ fn native_preview(content: &str) -> Option<Preview> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn displays_pe_metadata_without_a_code_preview() {
+        let report = json!({"format":"PE","path":"/workspace/notes.exe","pe_details":{
+            "version_info":{"ProductName":"Notas","product_version":"2.0.0.0","CompanyName":"Example"}}});
+        let view = preview("inspect_binary", &report.to_string()).unwrap();
+        assert!(view.windows_metadata && !view.native);
+        assert_eq!(view.title, "Notas · 2.0.0.0");
+        assert!(view.text.contains("CompanyName · Example"));
+    }
 
     #[test]
     fn apk_card_uses_selected_label_and_only_requested_permissions() {

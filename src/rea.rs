@@ -426,8 +426,10 @@ mod tests {
             serde_json::from_str(&inspect(&exe, "/workspace/test.exe").unwrap()).unwrap();
         assert_eq!(v["format"], "PE");
         let preview = method_view::preview("inspect_binary", &v.to_string()).unwrap();
+        assert!(preview.title.contains("Programming with anything"));
         assert!(preview.native && preview.title.contains("PE") && preview.text.starts_with("0x"));
         assert_eq!(v["machine"], "x86_64");
+        assert_eq!(v["pe_details"]["version_info"]["ProductName"], "Programming with anything", "{}", v["pe_details"]["version_error"]);
         assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");
         assert!(v["pe_details"]["optional_header"]["entry_point_rva"].as_u64().unwrap() > 0);
         assert!(v["pe_details"]["sections"].as_array().unwrap().iter().any(|s| s["name"] == ".text" && s["executable"] == true));

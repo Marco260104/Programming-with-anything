@@ -1143,7 +1143,7 @@ impl App {
                         let mut targets = Vec::new();
                         if let Some(view) = preview {
                             targets = view.targets;
-                            let kind = if view.android { self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions") } else if view.bundle { self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use") } else if view.source { self.t("Código fuente", "Source code") } else if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
+                            let kind = if view.windows_metadata { self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified") } else if view.android { self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions") } else if view.bundle { self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use") } else if view.source { self.t("Código fuente", "Source code") } else if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
                                 else { self.t("Instrucciones DEX", "DEX instructions") };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
                             if let Some(refs) = view.references {
