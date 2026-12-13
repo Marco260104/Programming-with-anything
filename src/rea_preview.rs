@@ -70,7 +70,9 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     })
 }
 
-fn ipa_preview(report: &Value) -> Option<Preview> {
+fn apple_preview(report: &Value) -> Option<Preview> {
+    let mac = report["format"] == "macOS app";
+    let platform = if mac { "macOS" } else { "IPA" };
     let bundles = report["metadata"].as_object()?;
     let mut sections = Vec::new();
     let mut title = None;
@@ -81,13 +83,15 @@ fn ipa_preview(report: &Value) -> Option<Preview> {
         let get = |key: &str| fields[key].as_str().filter(|v| !v.trim().is_empty());
         let name = get("CFBundleDisplayName").or_else(|| get("CFBundleName"))
             .or_else(|| get("CFBundleExecutable")).unwrap_or(folder);
-        title.get_or_insert_with(|| format!("IPA · {name}"));
+        title.get_or_insert_with(|| format!("{platform} · {name}"));
         let mut lines = vec![format!("{name} · {folder}")];
         if let Some(id) = get("CFBundleIdentifier") { lines.push(id.to_owned()); }
         let mut version = get("CFBundleShortVersionString").unwrap_or("").to_owned();
         if let Some(build) = get("CFBundleVersion") { version.push_str(&format!(" ({build})")); }
         if !version.is_empty() { lines.push(version.trim().to_owned()); }
-        if let Some(os) = get("MinimumOSVersion") { lines.push(format!("iOS ≥ {os}")); }
+        if mac {
+            if let Some(os) = get("LSMinimumSystemVersion") { lines.push(format!("macOS ≥ {os}")); }
+        } else if let Some(os) = get("MinimumOSVersion") { lines.push(format!("iOS ≥ {os}")); }
         if let Some(exe) = get("CFBundleExecutable") { lines.push(format!("CFBundleExecutable · {exe}")); }
         partial |= fields["present"] != true || fields["usage_keys_truncated"] == true;
         for key in fields["usage_keys"].as_array().into_iter().flatten().take(32).filter_map(Value::as_str) {
@@ -139,9 +143,9 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         let report: Value = serde_json::from_str(content).ok()?;
         if report["format"] == "APK (ZIP directory)" { return apk_preview(&report); }
     }
-    if content.len() <= 512 * 1024 && content.contains("\"IPA\"") {
+    if content.len() <= 512 * 1024 && (content.contains("\"IPA\"") || content.contains("\"macOS app\"")) {
         let report: Value = serde_json::from_str(content).ok()?;
-        if report["format"] == "IPA" { return ipa_preview(&report); }
+        if matches!(report["format"].as_str(), Some("IPA" | "macOS app")) { return apple_preview(&report); }
     }
     if content.len() <= 512 * 1024 && content.contains("\"version_info\"") {
         #[derive(serde::Deserialize)]

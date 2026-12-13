@@ -340,7 +340,7 @@ fn zip_directory(file: &mut File, size: u64) -> Result<(u16, u32, Vec<u8>), Stri
     Ok((count, central_offset, directory))
 }
 
-fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
+pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     use plist::stream::{Event, Reader};
     let mut events = Reader::new(std::io::Cursor::new(bytes));
     if !matches!(events.next(), Some(Ok(Event::StartDictionary(_)))) {
@@ -378,7 +378,7 @@ fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
                 }
                 if matches!(name.as_str(), "CFBundleDisplayName" | "CFBundleName" |
                     "CFBundleExecutable" | "CFBundleIdentifier" |
-                    "CFBundleShortVersionString" | "CFBundleVersion" | "MinimumOSVersion") {
+                    "CFBundleShortVersionString" | "CFBundleVersion" | "MinimumOSVersion" | "LSMinimumSystemVersion") {
                     if let Event::String(text) = value {
                         if text.len() > 256 || text.chars().any(char::is_control) {
                             if matches!(name.as_str(), "CFBundleDisplayName" | "CFBundleName") { continue; }

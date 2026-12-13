@@ -14,6 +14,8 @@
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
+    reaInspectApp: ['Inspeccionar app', 'Inspect app'],
+    reaExecutable: ['Inspeccionar ejecutable', 'Inspect executable'],
     reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
     reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
     reaSource: ['Código fuente', 'Source code'],
@@ -596,13 +598,19 @@
         for (const entry of matches) {
           const row = el('button', 'rea-file', (entry.directory ? '▸  ' : '▧  ') + entry.name);
           row.type = 'button';
-          row.addEventListener('click', () => {
-            if (entry.directory) return load(entry.path);
+          const select = () => {
             if (/["\r\n]/.test(entry.path)) return toast(t('reaBadName'));
             input.value = insertReaTarget(input.value, entry.path);
             close(); autosize(); input.focus();
-          });
+          };
+          row.addEventListener('click', entry.directory ? () => load(entry.path) : select);
           list.append(row);
+          if (entry.directory && /\.app$/i.test(entry.name)) {
+            const inspect = el('button', 'rea-file', t('reaInspectApp') + ' · ' + entry.name);
+            inspect.type = 'button';
+            inspect.addEventListener('click', select);
+            list.append(inspect);
+          }
         }
         if (!matches.length) list.append(el('p', 'muted', t('reaEmpty')));
         if (truncated) list.append(el('p', 'muted', t('reaMore')));
@@ -999,7 +1007,7 @@
         if (methods?.length) {
           const choices = el('div', 'rea-files');
           const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', declaration:'reaBack'};
-          choices.append(el('div', 'muted', t(uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
+          choices.append(el('div', 'muted', t(methods[0].kind === 'bundle_executable' ? 'reaExecutable' : uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
               : method.kind === 'next_excerpt' ? t('reaNextExcerpt')

@@ -832,7 +832,7 @@ impl App {
                         ui.add_space(5.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(12.0);
-                        ui.label(self.t("1. Elige un archivo de la carpeta del proyecto.", "1. Choose a file from the project folder."));
+                        ui.label(self.t("1. Elige un archivo del proyecto. Para macOS, usa MiApp.app/Contents/Info.plist.", "1. Choose a project file. For macOS, use MyApp.app/Contents/Info.plist."));
                         ui.label(self.t("2. Elige Resumen, Inicio o Datos, o escribe tu pregunta. Revisa el mensaje y envíalo.", "2. Choose Overview, Startup or Data, or type your question. Review and send the message."));
                         ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
                         ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
@@ -1182,7 +1182,7 @@ impl App {
                             });
                         choices.append(&mut targets);
                         if !choices.is_empty() {
-                            ui.label(if matches!(choices[0].kind, "call" | "construct" | "reference" | "declaration" | "previous_refs" | "next_refs") { self.t("Referencias en este archivo", "References in this file") } else if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Explorar direcciones", "Explore addresses") }
+                            ui.label(if choices[0].kind == "bundle_executable" { self.t("Inspeccionar ejecutable", "Inspect executable") } else if matches!(choices[0].kind, "call" | "construct" | "reference" | "declaration" | "previous_refs" | "next_refs") { self.t("Referencias en este archivo", "References in this file") } else if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Explorar direcciones", "Explore addresses") }
                                 else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
                             egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
                                 for choice in choices {

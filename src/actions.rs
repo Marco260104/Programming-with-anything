@@ -486,6 +486,9 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
         return crate::rea::javascript::choices(content);
     }
     if name != "inspect_binary" { return Vec::new(); }
+    if content.len() <= 65536 && content.contains("\"macOS app\"") {
+        return mac_bundle::choice(content).into_iter().collect();
+    }
     if !content.contains("\"dex_method_query\"") {
         return initial_method_choices(content);
     }
@@ -551,7 +554,7 @@ pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {
         return Err("This file name cannot be represented in the chat.".into());
     }
     let resolved = workspace.resolve(&virtual_path)?;
-    if !resolved.is_file() { return Err("Choose a regular file.".into()); }
+    if !resolved.is_file() && !mac_bundle::is_bundle(&resolved) { return Err("Choose a regular file or macOS app.".into()); }
     Ok(virtual_path)
 }
 
@@ -606,6 +609,12 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 (None, None, None) if args.dex_entry.is_none() => None,
                 _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
             };
+            if let Some(bundle) = mac_bundle::root(&path) {
+                if method.is_some() || args.code_address.is_some() || args.resource_config_hex.is_some() || !paths.is_empty() || args.resource_package_map.is_some() {
+                    return Err("Select a bundle executable before requesting binary options.".into());
+                }
+                return mac_bundle::inspect(&workspace, bundle);
+            }
             crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, method.map(|index| (index, args.dex_entry.as_deref())))
         },
         Action::SearchBinaryStrings(args) => {
@@ -735,6 +744,8 @@ fn exec_command(workspace: &Workspace, args: &ExecArgs) -> ToolResult<String> {
 
 #[path = "rea_js_modules.rs"]
 mod js_modules;
+#[path = "rea_mac_bundle.rs"]
+mod mac_bundle;
 
 struct Workspace {
     root: PathBuf,
