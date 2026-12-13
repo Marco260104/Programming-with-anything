@@ -1163,12 +1163,23 @@ impl App {
                                 ui.data_mut(|data| data.insert_temp(preview_id, value.clone()));
                                 value
                             });
-                        let native = preview.as_ref().is_some_and(|view| view.native);
+                        use crate::rea::method_view::PreviewKind;
+                        let native = preview.as_ref().is_some_and(|view| view.kind == PreviewKind::Assembly);
                         let mut targets = Vec::new();
                         if let Some(view) = preview {
                             targets = view.targets;
-                            let kind = if view.firmware { self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification") } else if view.desktop_entry { self.t("Lanzador de Linux", "Linux launcher") } else if view.windows_metadata { self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified") } else if view.android { self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions") } else if view.bundle { self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use") } else if view.source { self.t("Código fuente", "Source code") } else if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
-                                else { self.t("Instrucciones DEX", "DEX instructions") };
+                            let kind = match view.kind {
+                                PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
+                                PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
+                                PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
+                                PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
+                                PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
+                                PreviewKind::Source => self.t("Código fuente", "Source code"),
+                                PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),
+                                PreviewKind::Pseudo => self.t("Pseudocódigo", "Pseudocode"),
+                                PreviewKind::Instructions => self.t("Instrucciones DEX", "DEX instructions"),
+                                PreviewKind::Package => self.t("Paquete JavaScript", "JavaScript package"),
+                            };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
                             if let Some(refs) = view.references {
                                 let label = self.t("Referencias en este archivo", "References in this file");

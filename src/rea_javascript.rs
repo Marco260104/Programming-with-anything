@@ -235,6 +235,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             }
         }
         let mut dependencies = Vec::new();
+        let mut counts = json!({});
         let mut count = 0usize;
         for section in [
             "dependencies",
@@ -243,16 +244,20 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             "peerDependencies",
         ] {
             if let Some(map) = manifest.get(section).and_then(Value::as_object) {
-                for (name, version) in map {
-                    count += 1;
-                    if dependencies.len() < MAX_ITEMS {
-                        dependencies.push(json!({"section": section,"name":name.chars().take(200).collect::<String>(),"version":version.as_str().unwrap_or("").chars().take(200).collect::<String>()}));
-                    }
+                counts[section] = json!(map.len());
+                count += map.len();
+                for (name, version) in map.iter().take(MAX_ITEMS - dependencies.len()) {
+                    dependencies.push(json!({
+                        "section": section,
+                        "name": name.chars().take(200).collect::<String>(),
+                        "version": version.as_str().unwrap_or("").chars().take(200).collect::<String>()
+                    }));
                 }
             }
         }
         result["dependencies"] = json!(dependencies);
         result["dependency_count"] = json!(count);
+        result["dependency_counts"] = counts;
         let (entries, limited) = package_entries(&manifest);
         result["candidates"] = Value::Array(entries);
         result["entries_truncated"] = json!(limited);
@@ -411,7 +416,7 @@ function main() { return require("notes"); }"#;
         let (ok, excerpt) = crate::flow::run_step(dir.path(), &action);
         assert!(ok, "{excerpt}");
         let preview = super::super::method_view::preview("inspect_javascript", &excerpt).unwrap();
-        assert!(preview.source && !preview.partial);
+        assert!(preview.kind == crate::rea::method_view::PreviewKind::Source && !preview.partial);
         assert_eq!(preview.text, "save(title: string) { return title; }");
         std::fs::write(dir.path().join("notes.ts"), source.replace("save", "edit")).unwrap();
         assert!(!crate::flow::run_step(dir.path(), &action).0);
@@ -446,7 +451,7 @@ function main() { return require("notes"); }"#;
         let (ok, excerpt) = crate::flow::run_step(root, &selected);
         assert!(ok);
         let preview = super::super::method_view::preview("inspect_javascript", &excerpt).unwrap();
-        assert!(preview.source && !preview.text.is_empty());
+        assert!(preview.kind == crate::rea::method_view::PreviewKind::Source && !preview.text.is_empty());
         assert!(std::fs::read_to_string(&path).unwrap().contains(&preview.text));
         assert!(report["candidates"][0]["start_byte"].is_number());
     }
@@ -678,6 +683,27 @@ function main() { return require("notes"); }"#;
         let (items, limited) = package_entries(&json!({"exports":vec!["./index.js"; 200]}));
         assert!(limited);
         assert_eq!(items.len(), MAX_ITEMS);
+    }
+
+    #[test]
+    fn package_preview_counts_all_dependencies_and_links_the_entry() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let mut manifest = json!({"name":"notes","version":"1.2","main":"notes.js","devDependencies":{"check":"1"}});
+        for i in 0..73 { manifest["dependencies"][format!("lib{i}")] = json!("1"); }
+        std::fs::write(root.join("package.json"), manifest.to_string()).unwrap();
+        std::fs::write(root.join("notes.js"), "export function save() {}").unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/package.json").unwrap();
+        let (ok, output) = crate::flow::run_step(root, &action);
+        assert!(ok);
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["dependencies"].as_array().unwrap().len(), MAX_ITEMS);
+        assert_eq!(report["dependency_count"], 74);
+        let card = crate::rea::method_view::preview("inspect_javascript", &output).unwrap();
+        assert_eq!(card.title, "notes 1.2");
+        assert!(card.partial && card.text.contains("dependencies · 73"));
+        assert!(card.text.contains("devDependencies · 1") && card.text.contains("main → notes.js"));
+        assert_eq!(choices(&output).len(), 1);
     }
 
     #[test]

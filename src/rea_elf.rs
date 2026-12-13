@@ -278,7 +278,7 @@ mod tests {
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok);
         let view = super::super::method_view::preview("inspect_binary", &output).unwrap();
-        assert!(view.native && view.text.contains("call"));
+        assert!(view.kind == crate::rea::method_view::PreviewKind::Assembly && view.text.contains("call"));
         let follow = crate::actions::rea_initial_action(&view.targets[0].command).unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &follow);
         assert!(ok);

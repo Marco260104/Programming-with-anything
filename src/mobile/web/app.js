@@ -13,6 +13,7 @@
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
+    reaPackage: ['Paquete JavaScript', 'JavaScript package'],
     reaFirmware: ['Firmware · CRC32 sin verificación de firma', 'Firmware · CRC32 without signature verification'],
     reaLinux: ['Lanzador de Linux', 'Linux launcher'],
     reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
@@ -1014,7 +1015,7 @@
           const view = m.method_view;
           const panel = el('section', 'rea-preview');
           const row = el('div', 'rea-preview-head');
-          const kind = t(view.firmware ? 'reaFirmware' : view.desktop_entry ? 'reaLinux' : view.windows_metadata ? 'reaWindows' : view.android ? 'reaAndroid' : view.bundle ? 'reaBundle' : view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          const kind = t(view.kind);
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));
@@ -1034,11 +1035,11 @@
         sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
         det.append(sum, el('pre', null, m.content));
         msgs.append(det);
-        const methods = m.method_view?.native ? m.method_view.targets : m.methods;
+        const methods = m.method_view?.kind === 'reaAssembly' ? m.method_view.targets : m.methods;
         if (methods?.length) {
           const choices = el('div', 'rea-files');
           const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', declaration:'reaBack'};
-          choices.append(el('div', 'muted', t(methods[0].kind === 'bundle_executable' ? 'reaExecutable' : uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
+          choices.append(el('div', 'muted', t(methods[0].kind === 'bundle_executable' ? 'reaExecutable' : uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.kind === 'reaAssembly' ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
               : method.kind === 'next_excerpt' ? t('reaNextExcerpt')

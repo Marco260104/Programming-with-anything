@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(v["format"], "PE");
         let preview = method_view::preview("inspect_binary", &v.to_string()).unwrap();
         assert!(preview.title.contains("Programming with anything"));
-        assert!(preview.native && preview.title.contains("PE") && preview.text.starts_with("0x"));
+        assert!(preview.kind == crate::rea::method_view::PreviewKind::Assembly && preview.title.contains("PE") && preview.text.starts_with("0x"));
         assert_eq!(v["machine"], "x86_64");
         assert_eq!(v["pe_details"]["version_info"]["ProductName"], "Programming with anything", "{}", v["pe_details"]["version_error"]);
         assert_eq!(v["pe_details"]["optional_header"]["format"], "PE32+");

@@ -1,18 +1,35 @@
 use serde::Serialize;
 use serde_json::Value;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub enum PreviewKind {
+    #[serde(rename = "reaFirmware")]
+    Firmware,
+    #[serde(rename = "reaLinux")]
+    Linux,
+    #[serde(rename = "reaWindows")]
+    Windows,
+    #[serde(rename = "reaAndroid")]
+    Android,
+    #[serde(rename = "reaBundle")]
+    Bundle,
+    #[serde(rename = "reaSource")]
+    Source,
+    #[serde(rename = "reaAssembly")]
+    Assembly,
+    #[serde(rename = "reaPseudo")]
+    Pseudo,
+    #[serde(rename = "reaInstructions")]
+    Instructions,
+    #[serde(rename = "reaPackage")]
+    Package,
+}
+
 #[derive(Clone, Serialize)]
 pub struct Preview {
     pub title: String,
     pub text: String,
-    pub pseudo: bool,
-    pub source: bool,
-    pub native: bool,
-    pub bundle: bool,
-    pub android: bool,
-    pub windows_metadata: bool,
-    pub desktop_entry: bool,
-    pub firmware: bool,
+    pub kind: PreviewKind,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
@@ -66,8 +83,8 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     }
     lines.extend(permissions.into_iter().map(|name| format!("• {name}")));
     Some(Preview {
-        title, text: lines.join("\n"), bundle: false, android: true, firmware: false, desktop_entry: false, windows_metadata: false, partial,
-        source: false, native: false, pseudo: false, references: None,
+        title, text: lines.join("\n"), kind: PreviewKind::Android, partial,
+        references: None,
         register_code: None, targets: Vec::new(),
     })
 }
@@ -102,13 +119,43 @@ fn apple_preview(report: &Value) -> Option<Preview> {
         sections.push(lines.join("\n"));
     }
     Some(Preview {
-        title: title?, text: sections.join("\n\n"), bundle: true, android: false, firmware: false, desktop_entry: false, windows_metadata: false, partial,
-        source: false, native: false, pseudo: false, references: None,
+        title: title?, text: sections.join("\n\n"), kind: PreviewKind::Bundle, partial,
+        references: None,
         register_code: None, targets: Vec::new(),
     })
 }
 
+fn package_preview(content: &str) -> Option<Preview> {
+    let report: Value = serde_json::from_str(content).ok()?;
+    if report["kind"] != "package.json" { return None; }
+    let name = report["name"].as_str().unwrap_or("package.json");
+    let version = report["version"].as_str().unwrap_or("");
+    let title = format!("{name} {version}").trim().chars().filter(|c| !c.is_control()).take(128).collect();
+    let mut lines = vec![format!("package.json · {}", report["path"].as_str()?)];
+    if let Some(dependencies) = report["dependencies"].as_array() {
+        for section in ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] {
+            let n = report["dependency_counts"][section].as_u64().unwrap_or_else(||
+                dependencies.iter().filter(|d| d["section"] == section).count() as u64);
+            if n > 0 { lines.push(format!("{section} · {n}")); }
+        }
+    }
+    let mut partial = report["truncated"] == true;
+    for item in report["candidates"].as_array().into_iter().flatten() {
+        let Some(target) = item["local_candidate"].as_str() else { continue };
+        if lines.len() >= 15 { partial = true; break; }
+        let field = item["field"].as_str()?;
+        lines.push(format!("{field} → {}", target.trim_start_matches("/workspace/")));
+    }
+    Some(Preview {
+        kind: PreviewKind::Package, title, text: lines.join("\n"), partial,
+        references: None, register_code: None, targets: Vec::new(),
+    })
+}
+
 pub fn preview(name: &str, content: &str) -> Option<Preview> {
+    if name == "inspect_javascript" && content.len() <= 128 * 1024 && content.contains("\"package.json\"") {
+        if let Some(card) = package_preview(content) { return Some(card); }
+    }
     if name == "inspect_javascript" && content.len() <= 65536 && content.contains("\"source_excerpt\"") {
         let report: Value = serde_json::from_str(content).ok()?;
         let item = &report["symbol"];
@@ -135,7 +182,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, bundle:false, android:false, firmware: false, desktop_entry: false, windows_metadata:false, register_code:None, targets:Vec::new(),
+            kind: PreviewKind::Source, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
     if name == "inspect_binary" && content.len() <= 65536 && content.contains("\"Linux desktop entry\"") {
@@ -151,9 +198,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if lines.is_empty() { lines.push(report["path"].as_str()?.to_owned()); }
             return Some(Preview {
                 title: format!("Linux · {}", entry["Name"].as_str()?), text: lines.join("\n"),
-                firmware: false, desktop_entry: true, windows_metadata: false, bundle: false, android: false,
-                partial: report["local_candidate"].is_null(), source: false, native: false,
-                pseudo: false, references: None, register_code: None, targets: Vec::new(),
+                kind: PreviewKind::Linux, partial: report["local_candidate"].is_null(), references: None, register_code: None, targets: Vec::new(),
             });
         }
     }
@@ -179,9 +224,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             }
             return Some(Preview {
                 title: if name.is_empty() { "U-Boot".into() } else { format!("U-Boot · {name}") },
-                text: lines.join("\n"), firmware: true, desktop_entry: false, windows_metadata: false,
-                bundle: false, android: false, partial, source: false, native: false,
-                pseudo: false, references: None, register_code: None, targets: Vec::new(),
+                text: lines.join("\n"), kind: PreviewKind::Firmware, partial, references: None, register_code: None, targets: Vec::new(),
             });
         }
     }
@@ -211,9 +254,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
                 .iter().filter_map(|key| info[*key].as_str().map(|value| format!("{key} · {value}")))
                 .collect::<Vec<_>>();
             return Some(Preview {
-                title: identity, text: lines.join("\n"), firmware: false, desktop_entry: false, windows_metadata: true, bundle: false,
-                android: false, partial: false, source: false, native: false, pseudo: false,
-                references: None, register_code: None, targets: Vec::new(),
+                title: identity, text: lines.join("\n"), kind: PreviewKind::Windows, partial: false, references: None, register_code: None, targets: Vec::new(),
             });
         }
     }
@@ -268,11 +309,8 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     Some(Preview {
         title,
         text,
-        pseudo,
-        source: false,
+        kind: if pseudo { PreviewKind::Pseudo } else { PreviewKind::Instructions },
         references: None,
-        native: false,
-        bundle: false, android: false, firmware: false, desktop_entry: false, windows_metadata: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -362,11 +400,8 @@ fn native_preview(content: &str) -> Option<Preview> {
     Some(Preview {
         title,
         text: lines.join("\n"),
-        pseudo: false,
-        source: false,
         references: None,
-        native: true,
-        bundle: false, android: false, firmware: false, desktop_entry: false, windows_metadata: false,
+        kind: PreviewKind::Assembly,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))
@@ -382,11 +417,20 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn preview_kinds_have_mobile_labels() {
+        let client = include_str!("mobile/web/app.js");
+        for kind in [PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Package] {
+            let key = serde_json::to_value(kind).unwrap();
+            assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
+        }
+    }
+
+    #[test]
     fn displays_pe_metadata_without_a_code_preview() {
         let report = json!({"format":"PE","path":"/workspace/notes.exe","pe_details":{
             "version_info":{"ProductName":"Notas","product_version":"2.0.0.0","CompanyName":"Example"}}});
         let view = preview("inspect_binary", &report.to_string()).unwrap();
-        assert!(view.windows_metadata && !view.native);
+        assert!(view.kind == PreviewKind::Windows);
         assert_eq!(view.title, "Notas · 2.0.0.0");
         assert!(view.text.contains("CompanyName · Example"));
     }
@@ -405,7 +449,7 @@ mod tests {
             ]}});
         let card = |r: &Value| preview("inspect_binary", &r.to_string()).unwrap();
         let view = card(&report);
-        assert!(view.android && !view.partial);
+        assert!(view.kind == crate::rea::method_view::PreviewKind::Android && !view.partial);
         assert_eq!(view.title, "APK · Notes");
         assert!(view.text.contains("DEX · 2") && view.text.contains("targetSdkVersion · 35"));
         assert_eq!(view.text.matches("CAMERA").count(), 1);
@@ -424,7 +468,7 @@ mod tests {
              "pseudocode":["unreliable"],"instructions":[{"offset_code_units":10,"instruction":"return v0"}]}}
         ]}});
         let view = preview("inspect_binary", &report.to_string()).unwrap();
-        assert!(!view.pseudo && view.partial);
+        assert!(view.kind == PreviewKind::Instructions && view.partial);
         assert_eq!(view.text, "000a  return v0");
         report["dex_method_index"] = json!(3);
         assert!(preview("inspect_binary", &report.to_string()).is_none());

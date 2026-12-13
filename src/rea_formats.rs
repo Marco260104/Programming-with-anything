@@ -847,7 +847,7 @@ mod tests {
         let (ok, method) = crate::flow::run_step(project.path(), &selected);
         assert!(ok && method.contains("return v0;"), "{method}");
         let view = super::super::method_view::preview("inspect_binary", &method).unwrap();
-        assert!(view.pseudo && !view.partial);
+        assert!(view.kind == crate::rea::method_view::PreviewKind::Pseudo && !view.partial);
         assert_eq!(view.title, "test · classes5.dex · #40");
         assert_eq!(view.text, "v0 = 5;\nreturn v0;");
         let action = crate::actions::rea_initial_action("@rea /workspace/app.dex /method test").unwrap();
@@ -999,7 +999,7 @@ mod tests {
             assert_eq!(result["metadata"]["A.app"]["present"], true);
             assert_eq!(result["metadata"]["A.app"]["usage_keys"], json!(["NSCameraUsageDescription"]));
             let preview = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
-            assert!(preview.bundle && preview.title.contains("My Notes"));
+            assert!(preview.kind == crate::rea::method_view::PreviewKind::Bundle && preview.title.contains("My Notes"));
             assert!(preview.text.contains("1.4 (42)") && preview.text.contains("iOS ≥ 16.0"));
             assert!(preview.text.contains("NSCameraUsageDescription"));
             assert!(!output.contains("attach a photo"));
@@ -1383,7 +1383,7 @@ mod tests {
             "org.example"
         );
         let card = crate::rea::method_view::preview("inspect_binary", &result.to_string()).unwrap();
-        assert!(card.android);
+        assert!(card.kind == crate::rea::method_view::PreviewKind::Android);
         assert_eq!(card.title, "APK · org.example");
     }
 
@@ -1406,7 +1406,7 @@ mod tests {
             assert!(ok, "{output}");
             let report: Value = serde_json::from_str(&output).unwrap();
             let view = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
-            assert!(view.firmware && view.text.contains("cbf43926"));
+            assert!(view.kind == crate::rea::method_view::PreviewKind::Firmware && view.text.contains("cbf43926"));
             report
         };
         let good = inspect(&data);

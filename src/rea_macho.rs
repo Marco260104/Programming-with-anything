@@ -315,7 +315,7 @@ mod tests {
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("push rbp"), "{output}");
         let preview = super::super::method_view::preview("inspect_binary", &output).unwrap();
-        assert!(preview.native && preview.text.contains("push rbp"));
+        assert!(preview.kind == crate::rea::method_view::PreviewKind::Assembly && preview.text.contains("push rbp"));
         let target = 0x100000081u64;
         let tool = json!({"name":"inspect_binary","arguments":{"path":"/workspace/app","code_address":target}});
         let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
@@ -335,7 +335,7 @@ mod tests {
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok, "{output}");
         let preview = super::super::method_view::preview("inspect_binary", &output).unwrap();
-        assert!(preview.native && preview.title.contains("ARM64") && preview.text.contains("ret"));
+        assert!(preview.kind == crate::rea::method_view::PreviewKind::Assembly && preview.title.contains("ARM64") && preview.text.contains("ret"));
         assert_eq!(preview.register_code.as_deref(), Some("x0 = 0x2a;\nreturn;"));
         bytes[92..96].copy_from_slice(&1u32.to_le_bytes());
         let result: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();
