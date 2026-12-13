@@ -220,14 +220,23 @@ fn apple_preview(report: &Value) -> Option<Preview> {
     let mut sections = Vec::new();
     let mut title = None;
     let mut partial = report["truncated"] == true
-        || report["bundles"].as_array().is_some_and(|list| list.len() > bundles.len());
-    for (folder, fields) in bundles.iter().take(16) {
+        || report["bundles"].as_array().is_some_and(|list| list.iter().any(|name| name.as_str().is_none_or(|key| !bundles.contains_key(key))));
+    let apps = bundles.iter().filter(|(name, _)| !name.ends_with(".appex"));
+    let plugins = bundles.iter().filter(|(name, _)| name.ends_with(".appex"));
+    for (folder, fields) in apps.chain(plugins).take(16) {
         if fields["error"].is_string() { partial = true; continue; }
         let get = |key: &str| fields[key].as_str().filter(|v| !v.trim().is_empty());
         let name = get("CFBundleDisplayName").or_else(|| get("CFBundleName"))
             .or_else(|| get("CFBundleExecutable")).unwrap_or(folder);
-        title.get_or_insert_with(|| format!("{platform} · {name}"));
+        if !folder.ends_with(".appex") {
+            title.get_or_insert_with(|| format!("{platform} · {name}"));
+        }
         let mut lines = vec![format!("{name} · {folder}")];
+        if let Some(point) = get("NSExtensionPointIdentifier") {
+            lines.push(format!("NSExtension · {point}"));
+        } else if folder.ends_with(".appex") {
+            partial = true;
+        }
         if let Some(id) = get("CFBundleIdentifier") { lines.push(id.to_owned()); }
         let mut version = get("CFBundleShortVersionString").unwrap_or("").to_owned();
         if let Some(build) = get("CFBundleVersion") { version.push_str(&format!(" ({build})")); }

@@ -488,6 +488,7 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     let mut files = std::collections::BTreeMap::new();
     let mut names = std::collections::HashSet::new();
     let mut bundles = std::collections::BTreeSet::new();
+    let mut extensions = std::collections::BTreeSet::new();
     for _ in 0..count {
         let header = remaining.get(..46).ok_or("Truncated IPA directory")?;
         if !header.starts_with(b"PK\x01\x02") {
@@ -499,21 +500,35 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
         remaining = remaining.get(next..).ok_or("Truncated IPA entry")?;
         let name = std::str::from_utf8(raw).map_err(|_| "Invalid IPA filename")?;
         let mut parts = name.split('/');
-        let (Some("Payload"), Some(bundle), Some(leaf), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next()) else { continue };
-        if !bundle.ends_with(".app") || leaf.is_empty() { continue; }
-        if name.len() > 512 || name.contains(['\\', '\0']) || matches!(leaf, "." | "..") || !names.insert(name) {
+        let (Some("Payload"), Some(app)) = (parts.next(), parts.next()) else { continue };
+        if !app.ends_with(".app") || app == ".app" { continue; }
+        let (leaf, extension) = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+            (Some(leaf), None, None, None) => (leaf, false),
+            (Some("PlugIns"), Some(plugin), Some(leaf), None)
+                if plugin.ends_with(".appex") && plugin != ".appex" => (leaf, true),
+            _ => continue,
+        };
+        if leaf.is_empty() { continue; }
+        if name.len() > 512 || name.contains('\\') || name.chars().any(char::is_control)
+            || matches!(leaf, "." | "..") || !names.insert(name) {
             return Err("Invalid or duplicate IPA bundle entry".into());
         }
-        bundles.insert(bundle);
+        bundles.insert(app);
+        if extension {
+            let folder = &name["Payload/".len()..name.len() - leaf.len() - 1];
+            extensions.insert(folder);
+        }
         files.insert(name, header);
     }
     if !remaining.is_empty() { return Err("Unexpected trailing IPA directory data".into()); }
     let mut metadata = json!({});
     let mut declared = std::collections::HashSet::new();
-    for &bundle in bundles.iter().take(16) {
+    for &bundle in bundles.iter().chain(&extensions).take(16) {
         let path = format!("Payload/{bundle}/Info.plist");
-        let Some(header) = files.get(path.as_str()) else { continue };
+        let Some(header) = files.get(path.as_str()) else {
+            if bundle.ends_with(".appex") { metadata[bundle] = json!({"error":"Missing Info.plist"}); }
+            continue;
+        };
         let info = zip_entry(file, header, offset, &path, 256 * 1024)
             .and_then(|bytes| bundle_metadata(&bytes));
         metadata[bundle] = match info {
@@ -521,6 +536,9 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
                 let exe = fields["CFBundleExecutable"].as_str().unwrap();
                 let target = format!("Payload/{bundle}/{exe}");
                 fields["present"] = json!(files.contains_key(target.as_str()));
+                if let Some((app, _)) = bundle.split_once("/PlugIns/") {
+                    fields["parent_app"] = json!(app);
+                }
                 declared.insert(target);
                 fields
             }
@@ -530,9 +548,11 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     let mut candidates = Vec::new();
     for (name, header) in files {
         let (parent, leaf) = name.rsplit_once('/').unwrap();
-        let priority = if declared.contains(name) { 0 }
-            else if parent.rsplit('/').next().unwrap().strip_suffix(".app") == Some(leaf) { 1 }
-            else if !leaf.contains('.') { 2 }
+        let extension = parent.ends_with(".appex");
+        let priority = if declared.contains(name) && !extension { 0 }
+            else if declared.contains(name) { 1 }
+            else if parent.rsplit('/').next().unwrap().strip_suffix(".app") == Some(leaf) { 2 }
+            else if !extension && !leaf.contains('.') { 3 }
             else { continue };
         candidates.push((name, header, priority));
     }
@@ -559,7 +579,8 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     }
     Ok(json!({"format":"IPA", "metadata":metadata, "path":display, "entries":count,
         "bundles":bundles.iter().take(16).collect::<Vec<_>>(),
-        "truncated":candidates.len()>8 || bundles.len()>16, "candidates":results,
+        "extensions":extensions.iter().take(16).collect::<Vec<_>>(),"extension_count":extensions.len(),
+        "truncated":candidates.len()>8 || bundles.len()+extensions.len()>16, "candidates":results,
         "scope":"Declared executables first, then filename candidates. Signatures are not verified. Streamed sequentially to temporary storage, up to 128 MiB per file and 256 MiB total."
     }).to_string())
 }
@@ -1254,6 +1275,47 @@ pub(crate) mod tests {
             assert_eq!(result["candidates"][0]["path"], "Payload/A.app/Notes.Core");
         }
         assert!(bundle_metadata(&String::from_utf8_lossy(xml).replace("Notes.Core", "../app").into_bytes()).is_err());
+    }
+
+    #[test]
+    fn ipa_chat_separates_extensions_from_host_and_ignores_nested_decoys() {
+        let project = tempfile::tempdir().unwrap();
+        let host = br#"<plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>ZNotes</string></dict></plist>"#;
+        let plugin = br#"<plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Share.Core</string>
+            <key>NSExtension</key><dict>
+              <key>NSExtensionAttributes</key><dict>
+                <key>NSExtensionPointIdentifier</key><string>nested.decoy</string>
+              </dict>
+              <key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+            </dict></dict></plist>"#;
+        let mut binary = Vec::new();
+        plist::Value::from_reader_xml(&plugin[..]).unwrap().to_writer_binary(&mut binary).unwrap();
+        let mut macho = vec![0u8; 32];
+        macho[..8].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1]);
+        let action = crate::actions::rea_initial_action(r#"@rea "/workspace/Notes.ipa""#).unwrap();
+        for info in [plugin.to_vec(), binary] {
+            let zip = sample_zip(&[
+                ("Payload/A.app/PlugIns/Share.appex/Info.plist", info),
+                ("Payload/A.app/PlugIns/Share.appex/Share.Core", macho.clone()),
+                ("Payload/A.app/Info.plist", host.to_vec()),
+                ("Payload/A.app/ZNotes", macho.clone()),
+                ("Payload/A.app/Other/Ignore.appex/Info.plist", plugin.to_vec()),
+            ]);
+            std::fs::write(project.path().join("Notes.ipa"), zip).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            let report: Value = serde_json::from_str(&output).unwrap();
+            assert_eq!(report["extension_count"], 1);
+            assert_eq!(report["metadata"]["A.app/PlugIns/Share.appex"]["parent_app"], "A.app");
+            assert_eq!(report["candidates"][0]["path"], "Payload/A.app/ZNotes");
+            assert!(report["candidates"][1]["binary"].is_object());
+            let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+            assert_eq!(card.title, "IPA · ZNotes");
+            assert!(card.text.contains("NSExtension · com.apple.share-services"));
+            assert!(!output.contains("nested.decoy"));
+        }
     }
 
     #[test]

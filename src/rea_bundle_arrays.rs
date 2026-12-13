@@ -8,6 +8,8 @@ pub(super) struct Declarations {
     url_dict: bool,
     url_key: Option<bool>,
     schemes: bool,
+    extension: bool,
+    extension_key: Option<bool>,
     fields: serde_json::Map<String, Value>,
     partial: bool,
 }
@@ -16,6 +18,11 @@ impl Declarations {
     pub(super) fn observe(&mut self, depth: usize, key: Option<&str>, event: &Event<'_>) {
         if depth == 1 {
             let Some(name) = key else { return };
+            if name == "NSExtension" {
+                self.extension = matches!(event, Event::StartDictionary(_));
+                self.partial |= !self.extension;
+                return;
+            }
             let array = matches!(event, Event::StartArray(_));
             self.list = match name {
                 "UIBackgroundModes" => Some("UIBackgroundModes"),
@@ -30,6 +37,12 @@ impl Declarations {
             if self.list.is_some() && !array {
                 self.partial = true;
                 self.list = None;
+            }
+            return;
+        }
+        if self.extension {
+            if depth == 2 {
+                self.extension_field(event);
             }
             return;
         }
@@ -74,6 +87,35 @@ impl Declarations {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn extension_field(&mut self, event: &Event<'_>) {
+        const KEY: &str = "NSExtensionPointIdentifier";
+        if matches!(event, Event::EndCollection) {
+            self.extension = false;
+            self.partial |= self.extension_key.is_some();
+        } else if let Some(is_point) = self.extension_key.take() {
+            if !is_point {
+                return;
+            }
+            match event {
+                Event::String(value)
+                    if !value.is_empty()
+                        && value.len() <= 192
+                        && value
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+                        && !self.fields.contains_key(KEY) =>
+                {
+                    self.fields.insert(KEY.into(), json!(value));
+                }
+                _ => self.partial = true,
+            }
+        } else if let Event::String(key) = event {
+            self.extension_key = Some(key == KEY);
+        } else {
+            self.partial = true;
         }
     }
 
