@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, js_symbol: Option<String> }
+pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, ipa_component: Option<String>, js_symbol: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -330,6 +330,7 @@ pub fn rea_command_target(draft: &str) -> Option<&str> {
     if !rea_target_only(target) { return None; }
     let mut words = tail.split_whitespace();
     let valid = match words.next()? {
+        "/ipa" => words.next().is_some_and(valid_ipa_id),
         "/overlays" => true,
         "/addr" => words.next()?.strip_prefix("0x").is_some_and(|v| u64::from_str_radix(v, 16).is_ok()),
         "/js" => words.next().is_some(),
@@ -407,7 +408,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, js_symbol: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, ipa_component: None, js_symbol: None };
     if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
         return Some(Action::InspectJavascript(args));
     }
@@ -416,6 +417,13 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
         let mut words = message.split_whitespace();
         if words.any(|word| word == "/js") {
             args.js_symbol = Some(words.next()?.to_owned());
+        }
+    }
+    if ext == "ipa" {
+        let message = paths.replace_all(request, " ");
+        let mut words = message.split_whitespace();
+        if words.any(|word| word == "/ipa") {
+            args.ipa_component = Some(words.next()?.to_owned());
         }
     }
     if !matches!(ext.as_str(), "apk" | "dex" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
@@ -568,11 +576,33 @@ fn valid_dex_entry(entry: &str) -> bool {
             (n != "1" && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())))
 }
 
+fn valid_ipa_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn ipa_choices(content: &str) -> Vec<MethodChoice> {
+    #[derive(Deserialize)]
+    struct Report { format: String, path: String, components: Vec<Component> }
+    #[derive(Deserialize)]
+    struct Component { id: String, folder: String, executable: String }
+    let Ok(report) = serde_json::from_str::<Report>(content) else { return Vec::new() };
+    let path = report.path;
+    if report.format != "IPA" || !path.starts_with("/workspace/") || !path.to_ascii_lowercase().ends_with(".ipa")
+        || path.len() > 1024 || path.contains('"') || path.chars().any(char::is_control) { return Vec::new(); }
+    report.components.into_iter().take(16).filter(|c| valid_ipa_id(&c.id)).map(|c| {
+        let label = format!("{} · {}", c.folder, c.executable).chars().filter(|c| !c.is_control()).take(128).collect();
+        MethodChoice { kind: "bundle_executable", label, command: format!("@rea \"{path}\" /ipa {} ", c.id) }
+    }).collect()
+}
+
 pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
     if name == "inspect_javascript" {
         return crate::rea::javascript::choices(content);
     }
     if name != "inspect_binary" { return Vec::new(); }
+    if content.len() <= 4 * 1024 * 1024 && content.contains("\"IPA\"") && content.contains("\"components\"") {
+        return ipa_choices(content);
+    }
     if content.len() <= 65536 && content.contains("\"Linux desktop entry\"") {
         return desktop_entry::choice(content).into_iter().collect();
     }
@@ -744,6 +774,13 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 (None, None, None) if args.dex_entry.is_none() => None,
                 _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
             };
+            if let Some(id) = args.ipa_component.as_deref() {
+                if method.is_some() || args.overlay_snapshot || args.code_address.is_some() || args.resource_config_hex.is_some()
+                    || !paths.is_empty() || args.resource_package_map.is_some() {
+                    return Err("IPA component selection cannot be combined with other options".into());
+                }
+                return crate::rea::ipa_component(&path, &workspace.display(&path), id);
+            }
             if args.overlay_snapshot && (method.is_some() || !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("apk"))) {
                 return Err("Overlay snapshots require an APK manifest inspection.".into());
             }
@@ -767,7 +804,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
+            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() || args.ipa_component.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
             js_modules::annotate(&workspace, &path, output)

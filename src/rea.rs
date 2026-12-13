@@ -22,6 +22,7 @@ mod dynamic;
 mod elf;
 #[path = "rea_formats.rs"]
 mod formats;
+pub(crate) use formats::ipa_component;
 pub(crate) use formats::check_overlay;
 #[cfg(test)]
 pub(crate) use formats::tests::sample_overlay;

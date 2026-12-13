@@ -486,6 +486,22 @@ pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str,
 mod ipa_dependencies;
 
 pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
+    ipa_report(file, size, display, None)
+}
+
+pub(crate) fn ipa_component(path: &std::path::Path, display: &str, token: &str) -> Result<String, String> {
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ipa"))
+        || token.len() != 16 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Expected an IPA and a valid component ID".into());
+    }
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() { return Err("Expected a regular IPA file".into()); }
+    ipa_report(&mut file, metadata.len(), display, Some(token))
+}
+
+fn ipa_report(file: &mut File, size: u64, display: &str, selected: Option<&str>) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
     let (count, offset, directory) = zip_directory(file, size)?;
     let mut remaining = directory.as_slice();
     let mut files = std::collections::BTreeMap::new();
@@ -528,6 +544,9 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
     if !remaining.is_empty() { return Err("Unexpected trailing IPA directory data".into()); }
     let mut metadata = json!({});
     let mut declared = std::collections::HashSet::new();
+    let fingerprint = Sha256::digest(&directory);
+    let mut components = Vec::new();
+    let mut selected_folder = None;
     for &bundle in bundles.iter().chain(&extensions).take(16) {
         let path = format!("Payload/{bundle}/Info.plist");
         let Some(header) = files.get(path.as_str()) else {
@@ -538,11 +557,19 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             .and_then(|bytes| bundle_metadata(&bytes));
         metadata[bundle] = match info {
             Ok(mut fields) => {
-                let exe = fields["CFBundleExecutable"].as_str().unwrap();
+                let exe = fields["CFBundleExecutable"].as_str().unwrap().to_owned();
                 let target = format!("Payload/{bundle}/{exe}");
                 fields["present"] = json!(files.contains_key(target.as_str()));
                 if let Some((app, _)) = bundle.split_once("/PlugIns/") {
                     fields["parent_app"] = json!(app);
+                }
+                let digest = Sha256::new().chain_update(fingerprint).chain_update(target.as_bytes()).finalize();
+                let id = format!("{digest:x}")[..16].to_owned();
+                if fields["present"] == true {
+                    if selected == Some(id.as_str()) && selected_folder.replace(bundle).is_some() {
+                        return Err("Ambiguous IPA component".into());
+                    }
+                    components.push(json!({"id":id,"folder":bundle,"executable":exe}));
                 }
                 declared.insert(target);
                 fields
@@ -550,9 +577,15 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             Err(error) => json!({"error":error}),
         };
     }
+    if selected.is_some() && selected_folder.is_none() {
+        return Err("IPA component unavailable or changed. Inspect the IPA again.".into());
+    }
     let mut candidates = Vec::new();
     for (name, header) in files {
         let (parent, leaf) = name.rsplit_once('/').unwrap();
+        if let Some(folder) = selected_folder {
+            if parent.strip_prefix("Payload/") != Some(folder) || !declared.contains(name) { continue; }
+        }
         let extension = parent.ends_with(".appex");
         let priority = if declared.contains(name) && !extension { 0 }
             else if declared.contains(name) { 1 }
@@ -587,7 +620,13 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             Err(error) => json!({"path": name, "error": error}),
         });
     }
-    Ok(json!({"format":"IPA", "metadata":metadata, "path":display, "entries":count,
+    if let Some(folder) = selected_folder {
+        let fields = metadata[folder].take();
+        return Ok(json!({"format":"IPA","path":display,"selected_component":folder,
+            "metadata":{(folder):fields},"candidates":results,
+            "scope":"Selected declared executable only. Static metadata, signature unverified."}).to_string());
+    }
+    Ok(json!({"format":"IPA", "components":components, "metadata":metadata, "path":display, "entries":count,
         "bundles":bundles.iter().take(16).collect::<Vec<_>>(),
         "extensions":extensions.iter().take(16).collect::<Vec<_>>(),"extension_count":extensions.len(),
         "truncated":candidates.len()>8 || bundles.len()+extensions.len()>16, "candidates":results,
@@ -1286,6 +1325,49 @@ pub(crate) mod tests {
             assert_eq!(result["candidates"][0]["path"], "Payload/A.app/Notes.Core");
         }
         assert!(bundle_metadata(&String::from_utf8_lossy(xml).replace("Notes.Core", "../app").into_bytes()).is_err());
+    }
+
+    #[test]
+    fn ipa_component_choices_reach_omitted_extensions_and_reject_stale_ids() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("My Notes.ipa");
+        let info = br#"<plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Core</string>
+            <key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key>
+            <string>com.apple.share-services</string></dict></dict></plist>"#;
+        let mut binary = vec![0u8;32];
+        binary[..8].copy_from_slice(&[0xcf,0xfa,0xed,0xfe,0x0c,0,0,1]);
+        let mut files = vec![("Payload/Notes.app/Info.plist".to_owned(),info.to_vec()),
+            ("Payload/Notes.app/Core".to_owned(),binary.clone())];
+        for index in 1..=9 {
+            let folder = format!("Payload/Notes.app/PlugIns/Share {index}.appex");
+            files.push((format!("{folder}/Info.plist"),info.to_vec()));
+            files.push((format!("{folder}/Core"),binary.clone()));
+        }
+        let entries: Vec<_> = files.iter().map(|(k,v)| (k.as_str(),v.clone())).collect();
+        std::fs::write(&file, sample_zip(&entries)).unwrap();
+        let run = |draft: &str| {
+            let action = crate::actions::rea_initial_action(draft).unwrap();
+            crate::flow::run_step(project.path(), &action)
+        };
+        let draft = r#"@rea "/workspace/My Notes.ipa""#;
+        let (ok, report) = run(draft);
+        assert!(ok);
+        let choices = crate::actions::method_choices("inspect_binary", &report);
+        assert_eq!(choices.len(),10);
+        let item = choices.iter().find(|c| c.label.contains("Share 9.appex")).unwrap();
+        assert_eq!(crate::actions::rea_command_target(&item.command), Some(draft));
+        let (ok, output) = run(&item.command);
+        assert!(ok, "{output}");
+        let result: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(result["candidates"].as_array().unwrap().len(),1);
+        assert_eq!(result["candidates"][0]["path"],"Payload/Notes.app/PlugIns/Share 9.appex/Core");
+        let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(card.text.contains("Share 9.appex") && card.text.contains("ARM64") && !card.partial);
+        assert!(!card.text.contains("Share 8.appex"));
+        std::fs::write(&file, sample_zip(&entries[2..])).unwrap();
+        let (ok, error) = run(&item.command);
+        assert!(!ok && error.contains("changed"), "{error}");
     }
 
     #[test]

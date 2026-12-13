@@ -574,7 +574,7 @@
     });
   }
   function reaCommandTarget(draft) {
-    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
+    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:ipa\s+[a-fA-F0-9]{16}|overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
     return match && match[1];
   }
   function insertReaTarget(draft, path) {

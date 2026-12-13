@@ -47,6 +47,7 @@ struct Candidate {
 struct Report {
     format: String,
     metadata: Value,
+    selected_component: Option<String>,
     #[serde(default)]
     bundles: Vec<String>,
     #[serde(default)]
@@ -173,7 +174,7 @@ pub(super) fn bundle(content: &str) -> Option<Preview> {
             .or_else(|| get("CFBundleName"))
             .or_else(|| get("CFBundleExecutable"))
             .unwrap_or(folder);
-        if !folder.ends_with(".appex") {
+        if !folder.ends_with(".appex") || report.selected_component.as_ref() == Some(folder) {
             title.get_or_insert_with(|| format!("{platform} · {name}"));
         }
         let mut lines = vec![format!("{name} · {folder}")];
