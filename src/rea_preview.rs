@@ -13,6 +13,8 @@ pub enum PreviewKind {
     DexSearch,
     #[serde(rename = "reaAndroid")]
     Android,
+    #[serde(rename = "reaMachO")]
+    MachO,
     #[serde(rename = "reaBundle")]
     Bundle,
     #[serde(rename = "reaSource")]
@@ -213,58 +215,8 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     })
 }
 
-fn apple_preview(report: &Value) -> Option<Preview> {
-    let mac = report["format"] == "macOS app";
-    let platform = if mac { "macOS" } else { "IPA" };
-    let bundles = report["metadata"].as_object()?;
-    let mut sections = Vec::new();
-    let mut title = None;
-    let mut partial = report["truncated"] == true
-        || report["bundles"].as_array().is_some_and(|list| list.iter().any(|name| name.as_str().is_none_or(|key| !bundles.contains_key(key))));
-    let apps = bundles.iter().filter(|(name, _)| !name.ends_with(".appex"));
-    let plugins = bundles.iter().filter(|(name, _)| name.ends_with(".appex"));
-    for (folder, fields) in apps.chain(plugins).take(16) {
-        if fields["error"].is_string() { partial = true; continue; }
-        let get = |key: &str| fields[key].as_str().filter(|v| !v.trim().is_empty());
-        let name = get("CFBundleDisplayName").or_else(|| get("CFBundleName"))
-            .or_else(|| get("CFBundleExecutable")).unwrap_or(folder);
-        if !folder.ends_with(".appex") {
-            title.get_or_insert_with(|| format!("{platform} · {name}"));
-        }
-        let mut lines = vec![format!("{name} · {folder}")];
-        if let Some(point) = get("NSExtensionPointIdentifier") {
-            lines.push(format!("NSExtension · {point}"));
-        } else if folder.ends_with(".appex") {
-            partial = true;
-        }
-        if let Some(id) = get("CFBundleIdentifier") { lines.push(id.to_owned()); }
-        let mut version = get("CFBundleShortVersionString").unwrap_or("").to_owned();
-        if let Some(build) = get("CFBundleVersion") { version.push_str(&format!(" ({build})")); }
-        if !version.is_empty() { lines.push(version.trim().to_owned()); }
-        if mac {
-            if let Some(os) = get("LSMinimumSystemVersion") { lines.push(format!("macOS ≥ {os}")); }
-        } else if let Some(os) = get("MinimumOSVersion") { lines.push(format!("iOS ≥ {os}")); }
-        if let Some(exe) = get("CFBundleExecutable") { lines.push(format!("CFBundleExecutable · {exe}")); }
-        partial |= fields["present"] != true || fields["usage_keys_truncated"] == true
-            || fields["declarations_partial"] == true;
-        for key in ["CFBundleSupportedPlatforms", "UIBackgroundModes", "CFBundleURLSchemes"] {
-            if let Some(items) = fields[key].as_array() {
-                let values = items.iter().take(8).filter_map(Value::as_str).collect::<Vec<_>>();
-                partial |= items.len() > values.len();
-                lines.push(format!("{key} · {}", values.join(", ")));
-            }
-        }
-        for key in fields["usage_keys"].as_array().into_iter().flatten().take(32).filter_map(Value::as_str) {
-            lines.push(format!("• {key}"));
-        }
-        sections.push(lines.join("\n"));
-    }
-    Some(Preview {
-        title: title?, text: sections.join("\n\n"), kind: PreviewKind::Bundle, partial,
-        references: None,
-        register_code: None, targets: Vec::new(),
-    })
-}
+#[path = "rea_apple_preview.rs"]
+mod apple;
 
 fn package_preview(content: &str) -> Option<Preview> {
     let report: Value = serde_json::from_str(content).ok()?;
@@ -395,9 +347,11 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         let report: Value = serde_json::from_str(content).ok()?;
         if report["format"] == "APK (ZIP directory)" { return apk_preview(&report); }
     }
-    if content.len() <= 512 * 1024 && (content.contains("\"IPA\"") || content.contains("\"macOS app\"")) {
-        let report: Value = serde_json::from_str(content).ok()?;
-        if matches!(report["format"].as_str(), Some("IPA" | "macOS app")) { return apple_preview(&report); }
+    if content.len() <= 4 * 1024 * 1024 && (content.contains("\"IPA\"") || content.contains("\"macOS app\"")) {
+        if let Some(view) = apple::bundle(content) { return Some(view); }
+    }
+    if content.len() <= 4 * 1024 * 1024 && (content.contains("\"Universal Mach-O\"") || content.contains("\"Mach-O\"")) {
+        if let Some(view) = native_preview(content).or_else(|| apple::standalone(content)) { return Some(view); }
     }
     if content.len() <= 512 * 1024 && content.contains("\"version_info\"") {
         #[derive(serde::Deserialize)]
@@ -599,7 +553,7 @@ mod tests {
     #[test]
     fn preview_kinds_have_mobile_labels() {
         let client = include_str!("mobile/web/app.js");
-        for kind in [PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
+        for kind in [PreviewKind::MachO, PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
             let key = serde_json::to_value(kind).unwrap();
             assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
         }

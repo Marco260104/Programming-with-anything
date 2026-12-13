@@ -1175,6 +1175,7 @@ impl App {
                                 PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
                                 PreviewKind::DexSearch => self.t("DEX · Coincidencias / métodos revisados · … pendiente · × error", "DEX · Matches / methods scanned · … pending · × error"),
                                 PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
+                                PreviewKind::MachO => self.t("Arquitecturas · LC indica comandos de carga", "Architectures · LC denotes load commands"),
                                 PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
                                 PreviewKind::Source => self.t("Código fuente", "Source code"),
                                 PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),

@@ -1266,6 +1266,7 @@ pub(crate) mod tests {
             assert!(preview.kind == crate::rea::method_view::PreviewKind::Bundle && preview.title.contains("My Notes"));
             assert!(preview.text.contains("1.4 (42)") && preview.text.contains("iOS ≥ 16.0"));
             assert!(preview.text.contains("NSCameraUsageDescription"));
+            assert!(preview.partial && preview.text.contains("× Mach-O"));
             assert_eq!(result["metadata"]["A.app"]["CFBundleURLSchemes"], json!(["notes", "notes.sync"]));
             assert!(preview.text.contains("CFBundleSupportedPlatforms · iPhoneOS"));
             assert!(preview.text.contains("UIBackgroundModes · fetch, audio"));
@@ -1294,11 +1295,13 @@ pub(crate) mod tests {
         plist::Value::from_reader_xml(&plugin[..]).unwrap().to_writer_binary(&mut binary).unwrap();
         let mut macho = vec![0u8; 32];
         macho[..8].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1]);
+        let mut extension = macho.clone();
+        extension[4] = 7;
         let action = crate::actions::rea_initial_action(r#"@rea "/workspace/Notes.ipa""#).unwrap();
         for info in [plugin.to_vec(), binary] {
             let zip = sample_zip(&[
                 ("Payload/A.app/PlugIns/Share.appex/Info.plist", info),
-                ("Payload/A.app/PlugIns/Share.appex/Share.Core", macho.clone()),
+                ("Payload/A.app/PlugIns/Share.appex/Share.Core", extension.clone()),
                 ("Payload/A.app/Info.plist", host.to_vec()),
                 ("Payload/A.app/ZNotes", macho.clone()),
                 ("Payload/A.app/Other/Ignore.appex/Info.plist", plugin.to_vec()),
@@ -1314,6 +1317,10 @@ pub(crate) mod tests {
             let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
             assert_eq!(card.title, "IPA · ZNotes");
             assert!(card.text.contains("NSExtension · com.apple.share-services"));
+            let (app, plugin) = card.text.split_once("\n\n").unwrap();
+            assert!(app.contains("ARM64") && !app.contains("x86_64"));
+            assert!(plugin.contains("x86_64") && !plugin.contains("ARM64"));
+            assert!(!card.partial);
             assert!(!output.contains("nested.decoy"));
         }
     }

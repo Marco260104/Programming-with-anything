@@ -23,6 +23,7 @@
     reaDexBatch: ['Siguiente grupo', 'Next batch'],
     reaDexSearch: ['DEX · Coincidencias / métodos revisados · … pendiente · × error', 'DEX · Matches / methods scanned · … pending · × error'],
     reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
+    reaMachO: ['Arquitecturas · LC indica comandos de carga', 'Architectures · LC denotes load commands'],
     reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],

@@ -383,6 +383,12 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app identifica arquitecturas").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("Universal Mach-O") && output.contains("ARM64"), "{output}");
+        let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(!card.partial && card.text.contains("ARM64") && card.text.contains("x86_64"));
+        bytes[28..32].copy_from_slice(&0x01000007u32.to_be_bytes());
+        let mismatch = inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap();
+        let card = crate::rea::method_view::preview("inspect_binary", &mismatch).unwrap();
+        assert!(card.partial && card.text.contains("× CPU · #2"));
         bytes[36..40].copy_from_slice(&64u32.to_be_bytes());
         assert!(inspect_universal(&mut Cursor::new(&bytes), bytes.len() as u64, "app").unwrap_err().contains("Overlapping"));
         bytes[36..40].copy_from_slice(&160u32.to_be_bytes());
