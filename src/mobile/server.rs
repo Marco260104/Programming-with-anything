@@ -501,6 +501,11 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
         "/api/rea-files" => Command::ReaFiles {
             project: text("project")?,
             path: text("path")?,
+            filter: match args.get("filter") {
+                None => String::new(),
+                Some(Value::String(s)) if s.len() <= 64 => s.clone(),
+                _ => return Err(400),
+            },
             query: match args.get("query") {
                 None => String::new(),
                 Some(Value::String(q)) if q.len() <= 1024 => q.clone(),
@@ -628,8 +633,8 @@ mod tests {
         std::thread::spawn(move || {
             for call in rx {
                 let answer = match call.command {
-                    Command::ReaFiles { path, query, .. } => {
-                        let _ = call.reply.send(Ok(Answer::ReaFiles { root: root.clone(), path, query }));
+                    Command::ReaFiles { path, query, filter, .. } => {
+                        let _ = call.reply.send(Ok(Answer::ReaFiles { root: root.clone(), path, query, filter }));
                         continue;
                     }
                     Command::Send { text, .. } => json!({ "echo": text }),

@@ -799,11 +799,25 @@ impl App {
     }
 
     fn choose_rea_file(&mut self) {
+        self.choose_rea_format(None);
+    }
+
+    fn choose_rea_format(&mut self, format: Option<(&str, &[&str])>) {
         let Some(root) = self.selected_project().map(|p| p.root.clone()) else {
             self.notify(self.t("Primero elige una carpeta de proyecto.", "Choose a project folder first."));
             return;
         };
-        let Some(file) = rfd::FileDialog::new().set_directory(&root).pick_file() else { return };
+        let mut dialog = rfd::FileDialog::new().set_directory(&root);
+        if let Some((label, extensions)) = format {
+            dialog = dialog.add_filter(label, extensions);
+        }
+        dialog = dialog.add_filter(self.t("Todos los archivos", "All files"), &["*"]);
+        for &(label, extensions) in crate::actions::REA_FILTERS {
+            if format.is_none_or(|(selected, _)| selected != label) {
+                dialog = dialog.add_filter(label, extensions);
+            }
+        }
+        let Some(file) = dialog.pick_file() else { return };
         match crate::actions::rea_target(&root, &file) {
             Ok(path) => {
                 self.composer = crate::actions::rea_insert_target(&self.composer, &path);
@@ -833,6 +847,16 @@ impl App {
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(12.0);
                         ui.label(self.t("1. Elige un archivo del proyecto. Para macOS, usa MiApp.app/Contents/Info.plist.", "1. Choose a project file. For macOS, use MyApp.app/Contents/Info.plist."));
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for &(label, extensions) in crate::actions::REA_FILTERS {
+                                if ui.button(label).on_hover_text(extensions.join(" · ")).clicked() {
+                                    self.choose_rea_format(Some((label, extensions)));
+                                }
+                            }
+                        });
+                        ui.label(RichText::new(self.t("Para ejecutables sin extensión, elige Todos los archivos.", "For extensionless executables, select All files.")).color(p.soft));
+                        ui.add_space(8.0);
                         ui.label(self.t("2. Elige Resumen, Inicio o Datos, o escribe tu pregunta. Revisa el mensaje y envíalo.", "2. Choose Overview, Startup or Data, or type your question. Review and send the message."));
                         ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
                         ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));

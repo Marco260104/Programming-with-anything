@@ -561,7 +561,20 @@ pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {
     Ok(virtual_path)
 }
 
-pub fn rea_files(root: &Path, directory: &str, query: &str) -> ToolResult<Value> {
+pub const REA_FILTERS: &[(&str, &[&str])] = &[
+    ("Android", &["apk", "dex"]),
+    ("Windows", &["exe", "dll"]),
+    ("iPhone", &["ipa"]),
+    ("macOS", &["plist", "dylib"]),
+    ("Linux", &["desktop", "elf", "so"]),
+    ("JavaScript / TypeScript", &["js", "jsx", "ts", "tsx", "mjs", "cjs", "json"]),
+    ("Firmware", &["bin", "img", "uimage"]),
+];
+
+pub fn rea_files(root: &Path, directory: &str, query: &str, filter: &str) -> ToolResult<Value> {
+    let extensions = if filter.is_empty() { None } else {
+        Some(REA_FILTERS.iter().find(|(name, _)| *name == filter).ok_or("Unknown REA filter")?.1)
+    };
     let workspace = Workspace::new(root)?;
     let dir = workspace.resolve_existing_dir(directory)?;
     let query = query.to_lowercase();
@@ -573,13 +586,23 @@ pub fn rea_files(root: &Path, directory: &str, query: &str) -> ToolResult<Value>
         if name.eq_ignore_ascii_case(".git") || (!query.is_empty() && !name.to_lowercase().contains(&query)) { continue; }
         let metadata = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
         if is_redirect(&metadata) || !(metadata.is_file() || metadata.is_dir()) { continue; }
+        if metadata.is_file() && let Some(extensions) = extensions {
+            let ext = Path::new(&name).extension().and_then(|s| s.to_str()).unwrap_or("");
+            let matches = match ext.to_ascii_lowercase().as_str() {
+                "json" => name.eq_ignore_ascii_case("package.json") && extensions.contains(&"json"),
+                "plist" => name == "Info.plist" && extensions.contains(&"plist"),
+                "" => matches!(filter, "macOS" | "Linux"),
+                _ => extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)),
+            };
+            if !matches { continue; }
+        }
         if entries.len() == 500 { truncated = true; break; }
         let path = workspace.display(&entry.path());
         entries.push(serde_json::json!({"name":name,"path":path,"directory":metadata.is_dir()}));
     }
     entries.sort_by(|a, b| b["directory"].as_bool().cmp(&a["directory"].as_bool()).then_with(|| a["name"].as_str().cmp(&b["name"].as_str())));
     let parent = dir.parent().filter(|p| p.starts_with(&workspace.root)).map(|p| workspace.display(p));
-    Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated}))
+    Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated,"filters":REA_FILTERS}))
 }
 
 pub fn format_result(name: &str, content: &str) -> String {
@@ -1785,15 +1808,15 @@ mod tests {
         std::fs::create_dir(root.path().join("apps")).unwrap();
         std::fs::create_dir(root.path().join(".git")).unwrap();
         std::fs::write(root.path().join("apps/my app.apk"), b"MZtest").unwrap();
-        let listing = rea_files(root.path(), "/workspace", "").unwrap();
+        let listing = rea_files(root.path(), "/workspace", "", "").unwrap();
         assert_eq!(listing["entries"].as_array().unwrap().len(), 1);
         assert_eq!(listing["entries"][0]["path"], "/workspace/apps");
-        let child = rea_files(root.path(), "/workspace/apps", "").unwrap();
+        let child = rea_files(root.path(), "/workspace/apps", "", "").unwrap();
         assert_eq!(child["parent"], "/workspace");
         assert_eq!(child["entries"][0]["path"], "/workspace/apps/my app.apk");
         assert_eq!(rea_target(root.path(), &root.path().join("apps/my app.apk")).unwrap(), "/workspace/apps/my app.apk");
-        assert!(rea_files(root.path(), "/workspace/../", "").is_err());
-        assert!(rea_files(root.path(), "/workspace/.git", "").is_err());
+        assert!(rea_files(root.path(), "/workspace/../", "", "").is_err());
+        assert!(rea_files(root.path(), "/workspace/.git", "", "").is_err());
     }
 
     #[test]
@@ -1808,17 +1831,38 @@ mod tests {
     }
 
     #[test]
+    fn rea_platform_filters_preserve_directories_and_special_names() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("folder")).unwrap();
+        for file in ["Notes.APK", "package.json", "other.json", "Notes", "Info.plist", "prefs.plist", "app.exe"] {
+            fs::write(root.path().join(file), []).unwrap();
+        }
+        for (filter, names) in [
+            ("Android", vec!["folder", "Notes.APK"]),
+            ("JavaScript / TypeScript", vec!["folder", "package.json"]),
+            ("Linux", vec!["folder", "Notes"]),
+            ("macOS", vec!["folder", "Info.plist", "Notes"]),
+            ("Windows", vec!["folder", "app.exe"]),
+        ] {
+            let data = rea_files(root.path(), "/workspace", "", filter).unwrap();
+            let actual = data["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>();
+            assert_eq!(actual, names);
+        }
+        assert!(rea_files(root.path(), "/workspace", "", "unknown").is_err());
+    }
+
+    #[test]
     fn rea_filters_before_limiting_mobile_results() {
         let root = tempfile::tempdir().unwrap();
         for i in 0..501 {
             fs::write(root.path().join(format!("Demo-{i:03}.APK")), []).unwrap();
         }
-        let first = rea_files(root.path(), "/workspace", "").unwrap();
+        let first = rea_files(root.path(), "/workspace", "", "").unwrap();
         assert_eq!(first["truncated"], true);
         let entries = first["entries"].as_array().unwrap();
         let missing = (0..501).map(|i| format!("Demo-{i:03}.APK"))
             .find(|name| !entries.iter().any(|item| item["name"] == *name)).unwrap();
-        let filtered = rea_files(root.path(), "/workspace", &missing.to_lowercase()).unwrap();
+        let filtered = rea_files(root.path(), "/workspace", &missing.to_lowercase(), "Android").unwrap();
         assert_eq!(filtered["truncated"], false);
         assert_eq!(filtered["entries"][0]["name"], missing);
         assert_eq!(filtered["entries"].as_array().unwrap().len(), 1);

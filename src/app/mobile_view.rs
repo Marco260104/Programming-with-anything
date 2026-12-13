@@ -153,9 +153,9 @@ impl App {
                     .collect();
                 Ok(json!({ "skills": skills }))
             }
-            Command::ReaFiles { project, path, query } => {
+            Command::ReaFiles { project, path, query, filter } => {
                 let root = self.project_root(&project).ok_or("Project not found")?;
-                return Ok(Answer::ReaFiles { root, path, query });
+                return Ok(Answer::ReaFiles { root, path, query, filter });
             }
             Command::Chat { project, chat, since, before } => self.mobile_chat(&project, &chat, since, before),
             Command::Send { project, chat, text } => {

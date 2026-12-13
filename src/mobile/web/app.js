@@ -44,6 +44,9 @@
     reaBrowse: ['Ver métodos', 'Browse methods'],
     reaNext: ['Más resultados', 'More results'],
     reaPending: ['Buscar en', 'Search in'],
+    reaAllFiles: ['Todos los archivos', 'All files'],
+    reaFormat: ['Filtrar por plataforma', 'Filter by platform'],
+    reaNoMatch: ['Sin coincidencias. Cambia el filtro o la búsqueda.', 'No matches. Change the filter or search.'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
     reaSummary: ["Resumen", "Overview"],
     reaSummaryPrompt: ["Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses."],
@@ -579,6 +582,13 @@
       const filter = el('input');
       filter.type = 'search'; filter.placeholder = t('searchFiles');
       filter.setAttribute('aria-label', t('searchFiles'));
+      box.classList.add('rea-picker');
+      const platform = el('select', 'rea-platform');
+      platform.setAttribute('aria-label', t('reaFormat'));
+      const all = el('option', null, t('reaAllFiles'));
+      all.value = '';
+      platform.append(all);
+      let selected = '';
       const list = el('div', 'rea-files');
       let current = initialPath;
       let entries = [];
@@ -613,7 +623,7 @@
             list.append(inspect);
           }
         }
-        if (!matches.length) list.append(el('p', 'muted', t('reaEmpty')));
+        if (!matches.length) list.append(el('p', 'muted', t(query || selected ? 'reaNoMatch' : 'reaEmpty')));
         if (truncated) list.append(el('p', 'muted', t('reaMore')));
       }
       async function load(path, query = '') {
@@ -623,22 +633,33 @@
         if (!query) filter.disabled = true;
         list.replaceChildren();
         try {
-          const data = await api('/api/rea-files', { project, path, query });
+          platform.disabled = true;
+          const data = await api('/api/rea-files', { project, path, query, filter: platform.value });
           if (requested !== generation || !box.isConnected || project !== S.project) return;
+          if (!initial) {
+            for (const [name, extensions] of data.filters || []) {
+              const option = el('option', null, name + ' · ' + extensions.join(', '));
+              option.value = name;
+              platform.append(option);
+            }
+          }
+          selected = platform.value;
           if (!query) initial = data;
           current = data.path; entries = data.entries || []; parent = data.parent; truncated = data.truncated;
           pathLabel.textContent = current; filter.value = query; render();
         } catch (err) {
           if (requested === generation && box.isConnected) {
+            platform.value = selected;
             if (initial && !query) render();
             toast(err.message);
           }
         } finally {
-          if (requested === generation) filter.disabled = false;
+          if (requested === generation) filter.disabled = platform.disabled = false;
         }
       }
       filter.addEventListener('input', () => {
         if (!initial) return;
+        platform.disabled = false;
         clearTimeout(timer);
         generation++;
         const query = filter.value;
@@ -650,7 +671,15 @@
         list.replaceChildren();
         timer = setTimeout(() => load(current, query), 220);
       });
-      box.append(title, pathLabel, filter, list);
+      platform.addEventListener('change', async () => {
+        const query = filter.value;
+        await load(current);
+        if (query && box.isConnected && project === S.project && !filter.disabled) {
+          filter.value = query;
+          filter.dispatchEvent(new Event('input'));
+        }
+      });
+      box.append(title, pathLabel, platform, filter, list);
       queueMicrotask(() => load(current));
     });
   }

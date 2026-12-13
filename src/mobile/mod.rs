@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 pub enum Command {
     State,
     Skills,
-    ReaFiles { project: String, path: String, query: String },
+    ReaFiles { project: String, path: String, query: String, filter: String },
     Chat { project: String, chat: String, since: u64, before: Option<usize> },
     Send { project: String, chat: Option<String>, text: String },
     Reply { project: String, chat: String, text: String },
@@ -39,14 +39,14 @@ pub enum Command {
 
 pub enum Answer {
     Ready(Value),
-    ReaFiles { root: PathBuf, path: String, query: String },
+    ReaFiles { root: PathBuf, path: String, query: String, filter: String },
 }
 
 impl Answer {
     pub fn resolve(self) -> Result<Value, String> {
         match self {
             Self::Ready(value) => Ok(value),
-            Self::ReaFiles { root, path, query } => crate::actions::rea_files(&root, &path, &query),
+            Self::ReaFiles { root, path, query, filter } => crate::actions::rea_files(&root, &path, &query, &filter),
         }
     }
 }

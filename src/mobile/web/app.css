@@ -277,6 +277,8 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 .sheet { margin: 0 8px calc(8px + var(--safe-b)); padding: 16px; display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow); animation: rise .28s var(--ease) both; }
 .sheet h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .sheet p { margin: 0; color: var(--soft); font-size: 14px; }
+.sheet.rea-picker { min-width: 0; grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - 24px - var(--safe-b)); overflow-y: auto; }
+.sheet .rea-platform { width: 100%; min-width: 0; height: 42px; padding: 0 10px; font: 14px var(--sans); color: var(--ink); background: var(--sunk); border: 1px solid var(--line-2); border-radius: var(--r-md); }
 .sheet input { width: 100%; height: 46px; padding: 0 14px; font: 15px var(--sans); color: var(--ink); background: var(--sunk); border: 1px solid var(--line-2); border-radius: var(--r-md); }
 .sheet input:focus { outline: none; border-color: var(--focus-edge); box-shadow: 0 0 0 4px var(--focus-ring); }
 .sheet .menu-item { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 12px; font-size: 15px; font-weight: 550; border-radius: var(--r-md); }
