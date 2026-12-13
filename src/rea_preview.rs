@@ -7,6 +7,7 @@ pub struct Preview {
     pub text: String,
     pub pseudo: bool,
     pub native: bool,
+    pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
     pub partial: bool,
 }
@@ -68,6 +69,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         text,
         pseudo,
         native: false,
+        register_code: None,
         targets: Vec::new(),
         partial,
     })
@@ -158,6 +160,10 @@ fn native_preview(content: &str) -> Option<Preview> {
         text: lines.join("\n"),
         pseudo: false,
         native: true,
+        register_code: block["register_pseudocode"].as_array().and_then(|rows| {
+            let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+            Some(lines.join("\n"))
+        }),
         partial: true,
         targets,
     })

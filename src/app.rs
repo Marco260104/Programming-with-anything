@@ -1109,6 +1109,15 @@ impl App {
                             let kind = if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
                                 else { self.t("Instrucciones DEX", "DEX instructions") };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
+                            if let Some(code) = view.register_code {
+                                ui.horizontal(|ui| {
+                                    ui.label(self.t("Pseudocódigo de registros", "Register pseudocode"));
+                                    if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
+                                        ui.ctx().copy_text(code.clone());
+                                    }
+                                });
+                                ui.add(egui::Label::new(RichText::new(code).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                            }
                             ui.horizontal(|ui| {
                                 ui.label(kind);
                                 if view.partial { ui.label(self.t("Parcial", "Partial")); }

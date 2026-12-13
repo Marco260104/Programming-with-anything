@@ -11,6 +11,7 @@
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
+    reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaAssembly: ['Ensamblador', 'Assembly'],
     reaAddresses: ['Explorar direcciones', 'Explore addresses'],
     reaPseudo: ['Pseudocódigo', 'Pseudocode'],
@@ -888,7 +889,14 @@
           const kind = t(view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
-          panel.append(el('strong', null, view.title), row, el('pre', null, view.text));
+          panel.append(el('strong', null, view.title));
+          if (view.register_code) {
+            const heading = el('div', 'rea-preview-head');
+            heading.append(el('span', 'muted', t('reaRegisters')));
+            heading.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.register_code)) ? t('copied') : t('copyFail'))));
+            panel.append(heading, el('pre', null, view.register_code));
+          }
+          panel.append(row, el('pre', null, view.text));
           msgs.append(panel);
         }
         const det = el('details', 'tool' + (m.failed ? ' failed' : ''));

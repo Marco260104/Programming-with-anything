@@ -338,6 +338,14 @@ mod tests {
         let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
         let (ok, output) = crate::flow::run_step(project.path(), &parsed.actions[0]);
         assert!(ok && output.contains("code_disassembly") && output.contains("push rbp"), "{output}");
+        data[288..292].copy_from_slice(&[0x48, 0x89, 0xc8, 0xc3]);
+        std::fs::write(project.path().join("app.exe"), &data).unwrap();
+        let action = crate::actions::rea_initial_action("@rea /workspace/app.exe /addr 0x140001020").unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok);
+        let view = super::super::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(view.text.contains("mov rax,rcx"));
+        assert_eq!(view.register_code.as_deref(), Some("rax = rcx;\nreturn;"));
         let targeted = inspect_at(&mut Cursor::new(&data), 512, 64, &coff, Some(address)).unwrap();
         assert_eq!(targeted["code_disassembly"]["start_address"], address);
         assert_eq!(targeted["optional_header"]["entry_point_rva"], 0x1010);
