@@ -11,6 +11,7 @@ pub struct Preview {
     pub bundle: bool,
     pub android: bool,
     pub windows_metadata: bool,
+    pub desktop_entry: bool,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
@@ -64,7 +65,7 @@ fn apk_preview(report: &Value) -> Option<Preview> {
     }
     lines.extend(permissions.into_iter().map(|name| format!("• {name}")));
     Some(Preview {
-        title, text: lines.join("\n"), bundle: false, android: true, windows_metadata: false, partial,
+        title, text: lines.join("\n"), bundle: false, android: true, desktop_entry: false, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -100,7 +101,7 @@ fn apple_preview(report: &Value) -> Option<Preview> {
         sections.push(lines.join("\n"));
     }
     Some(Preview {
-        title: title?, text: sections.join("\n\n"), bundle: true, android: false, windows_metadata: false, partial,
+        title: title?, text: sections.join("\n\n"), bundle: true, android: false, desktop_entry: false, windows_metadata: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -133,8 +134,27 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, bundle:false, android:false, windows_metadata:false, register_code:None, targets:Vec::new(),
+            pseudo:false, source:true, native:false, bundle:false, android:false, desktop_entry: false, windows_metadata:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
+    }
+    if name == "inspect_binary" && content.len() <= 65536 && content.contains("\"Linux desktop entry\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "Linux desktop entry" {
+            let entry = &report["desktop_entry"];
+            let mut lines = Vec::new();
+            for key in ["Name[es]", "GenericName", "Categories", "Terminal", "DBusActivatable"] {
+                if let Some(value) = entry[key].as_str() { lines.push(format!("{key} · {value}")); }
+            }
+            if let Some(program) = report["program"].as_str() { lines.push(format!("Exec · {program}")); }
+            if let Some(path) = report["local_candidate"].as_str() { lines.push(path.to_owned()); }
+            if lines.is_empty() { lines.push(report["path"].as_str()?.to_owned()); }
+            return Some(Preview {
+                title: format!("Linux · {}", entry["Name"].as_str()?), text: lines.join("\n"),
+                desktop_entry: true, windows_metadata: false, bundle: false, android: false,
+                partial: report["local_candidate"].is_null(), source: false, native: false,
+                pseudo: false, references: None, register_code: None, targets: Vec::new(),
+            });
+        }
     }
     if name != "inspect_binary" {
         return None;
@@ -165,7 +185,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
                 .iter().filter_map(|key| info[*key].as_str().map(|value| format!("{key} · {value}")))
                 .collect::<Vec<_>>();
             return Some(Preview {
-                title: identity, text: lines.join("\n"), windows_metadata: true, bundle: false,
+                title: identity, text: lines.join("\n"), desktop_entry: false, windows_metadata: true, bundle: false,
                 android: false, partial: false, source: false, native: false, pseudo: false,
                 references: None, register_code: None, targets: Vec::new(),
             });
@@ -226,7 +246,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: false,
-        bundle: false, android: false, windows_metadata: false,
+        bundle: false, android: false, desktop_entry: false, windows_metadata: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -320,7 +340,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: true,
-        bundle: false, android: false, windows_metadata: false,
+        bundle: false, android: false, desktop_entry: false, windows_metadata: false,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))

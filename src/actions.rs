@@ -486,6 +486,9 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
         return crate::rea::javascript::choices(content);
     }
     if name != "inspect_binary" { return Vec::new(); }
+    if content.len() <= 65536 && content.contains("\"Linux desktop entry\"") {
+        return desktop_entry::choice(content).into_iter().collect();
+    }
     if content.len() <= 65536 && content.contains("\"macOS app\"") {
         return mac_bundle::choice(content).into_iter().collect();
     }
@@ -609,6 +612,12 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 (None, None, None) if args.dex_entry.is_none() => None,
                 _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
             };
+            if path.extension().is_some_and(|s| s.eq_ignore_ascii_case("desktop")) {
+                if method.is_some() || args.code_address.is_some() || args.resource_config_hex.is_some() || !paths.is_empty() || args.resource_package_map.is_some() {
+                    return Err("Desktop entries do not support binary options.".into());
+                }
+                return desktop_entry::inspect(&workspace, &path);
+            }
             if let Some(bundle) = mac_bundle::root(&path) {
                 if method.is_some() || args.code_address.is_some() || args.resource_config_hex.is_some() || !paths.is_empty() || args.resource_package_map.is_some() {
                     return Err("Select a bundle executable before requesting binary options.".into());
@@ -746,6 +755,8 @@ fn exec_command(workspace: &Workspace, args: &ExecArgs) -> ToolResult<String> {
 mod js_modules;
 #[path = "rea_mac_bundle.rs"]
 mod mac_bundle;
+#[path = "rea_desktop_entry.rs"]
+mod desktop_entry;
 
 struct Workspace {
     root: PathBuf,
