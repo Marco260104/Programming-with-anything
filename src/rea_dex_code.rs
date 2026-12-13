@@ -520,11 +520,17 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
             "decoded_all":pc == count,"instructions":decoded,"pseudocode":null,"complete":false,
-            "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. DEX integer division and remainder throw on zero."});
+            "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
-                if complete && pc == count && targets.is_empty() && pseudocode.len() == starts.len() {
-                    if let Some(lines) = exceptions::render(&table, &pseudocode) {
+                if complete && pc == count && pseudocode.len() == starts.len() {
+                    let (style, rendered) = if targets.is_empty() {
+                        ("structured", exceptions::render(&table, &pseudocode))
+                    } else {
+                        ("labeled", exceptions::labeled(&table, &body, &pseudocode))
+                    };
+                    if let Some(lines) = rendered {
+                        body["pseudocode_style"] = json!(style);
                         body["pseudocode"] = json!(lines);
                         body["complete"] = json!(true);
                     }
@@ -747,6 +753,16 @@ mod tests {
         std::fs::write(project.path().join("notes.dex"), &typed).unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("dex::rem_int") && output.contains("throw v1;"), "{output}");
+        for (i, word) in [0x0093u16, 0x0100, 0x0428, 0x010d, 0x0012, 0x0128, 0x000f].iter().enumerate() {
+            typed[272 + 2*i..274 + 2*i].copy_from_slice(&word.to_le_bytes());
+        }
+        typed[299..301].fill(3);
+        std::fs::write(project.path().join("notes.dex"), &typed).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && output.contains("goto L6;"), "{output}");
+        let catch_start = output.find("protect [L0, L2) catch").unwrap();
+        let catch_all = output.find("protect [L0, L2) catch * -> L3;").unwrap();
+        assert!(catch_start < catch_all && output[catch_start..catch_all].contains("Lpkg/Example;"));
         for (at, value) in [(286, 1), (292, 3), (294, 2), (299, 1), (300, 7)] {
             let mut bad = guarded.clone();
             bad[at] = value;
@@ -897,6 +913,30 @@ mod tests {
         let lines = result["pseudocode"].as_array().unwrap();
         assert_eq!(lines.iter().filter(|line| **line == "catch (* caught_exception) {").count(), 2);
         assert_eq!(lines.last().unwrap(), "return v0;");
+    }
+
+    #[test]
+    fn labels_guarded_branches_and_shared_normal_exit() {
+        let mut bytes = vec![0u8; 16];
+        bytes[0] = 2;
+        bytes[6] = 1;
+        bytes[12] = 8;
+        for word in [0x0138u16, 7, 0x0093, 0x0100, 0x0328, 0x010d, 0x0012, 0x000f] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend([2,0,0,0,2,0,1,0,1,0,5]);
+        let result = instructions(&bytes, 0).unwrap();
+        assert_eq!(result["pseudocode_style"], "labeled");
+        assert_eq!(result["pseudocode"], json!([
+            "protect [L2, L4) catch * -> L5;", "if (v1 == 0) goto L7;", "L2:",
+            "v0 = dex::div_int(v0, v1);", "L4:", "goto L7;", "L5:",
+            "v1 = caught_exception;", "v0 = 0;", "L7:", "return v0;"
+        ]));
+        bytes[18] = 5;
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
+        bytes[18] = 7;
+        bytes[24..26].fill(0);
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
     }
 
     #[test]

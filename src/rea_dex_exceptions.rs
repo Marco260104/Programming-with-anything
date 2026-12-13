@@ -217,3 +217,92 @@ pub(super) fn render(table: &Value, code: &[(usize, String)]) -> Option<Vec<Stri
     renderer.block(0, 0)?;
     (renderer.visited.len() == renderer.destinations.len() + 1).then_some(renderer.lines)
 }
+
+pub(super) fn labeled(
+    table: &Value,
+    body: &Value,
+    code: &[(usize, String)],
+) -> Option<Vec<String>> {
+    let instructions = body["instructions"].as_array()?;
+    let units = body["instruction_code_units"].as_u64()? as usize;
+    let mut labels = BTreeSet::new();
+    let mut catches = BTreeSet::new();
+    let mut lines = Vec::new();
+    let mut edges = vec![Vec::new(); code.len()];
+    let index = |target: usize| code.binary_search_by_key(&target, |item| item.0).ok();
+    for range in table["ranges"].as_array()? {
+        let start = range["start_code_units"].as_u64()? as usize;
+        let end = range["end_exclusive_code_units"].as_u64()? as usize;
+        let handler = table["handlers"]
+            .as_array()?
+            .iter()
+            .find(|h| h["offset_bytes"] == range["handler_offset_bytes"])?;
+        labels.extend([start, end]);
+        for clause in handler["clauses"].as_array()? {
+            if lines.len() >= 32 {
+                return None;
+            }
+            let target = clause["target_code_units"].as_u64()? as usize;
+            if target == 0 {
+                return None;
+            }
+            let kind = if clause["catch_all"] == true {
+                "*".to_owned()
+            } else {
+                serde_json::to_string(clause["descriptor"].as_str()?).ok()?
+            };
+            let destination = index(target)?;
+            for (i, (pc, _)) in code.iter().enumerate() {
+                if (start..end).contains(pc) {
+                    edges[i].push(destination);
+                }
+            }
+            labels.insert(target);
+            catches.insert(target);
+            lines.push(format!(
+                "protect [L{start}, L{end}) catch {kind} -> L{target};"
+            ));
+        }
+    }
+    for (i, (pc, _)) in code.iter().enumerate() {
+        let item = instructions.get(i)?;
+        let op = item["instruction"].as_str()?.split_whitespace().next()?;
+        if op == "move-exception" && !catches.contains(pc) {
+            return None;
+        }
+        if let Some(target) = item["target_code_units"].as_u64() {
+            let target = target as usize;
+            if catches.contains(&target) {
+                return None;
+            }
+            labels.insert(target);
+            edges[i].push(index(target)?);
+        }
+        if !op.starts_with("return") && !matches!(op, "throw" | "goto") {
+            if catches.contains(&code.get(i + 1)?.0) {
+                return None;
+            }
+            edges[i].push(i + 1);
+        }
+    }
+    let mut work = vec![0usize];
+    let mut visited = BTreeSet::new();
+    while let Some(i) = work.pop() {
+        if visited.insert(i) {
+            work.extend(edges.get(i)?);
+        }
+    }
+    if visited.len() != code.len() {
+        return None;
+    }
+    for (pc, line) in code {
+        if labels.contains(pc) {
+            lines.push(format!("L{pc}:"));
+        }
+        lines.push(line.clone());
+    }
+    if labels.contains(&units) {
+        lines.push(format!("L{units}:"));
+    }
+    Some(lines)
+}
