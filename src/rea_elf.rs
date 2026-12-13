@@ -71,6 +71,45 @@ fn symbol_tables(file: &mut (impl Read + Seek), size: u64, header: &[u8], wide: 
         "limitations":"Section-based symbol tables only; stripped files may omit sections and symbols. Symbol values may be relative and do not establish execution."}))
 }
 
+fn annotate_symbols(code: &mut Value, tables: &Value) {
+    let mut addresses = std::collections::HashMap::<u64, Vec<String>>::new();
+    if let Some(tables) = tables["tables"].as_array() {
+        for table in tables {
+            if let Some(entries) = table["entries"].as_array() {
+                for entry in entries {
+                    let section = entry["section_index"].as_u64().unwrap_or(0);
+                    if entry["type"] != 2 || section == 0 || section >= 0xff00 { continue; }
+                    let (Some(address), Some(name)) = (entry["value"].as_u64(), entry["name"].as_str()) else { continue };
+                    if name.is_empty() { continue; }
+                    let names = addresses.entry(address).or_default();
+                    if !names.iter().any(|existing| existing == name) { names.push(name.to_owned()); }
+                }
+            }
+        }
+    }
+    fn annotate_block(block: &mut Value, addresses: &std::collections::HashMap<u64, Vec<String>>) {
+        if let Some(names) = block["start_address"].as_u64().and_then(|address| addresses.get(&address)) {
+            block["symbol_candidates"] = json!(names);
+        }
+        if let Some(instructions) = block["instructions"].as_array_mut() {
+            for instruction in instructions {
+                if let Some(names) = instruction["direct_target"].as_u64().and_then(|address| addresses.get(&address)) {
+                    instruction["target_symbol_candidates"] = json!(names);
+                }
+            }
+        }
+    }
+    annotate_block(code, &addresses);
+    if let Some(blocks) = code["reference_trace"]["candidate_blocks"].as_array_mut() {
+        for block in blocks { annotate_block(block, &addresses); }
+    }
+    if let Some(edges) = code["reference_trace"]["edges"].as_array_mut() {
+        for edge in edges {
+            if let Some(names) = edge["to"].as_u64().and_then(|address| addresses.get(&address)) { edge["target_symbol_candidates"] = json!(names); }
+        }
+    }
+}
+
 fn dependencies(file: &mut (impl Read + Seek), size: u64, segments: &[Segment], wide: bool, le: bool) -> Result<Value, String> {
     let dynamic: Vec<_> = segments.iter().filter(|s| s.kind == 2).collect();
     if dynamic.is_empty() { return Ok(json!({"libraries":[],"dynamic_segment_present":false,"truncated":false})); }
@@ -178,7 +217,10 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64) -> Result<Value, String
                 Ok(data)
             }))
         })();
-        match decode { Ok(value)=>result["entry_disassembly"]=value, Err(error)=>result["entry_disassembly_error"]=json!(error) }
+        match decode { Ok(mut value)=>{
+            if matches!(u16at(&header,16,le), 2 | 3) { annotate_symbols(&mut value, &result["symbol_tables"]); }
+            result["entry_disassembly"]=value;
+        }, Err(error)=>result["entry_disassembly_error"]=json!(error) }
     }
     Ok(result)
 }
@@ -227,6 +269,26 @@ mod tests {
         assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["to"], 0x10c0);
         assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["edges"][0]["within_window"], false);
         assert_eq!(cross_window["entry_disassembly"]["reference_trace"]["candidate_blocks"][0]["start_address"], 0x10c0);
+        bytes.resize(784, 0);
+        bytes[16..18].copy_from_slice(&2u16.to_le_bytes());
+        bytes[40..48].copy_from_slice(&512u64.to_le_bytes());
+        bytes[58..60].copy_from_slice(&64u16.to_le_bytes());
+        bytes[60..62].copy_from_slice(&3u16.to_le_bytes());
+        bytes[580..584].copy_from_slice(&11u32.to_le_bytes());
+        bytes[600..608].copy_from_slice(&704u64.to_le_bytes());
+        bytes[608..616].copy_from_slice(&48u64.to_le_bytes());
+        bytes[616..620].copy_from_slice(&2u32.to_le_bytes());
+        bytes[632..640].copy_from_slice(&24u64.to_le_bytes());
+        bytes[644..648].copy_from_slice(&3u32.to_le_bytes());
+        bytes[664..672].copy_from_slice(&752u64.to_le_bytes());
+        bytes[672..680].copy_from_slice(&16u64.to_le_bytes());
+        bytes[728..732].copy_from_slice(&1u32.to_le_bytes());
+        bytes[732] = 0x12;
+        bytes[734..736].copy_from_slice(&1u16.to_le_bytes());
+        bytes[736..744].copy_from_slice(&0x10c0u64.to_le_bytes());
+        bytes[753..760].copy_from_slice(b"target\0");
+        let labeled = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert_eq!(labeled["entry_disassembly"]["reference_trace"]["edges"][0]["target_symbol_candidates"][0], "target");
         bytes[18..20].copy_from_slice(&183u16.to_le_bytes());
         bytes[320..328].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
         let arm = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
@@ -296,6 +358,26 @@ mod tests {
         bytes[168..172].copy_from_slice(&99u32.to_le_bytes());
         let bad = inspect(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert!(bad["symbol_tables"]["tables"][0]["error"].as_str().unwrap().contains("bounds"));
+    }
+
+    #[test]
+    fn labels_exact_defined_function_addresses_without_guessing() {
+        let tables = json!({"tables":[{"entries":[
+            {"name":"caller","value":4096,"type":2,"section_index":1},
+            {"name":"target","value":8192,"type":2,"section_index":1},
+            {"name":"alias","value":8192,"type":2,"section_index":2},
+            {"name":"target","value":8192,"type":2,"section_index":1},
+            {"name":"external","value":8192,"type":2,"section_index":0},
+            {"name":"object","value":8192,"type":1,"section_index":1},
+            {"name":"absolute","value":8192,"type":2,"section_index":65521}
+        ]}]});
+        let mut code = json!({"start_address":4096,"instructions":[{"address":4096,"direct_target":8192}],
+            "reference_trace":{"edges":[{"from":4096,"to":8192}],"candidate_blocks":[{"start_address":8192,"instructions":[]}]}});
+        annotate_symbols(&mut code, &tables);
+        assert_eq!(code["symbol_candidates"], json!(["caller"]));
+        assert_eq!(code["instructions"][0]["target_symbol_candidates"], json!(["target","alias"]));
+        assert_eq!(code["reference_trace"]["edges"][0]["target_symbol_candidates"], json!(["target","alias"]));
+        assert_eq!(code["reference_trace"]["candidate_blocks"][0]["symbol_candidates"], json!(["target","alias"]));
     }
 
     #[test]
