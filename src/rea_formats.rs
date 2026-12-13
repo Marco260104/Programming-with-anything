@@ -1349,6 +1349,9 @@ mod tests {
             result["manifest"]["elements"][0]["attributes"]["package"],
             "org.example"
         );
+        let card = crate::rea::method_view::preview("inspect_binary", &result.to_string()).unwrap();
+        assert!(card.android);
+        assert_eq!(card.title, "APK · org.example");
     }
 
     #[test]

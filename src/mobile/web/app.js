@@ -13,6 +13,7 @@
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
+    reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
     reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
@@ -973,7 +974,7 @@
           const view = m.method_view;
           const panel = el('section', 'rea-preview');
           const row = el('div', 'rea-preview-head');
-          const kind = t(view.bundle ? 'reaBundle' : view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          const kind = t(view.android ? 'reaAndroid' : view.bundle ? 'reaBundle' : view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));

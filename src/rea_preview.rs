@@ -9,10 +9,64 @@ pub struct Preview {
     pub source: bool,
     pub native: bool,
     pub bundle: bool,
+    pub android: bool,
     pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
     pub partial: bool,
+}
+
+fn android_field(element: &Value, key: &str, configured: bool) -> Option<String> {
+    let raw = &element["attributes"][key];
+    let value = if raw.as_str().is_some_and(|s| s.starts_with("@0x")) {
+        let reference = element["resource_references"].as_array()?.iter()
+            .find(|r| r["attribute"] == key && r["id"].as_str() == raw.as_str().unwrap_or_default().strip_prefix('@'))?;
+        &reference[if configured { "selected_value" } else { "resolved_default" }]
+    } else { raw };
+    match value {
+        Value::String(s) if !s.trim().is_empty() && s.len() <= 256 && !s.chars().any(char::is_control) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn apk_preview(report: &Value) -> Option<Preview> {
+    let manifest = &report["manifest"];
+    let elements = manifest["elements"].as_array()?;
+    let configured = manifest["resource_resolution"]["requested_configuration_hex"].is_string();
+    let find = |tag: &str| elements.iter().find(|e| e["element"] == tag);
+    let root = find("manifest")?;
+    let package = android_field(root, "package", configured);
+    let app = find("application");
+    let label = app.and_then(|e| android_field(e, "label", configured));
+    let mut partial = manifest["truncated"] == true || package.is_none()
+        || (label.is_none() && app.is_some_and(|e| !e["attributes"]["label"].is_null()));
+    let title = format!("APK · {}", label.as_ref().or(package.as_ref())?);
+    let mut lines = Vec::new();
+    if let Some(id) = package { lines.push(id); }
+    for (tag, keys) in [("manifest", ["versionName", "versionCode"]), ("uses-sdk", ["minSdkVersion", "targetSdkVersion"])] {
+        if let Some(element) = find(tag) {
+            for key in keys {
+                if let Some(value) = android_field(element, key, configured) {
+                    lines.push(format!("{key} · {value}"));
+                } else if !element["attributes"][key].is_null() { partial = true; }
+            }
+        }
+    }
+    if let Some(count) = report["dex_entry_count"].as_u64() { lines.push(format!("DEX · {count}")); }
+    let mut permissions = std::collections::BTreeSet::new();
+    for element in elements.iter().filter(|e| matches!(e["element"].as_str(), Some("uses-permission" | "uses-permission-sdk-23" | "uses-permission-sdk-m"))) {
+        if let Some(name) = android_field(element, "name", configured) {
+            if permissions.len() < 32 { permissions.insert(name); }
+            else if !permissions.contains(&name) { partial = true; }
+        } else { partial = true; }
+    }
+    lines.extend(permissions.into_iter().map(|name| format!("• {name}")));
+    Some(Preview {
+        title, text: lines.join("\n"), bundle: false, android: true, partial,
+        source: false, native: false, pseudo: false, references: None,
+        register_code: None, targets: Vec::new(),
+    })
 }
 
 fn ipa_preview(report: &Value) -> Option<Preview> {
@@ -41,7 +95,7 @@ fn ipa_preview(report: &Value) -> Option<Preview> {
         sections.push(lines.join("\n"));
     }
     Some(Preview {
-        title: title?, text: sections.join("\n\n"), bundle: true, partial,
+        title: title?, text: sections.join("\n\n"), bundle: true, android: false, partial,
         source: false, native: false, pseudo: false, references: None,
         register_code: None, targets: Vec::new(),
     })
@@ -74,11 +128,15 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
         });
         return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
-            pseudo:false, source:true, native:false, bundle:false, register_code:None, targets:Vec::new(),
+            pseudo:false, source:true, native:false, bundle:false, android:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
     if name != "inspect_binary" {
         return None;
+    }
+    if content.len() <= 512 * 1024 && content.contains("\"APK (ZIP directory)\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "APK (ZIP directory)" { return apk_preview(&report); }
     }
     if content.len() <= 512 * 1024 && content.contains("\"IPA\"") {
         let report: Value = serde_json::from_str(content).ok()?;
@@ -139,7 +197,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: false,
-        bundle: false,
+        bundle: false, android: false,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -233,7 +291,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         source: false,
         references: None,
         native: true,
-        bundle: false,
+        bundle: false, android: false,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
             Some(lines.join("\n"))
@@ -247,6 +305,32 @@ fn native_preview(content: &str) -> Option<Preview> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn apk_card_uses_selected_label_and_only_requested_permissions() {
+        let mut report = json!({"format":"APK (ZIP directory)", "dex_entry_count":2,
+            "manifest":{"elements":[
+                {"element":"manifest","attributes":{"package":"org.notes","versionName":"1.3","versionCode":4}},
+                {"element":"uses-sdk","attributes":{"minSdkVersion":24,"targetSdkVersion":35}},
+                {"element":"application","attributes":{"label":"@0x7f010000"},"resource_references":[
+                    {"id":"0x7f010000","attribute":"label","resolved_default":"Notes","selected_value":"Notas"}]},
+                {"element":"permission","attributes":{"name":"org.notes.INTERNAL"}},
+                {"element":"uses-permission","attributes":{"name":"android.permission.CAMERA"}},
+                {"element":"uses-permission-sdk-23","attributes":{"name":"android.permission.CAMERA"}}
+            ]}});
+        let card = |r: &Value| preview("inspect_binary", &r.to_string()).unwrap();
+        let view = card(&report);
+        assert!(view.android && !view.partial);
+        assert_eq!(view.title, "APK · Notes");
+        assert!(view.text.contains("DEX · 2") && view.text.contains("targetSdkVersion · 35"));
+        assert_eq!(view.text.matches("CAMERA").count(), 1);
+        assert!(!view.text.contains("INTERNAL"));
+        report["manifest"]["resource_resolution"] = json!({"requested_configuration_hex":"00"});
+        assert_eq!(card(&report).title, "APK · Notas");
+        report["manifest"]["elements"][2]["resource_references"][0]["selected_value"] = Value::Null;
+        assert_eq!(card(&report).title, "APK · org.notes");
+        assert!(card(&report).partial);
+    }
 
     #[test]
     fn falls_back_to_partial_instructions_and_rejects_mismatched_reports() {
