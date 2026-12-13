@@ -633,11 +633,9 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
         return Ok(json!({"skipped":"DEX exceeds the 16 MiB code inspection limit"}));
     }
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(size + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 != size {
+    let mut bytes = vec![0u8; size as usize];
+    file.read_exact(&mut bytes).map_err(|e| format!("Cannot read DEX: {e}"))?;
+    if file.read(&mut [0u8; 1]).map_err(|e| e.to_string())? != 0 {
         return Err("DEX file size changed during inspection".into());
     }
     let class_count = u32_at(header, 96)?;
@@ -811,6 +809,20 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dex_read_rejects_growth_and_truncation_without_reading_the_tail() {
+        let header = [0u8; 112];
+        let mut longer = std::io::Cursor::new([0u8; 512]);
+        let error = inspect_selected(&mut longer, 112, &header, None).unwrap_err();
+        assert!(error.contains("size changed"));
+        assert_eq!(longer.position(), 113);
+        let mut shorter = std::io::Cursor::new([0u8; 111]);
+        assert!(inspect_selected(&mut shorter, 112, &header, None).is_err());
+        let mut exact = std::io::Cursor::new(header);
+        assert!(inspect_selected(&mut exact, 112, &header, None).is_ok());
+    }
+
     #[test]
     fn traces_decoded_string_method_and_field_to_dex_tables() {
         let mut bytes = vec![0u8; 400];

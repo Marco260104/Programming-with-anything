@@ -74,6 +74,15 @@ pub fn dex(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<St
 }
 
 pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool, method: Option<super::DexQuery<'_>>) -> Result<String, String> {
+    let report = dex_value(file, size, display, standalone, method)?;
+    if method.is_some() {
+        Ok(report.to_string())
+    } else {
+        serde_json::to_string_pretty(&report).map_err(|e| e.to_string())
+    }
+}
+
+fn dex_value(file: &mut (impl Read + Seek), size: u64, display: &str, standalone: bool, method: Option<super::DexQuery<'_>>) -> Result<Value, String> {
     let mut header = [0u8; 112];
     read_at(file, 0, &mut header)?;
     if &header[..4] != b"dex\n" || !header[4..7].iter().all(u8::is_ascii_digit) || header[7] != 0 {
@@ -107,7 +116,7 @@ pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str
         return Ok(match query {
             super::DexQuery::Index(index) => json!({"dex":display,"dex_method_index":index,"code":code}),
             super::DexQuery::Search(text, _) => json!({"dex":display,"dex_method_query":text,"search":code}),
-        }.to_string());
+        });
     }
     let mut strings = Vec::<Value>::new();
     let mut decoded_strings = Vec::<Value>::new();
@@ -130,7 +139,15 @@ pub(super) fn dex_report(file: &mut (impl Read + Seek), size: u64, display: &str
         dex_class_names(file, size, &header).unwrap_or_else(|error| json!({"error":error}));
     let mut code = super::dex_code::inspect(file, size, &header)?;
     if standalone { super::dex_links::link(vec![(display, &mut code)]); }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),"size_bytes":size,"tables":tables,"ascii_strings":strings,"strings":decoded_strings,"strings_truncated":le32(&header,56)>count,"class_names":class_names,"code":code,"limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed. String and class previews are bounded; isolated UTF-16 surrogates are reported as errors."})).map_err(|e| e.to_string())
+    let mut report = json!({"path":display,"format":"Android DEX","version":String::from_utf8_lossy(&header[4..7]),
+        "size_bytes":size,"strings_truncated":le32(&header,56)>count,
+        "limitations":"Checksums and complete bytecode semantics are not validated; only a limited instruction subset can be reconstructed. String and class previews are bounded; isolated UTF-16 surrogates are reported as errors."});
+    report["tables"] = Value::Object(tables);
+    report["ascii_strings"] = Value::Array(strings);
+    report["strings"] = Value::Array(decoded_strings);
+    report["class_names"] = class_names;
+    report["code"] = code;
+    Ok(report)
 }
 
 fn zip_entry(
@@ -652,8 +669,7 @@ pub fn apk_with_options(
                     return Err("DEX exceeds the 16 MiB code inspection limit".into());
                 }
                 let (mut reader, size) = budget.open(file, &entry, central_offset, &name)?;
-                let report = dex_report(&mut reader, size, &name, false, Some(super::DexQuery::Search(query, 0)))?;
-                serde_json::from_str(&report).map_err(|e| e.to_string())
+                dex_value(&mut reader, size, &name, false, Some(super::DexQuery::Search(query, 0)))
             })();
             match page {
                 Ok(result) => {
@@ -721,8 +737,7 @@ pub fn apk_with_options(
         let (name, entry) = dex_entries.first().ok_or("DEX entry not found in APK")?;
         if name != target { return Err("Unexpected DEX entry".into()); }
         let (mut reader, size) = budget.open(file, entry, central_offset, name)?;
-        let output = dex_report(&mut reader, size, name, false, Some(index))?;
-        let mut report: Value = serde_json::from_str(&output).map_err(|e| e.to_string())?;
+        let mut report = dex_value(&mut reader, size, name, false, Some(index))?;
         report["path"] = json!(display);
         return Ok(report.to_string());
     }
@@ -730,12 +745,14 @@ pub fn apk_with_options(
     for (name, entry) in dex_entries {
         let result =
             budget.open(file, &entry, central_offset, &name).and_then(|(mut cursor, size)| {
-                dex_report(&mut cursor, size, &name, false, None).and_then(|text| {
-                    serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())
-                })
+                dex_value(&mut cursor, size, &name, false, None)
             });
         dex_results.push(match result {
-            Ok(value) => json!({"name":name,"analysis":value}),
+            Ok(value) => {
+                let mut item = json!({"name":name});
+                item["analysis"] = value;
+                item
+            }
             Err(error) => json!({"name":name,"error":error}),
         });
     }
@@ -764,11 +781,20 @@ pub fn apk_with_options(
             Ok(analysis)
         });
         native_results.push(match result {
-            Ok(value) => json!({"name":name,"analysis":value}),
+            Ok(value) => {
+                let mut item = json!({"name":name});
+                item["analysis"] = value;
+                item
+            }
             Err(error) => json!({"name":name,"error":error}),
         });
     }
-    serde_json::to_string_pretty(&json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"manifest":manifest_details,"dex_entry_count":dex_count,"dex":dex_results,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries":native_results,"native_libraries_truncated":native_count>4,"entries":entries,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries are streamed sequentially to temporary storage (128 MiB each, 256 MiB combined). Signatures and CRCs are not verified; resource, DEX and native analysis are partial."})).map_err(|e| e.to_string())
+    let mut report = json!({"path":display,"format":"APK (ZIP directory)","entry_count":count,"manifest_present":manifest,"dex_entry_count":dex_count,"dex_truncated":dex_count > 4,"native_library_count":native_count,"native_libraries_truncated":native_count>4,"truncated":count > 40,"limitations":"At most four DEX files and four native libraries are streamed sequentially to temporary storage (128 MiB each, 256 MiB combined). Signatures and CRCs are not verified; resource, DEX and native analysis are partial."});
+    report["manifest"] = manifest_details;
+    report["dex"] = Value::Array(dex_results);
+    report["native_libraries"] = Value::Array(native_results);
+    report["entries"] = Value::Array(entries);
+    serde_json::to_string_pretty(&report).map_err(|e| e.to_string())
 }
 
 fn crc32(bytes: &[u8]) -> u32 {
