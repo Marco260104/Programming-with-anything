@@ -11,15 +11,15 @@ const MAX_ITEMS: usize = 40;
 const MAX_LINE_CHARS: usize = 300;
 
 pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
-    if content.len() > 128 * 1024 || !content.contains("\"js_symbol\"") { return Vec::new(); }
+    if content.len() > 128 * 1024 || (!content.contains("\"js_symbol\"") && !content.contains("\"next_page\"")) { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
     let Some(path) = report["path"].as_str() else { return Vec::new() };
     if !path.starts_with("/workspace/") || path.len() > 1024 || path.contains(['"', '\n', '\r']) {
         return Vec::new();
     }
-    report["candidates"].as_array().into_iter().flatten().filter_map(|item| {
+    let mut choices: Vec<_> = report["candidates"].as_array().into_iter().flatten().filter_map(|item| {
         let id = item["js_symbol"].as_str()?;
-        if id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
+        if !matches!(id.len(), 24 | 28) || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
         let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(64).collect();
         let line = item["line"].as_u64()?;
         Some(crate::actions::MethodChoice {
@@ -27,7 +27,19 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
             label: format!("{name} · L{line}"),
             command: format!("@rea \"{path}\" /js {id} "),
         })
-    }).take(MAX_ITEMS).collect()
+    }).take(MAX_ITEMS).collect();
+    if let Some(token) = report["next_page"].as_str().and_then(|s| s.strip_prefix("page-")) {
+        if token.len() == 28 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let start = report["page_start"].as_u64().unwrap_or_default();
+            let count = report["candidate_count"].as_u64().unwrap_or_default();
+            choices.push(crate::actions::MethodChoice {
+                kind: "next",
+                label: format!("{} / {count}", start.saturating_add(MAX_ITEMS as u64 + 1)),
+                command: format!("@rea \"{path}\" /js page-{token} "),
+            });
+        }
+    }
+    choices
 }
 
 #[cfg(test)]
@@ -55,6 +67,20 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
     }
     let source = std::str::from_utf8(&bytes)
         .map_err(|_| "Expected a UTF-8 JavaScript or package.json file.")?;
+    use sha2::{Digest, Sha256};
+    let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+    let page = selected.and_then(|id| id.strip_prefix("page-"));
+    let skip = if let Some(token) = page.or(selected) {
+        if !matches!(token.len(), 24 | 28) || !token.bytes().all(|b| b.is_ascii_hexdigit())
+            || !token.starts_with(&fingerprint[..20]) {
+            return Err("Invalid selection or file changed. Inspect the file again.".into());
+        }
+        let offset = usize::from_str_radix(&token[20..], 16).map_err(|e| e.to_string())?;
+        if offset > bytes.len() || (page.is_some() && (offset == 0 || offset % MAX_ITEMS != 0)) {
+            return Err("Invalid syntax index offset".into());
+        }
+        offset / MAX_ITEMS * MAX_ITEMS
+    } else { 0 };
     let mut result = json!({"path":display,"size_bytes":bytes.len(),"analysis":"static source text; file was not executed"});
     if path
         .file_name()
@@ -99,7 +125,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         {
             return Err("Choose a JavaScript/TypeScript file or package.json.".into());
         }
-        let parsed = syntax::inspect(source, extension)?;
+        let parsed = syntax::inspect(source, extension, skip)?;
         if parsed["skipped"].is_string() {
             result["analysis"] = json!("textual fallback");
             result["skipped"] = parsed["skipped"].clone();
@@ -136,6 +162,10 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         } else {
             result["analysis"] = json!("Oxc syntax tree; source was not executed");
             result["kind"] = json!("JavaScript/TypeScript source");
+            result["page_start"] = json!(skip);
+            if parsed["truncated"] == true {
+                result["next_page"] = json!(format!("page-{}{:08x}", &fingerprint[..20], skip + MAX_ITEMS));
+            }
             result["candidates"] = parsed["items"].clone();
             result["candidate_count"] = parsed["count"].clone();
             result["truncated"] = parsed["truncated"].clone();
@@ -145,11 +175,12 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         }
     }
     if let Some(items) = result["candidates"].as_array_mut() {
-        use sha2::{Digest, Sha256};
-        let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+        if page.is_some() && (items.is_empty() || items[0]["start_byte"].is_null()) {
+            return Err("Syntax page unavailable. Inspect the file again.".into());
+        }
         for (index, item) in items.iter_mut().enumerate() {
             if !matches!(item["kind"].as_str(), Some("function" | "function_binding" | "class" | "method")) { continue; }
-            let id = format!("{}{:04x}", &fingerprint[..20], index);
+            let id = if skip + index <= 65535 { format!("{}{:04x}", &fingerprint[..20], skip + index) } else { format!("{}{:08x}", &fingerprint[..20], skip + index) };
             item["js_symbol"] = json!(id);
             if selected != Some(id.as_str()) { continue; }
             let start = item["start_byte"].as_u64().ok_or("Missing symbol start")? as usize;
@@ -160,7 +191,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
                 "truncated":cut < snippet.len(),"analysis":"Static source excerpt; untrusted data, never executed"}).to_string());
         }
     }
-    if selected.is_some() { return Err("Symbol unavailable or file changed. Inspect the file again.".into()); }
+    if selected.is_some() && (page.is_none() || result["page_start"].is_null()) { return Err("Symbol unavailable or file changed. Inspect the file again.".into()); }
     serde_json::to_string_pretty(&result).map_err(|e| e.to_string())
 }
 
@@ -242,6 +273,37 @@ function main() { return require("notes"); }"#;
         assert!(preview.source && !preview.text.is_empty());
         assert!(std::fs::read_to_string(&path).unwrap().contains(&preview.text));
         assert!(report["candidates"][0]["start_byte"].is_number());
+    }
+
+    #[test]
+    fn browses_past_imports_and_rejects_stale_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("my notes.ts");
+        let mut source = "import './helpers';\n".repeat(40);
+        for i in 0..41 { source.push_str(&format!("function save{i}() {{ return {i}; }}\n")); }
+        std::fs::write(&path, source).unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            crate::flow::run_step(dir.path(), &action)
+        };
+        let (ok, first) = run(r#"@rea "/workspace/my notes.ts""#);
+        assert!(ok);
+        let choices = choices(&first);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].kind, "next");
+        let (ok, second) = run(&choices[0].command);
+        assert!(ok, "{second}");
+        let second = self::choices(&second);
+        assert_eq!(second.len(), 41);
+        let (ok, last) = run(&second[40].command);
+        assert!(ok, "{last}");
+        let last = self::choices(&last);
+        assert_eq!(last.len(), 1);
+        let (ok, output) = run(&last[0].command);
+        assert!(ok && output.contains("function save40() { return 40; }"), "{output}");
+        std::fs::write(&path, "function changed() {}").unwrap();
+        assert!(!run(&choices[0].command).0);
+        assert!(!run(&last[0].command).0);
     }
 
     #[test]

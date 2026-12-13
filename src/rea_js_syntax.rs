@@ -9,12 +9,13 @@ struct Index {
     lines: Vec<usize>,
     items: Vec<Value>,
     total: usize,
+    skip: usize,
 }
 
 impl Index {
     fn record(&mut self, kind: &str, span: Span, name: &str) {
         self.total += 1;
-        if self.items.len() >= super::MAX_ITEMS {
+        if self.total <= self.skip || self.items.len() >= super::MAX_ITEMS {
             return;
         }
         let start = span.start as usize;
@@ -85,7 +86,7 @@ impl<'a> Visit<'a> for Index {
     }
 }
 
-fn parse(source: &str, ty: SourceType) -> Value {
+fn parse(source: &str, ty: SourceType, skip: usize) -> Value {
     let allocator = Allocator::default();
     let result = Parser::new(&allocator, source, ty).parse();
     if result.panicked || !result.errors.is_empty() {
@@ -97,6 +98,7 @@ fn parse(source: &str, ty: SourceType) -> Value {
             .collect(),
         items: Vec::new(),
         total: 0,
+        skip,
     };
     index.visit_program(&result.program);
     for comment in &result.program.comments {
@@ -107,10 +109,10 @@ fn parse(source: &str, ty: SourceType) -> Value {
             index.record("source_map_comment", comment.span, text);
         }
     }
-    json!({"items":index.items,"count":index.total,"truncated":index.total > super::MAX_ITEMS})
+    json!({"items":index.items,"count":index.total,"truncated":index.total > skip + super::MAX_ITEMS})
 }
 
-pub(super) fn inspect(source: &str, extension: &str) -> Result<Value, String> {
+pub(super) fn inspect(source: &str, extension: &str, skip: usize) -> Result<Value, String> {
     let ty = SourceType::from_path(format!("source.{}", extension.to_ascii_lowercase()))
         .map_err(|e| e.to_string())?;
     if source.len() > 256 * 1024
@@ -134,7 +136,7 @@ pub(super) fn inspect(source: &str, extension: &str) -> Result<Value, String> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(16 * 1024 * 1024)
-            .spawn_scoped(scope, || parse(source, ty))
+            .spawn_scoped(scope, || parse(source, ty, skip))
             .map_err(|e| e.to_string())?
             .join()
             .map_err(|_| "Syntax inspection failed".to_owned())
