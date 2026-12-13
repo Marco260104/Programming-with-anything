@@ -1173,6 +1173,7 @@ impl App {
                                 PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
                                 PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
                                 PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
+                                PreviewKind::DexSearch => self.t("DEX · Coincidencias / métodos revisados · … pendiente · × error", "DEX · Matches / methods scanned · … pending · × error"),
                                 PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
                                 PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
                                 PreviewKind::Source => self.t("Código fuente", "Source code"),

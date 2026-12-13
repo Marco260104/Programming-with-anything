@@ -112,6 +112,9 @@ fn dex_value(file: &mut (impl Read + Seek), size: u64, display: &str, standalone
         tables.insert(name.into(), json!({"count":count,"offset":offset}));
     }
     if let Some(query) = method {
+        if size > 16 * 1024 * 1024 {
+            return Err("DEX exceeds the 16 MiB code inspection limit".into());
+        }
         let code = super::dex_code::inspect_selected(file, size, &header, Some(query))?;
         return Ok(match query {
             super::DexQuery::Index(index) => json!({"dex":display,"dex_method_index":index,"code":code}),
@@ -679,8 +682,15 @@ pub fn apk_with_options(
                 Err(error) => pages.push(json!({"dex":name,"error":error})),
             }
         }
-        return Ok(json!({"path":display,"dex_method_query":query,"dex_count":dex_count,
-            "pages":pages,"pending_entries":pending,"match_count":matches}).to_string());
+        let failed = pages.iter().filter(|p| p["error"].is_string()).count();
+        let paged = pages.iter().filter(|p| p["search"]["next_dex_start"].is_number()).count();
+        let scanned: u64 = pages.iter().filter_map(|p| p["search"]["scanned"].as_u64()).sum();
+        let mut result = json!({"path":display,"dex_method_query":query,"dex_count":dex_count,
+            "pending_entries":pending,"match_count":matches,"scanned_methods":scanned,
+            "failed_entries":failed,"entries_with_more_pages":paged,
+            "search_complete":failed == 0 && paged == 0 && pending.is_empty() && pages.len() == dex_count});
+        result["pages"] = Value::Array(pages);
+        return Ok(result.to_string());
     }
     if manifest_details.get("elements").is_some() {
         let tables_result = (|| -> Result<Vec<Vec<u8>>, String> {
@@ -895,12 +905,19 @@ pub(crate) mod tests {
         let report: Value = serde_json::from_str(&output).unwrap();
         assert!(report["pages"][0]["error"].is_string());
         assert_eq!(report["match_count"], 15);
+        assert_eq!(report["search_complete"], false);
+        assert_eq!(report["failed_entries"], 1);
+        assert_eq!(report["scanned_methods"], 15);
+        let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(card.partial && card.text.contains("classes.dex") && card.text.contains("classes17.dex"));
         let choices = crate::actions::method_choices("inspect_binary", &output);
         assert_eq!(choices.len(), 16);
         assert_eq!(choices[15].kind, "pending");
         let pending = crate::actions::rea_initial_action(&choices[15].command).unwrap();
         let (ok, page) = crate::flow::run_step(project.path(), &pending);
         assert!(ok, "{page}");
+        let card = crate::rea::method_view::preview("inspect_binary", &page).unwrap();
+        assert!(!card.partial && card.text.contains("1 / 1"));
         let found = crate::actions::method_choices("inspect_binary", &page);
         assert_eq!(found[0].command, r#"@rea "/workspace/my notes.apk" /dex 0 classes17.dex "#);
         assert_eq!(choices[0].command, r#"@rea "/workspace/my notes.apk" /dex 0 classes2.dex "#);

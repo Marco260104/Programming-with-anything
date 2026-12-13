@@ -20,6 +20,7 @@
     reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
     reaInspectApp: ['Inspeccionar app', 'Inspect app'],
     reaExecutable: ['Inspeccionar ejecutable', 'Inspect executable'],
+    reaDexSearch: ['DEX · Coincidencias / métodos revisados · … pendiente · × error', 'DEX · Matches / methods scanned · … pending · × error'],
     reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
     reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
     reaSource: ['Código fuente', 'Source code'],

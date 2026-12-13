@@ -9,6 +9,8 @@ pub enum PreviewKind {
     Linux,
     #[serde(rename = "reaWindows")]
     Windows,
+    #[serde(rename = "reaDexSearch")]
+    DexSearch,
     #[serde(rename = "reaAndroid")]
     Android,
     #[serde(rename = "reaBundle")]
@@ -52,6 +54,51 @@ fn android_field(element: &Value, key: &str, configured: bool) -> Option<String>
     }
 }
 
+fn dex_search_preview(report: &Value) -> Option<Preview> {
+    let query: String = report["dex_method_query"].as_str()?.chars()
+        .filter(|c| !c.is_control()).take(128).collect();
+    let pages = report["pages"].as_array().map(Vec::as_slice)
+        .unwrap_or_else(|| std::slice::from_ref(report));
+    let mut partial = report["search_complete"] == false;
+    let mut lines = Vec::new();
+    let mut scanned = 0u64;
+    let mut matches = 0usize;
+    for page in pages.iter().take(16) {
+        let name: String = page["dex"].as_str()?.rsplit('/').next()?.chars()
+            .filter(|c| !c.is_control()).take(64).collect();
+        let search = &page["search"];
+        if let Some(error) = page["error"].as_str().or_else(|| search["skipped"].as_str()) {
+            partial = true;
+            let reason: String = error.chars().filter(|c| !c.is_control()).take(96).collect();
+            lines.push(format!("× {name} · {reason}"));
+            continue;
+        }
+        let count = search["matches"].as_array()?.len();
+        let checked = search["scanned"].as_u64()?;
+        matches += count;
+        scanned = scanned.saturating_add(checked);
+        let more = search["next_dex_start"].is_number();
+        partial |= more || search["dex_start"].as_u64().unwrap_or(0) != 0;
+        let tail = if more { " …" } else { "" };
+        lines.push(format!("{name} · {count} / {checked}{tail}"));
+    }
+    partial |= pages.len() > 16;
+    if let Some(pending) = report["pending_entries"].as_array().filter(|list| !list.is_empty()) {
+        partial = true;
+        for name in pending.iter().take(4).filter_map(Value::as_str) {
+            let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
+            lines.push(format!("… {name}"));
+        }
+        if pending.len() > 4 { lines.push(format!("… +{}", pending.len() - 4)); }
+    }
+    if lines.is_empty() { lines.push("DEX · 0".into()); }
+    Some(Preview {
+        title: format!("{query} · {matches} / {scanned}"),
+        text: lines.join("\n"), kind: PreviewKind::DexSearch, partial,
+        references: None, register_code: None, targets: Vec::new(),
+    })
+}
+
 fn apk_preview(report: &Value) -> Option<Preview> {
     let manifest = &report["manifest"];
     let elements = manifest["elements"].as_array()?;
@@ -76,6 +123,28 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         }
     }
     if let Some(count) = report["dex_entry_count"].as_u64() { lines.push(format!("DEX · {count}")); }
+    for (key, total, label) in [("dex", "dex_entry_count", "DEX"), ("native_libraries", "native_library_count", "ELF")] {
+        let Some(entries) = report[key].as_array() else { continue };
+        let omitted = report[total].as_u64().unwrap_or(0).saturating_sub(entries.len() as u64);
+        if omitted > 0 {
+            partial = true;
+            lines.push(format!("… {label} +{omitted}"));
+        }
+        for entry in entries.iter().take(4) {
+            let code = &entry["analysis"]["code"];
+            let error = entry["error"].as_str().or_else(|| code["skipped"].as_str());
+            if error.is_none() && code["truncated"] != true { continue; }
+            partial = true;
+            let name: String = entry["name"].as_str().unwrap_or(label).chars()
+                .filter(|c| !c.is_control()).take(64).collect();
+            if let Some(error) = error {
+                let reason: String = error.chars().filter(|c| !c.is_control()).take(96).collect();
+                lines.push(format!("× {name} · {reason}"));
+            } else {
+                lines.push(format!("… {name}"));
+            }
+        }
+    }
     let launchers = &manifest["launchers"];
     if let Some(entries) = launchers["entries"].as_array() {
         partial |= entries.len() > 4 || launchers["truncated"] == true || launchers["status"] != "parsed";
@@ -258,6 +327,10 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     }
     if name != "inspect_binary" {
         return None;
+    }
+    if content.len() <= 512 * 1024 && content.contains("\"dex_method_query\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["dex_method_query"].is_string() { return dex_search_preview(&report); }
     }
     if content.len() <= 256 * 1024 && content.contains("\"Android idmap\"") {
         let report: Value = serde_json::from_str(content).ok()?;
@@ -508,7 +581,7 @@ mod tests {
     #[test]
     fn preview_kinds_have_mobile_labels() {
         let client = include_str!("mobile/web/app.js");
-        for kind in [PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
+        for kind in [PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
             let key = serde_json::to_value(kind).unwrap();
             assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
         }
@@ -522,6 +595,33 @@ mod tests {
         assert!(view.kind == PreviewKind::Windows);
         assert_eq!(view.title, "Notas · 2.0.0.0");
         assert!(view.text.contains("CompanyName · Example"));
+    }
+
+    #[test]
+    fn apk_overview_marks_skipped_code_and_omitted_libraries() {
+        let report = json!({"format":"APK (ZIP directory)", "dex_entry_count":2,
+            "dex":[{"name":"classes.dex","analysis":{"code":{"skipped":"16 MiB"}}},
+                    {"name":"classes2.dex","error":"invalid header"}],
+            "native_library_count":5,"native_libraries":[{},{},{},{}],
+            "manifest":{"elements":[{"element":"manifest","attributes":{"package":"org.notes"}}]}});
+        let view = preview("inspect_binary", &report.to_string()).unwrap();
+        assert!(view.partial);
+        assert!(view.text.contains("classes.dex · 16 MiB"));
+        assert!(view.text.contains("classes2.dex · invalid header"));
+        assert!(view.text.contains("ELF +1"));
+    }
+
+    #[test]
+    fn dex_search_distinguishes_empty_results_from_incomplete_pages() {
+        let mut report = json!({"dex":"/workspace/app.dex","dex_method_query":"save",
+            "search":{"matches":[],"scanned":12,"dex_start":0}});
+        let card = dex_search_preview(&report).unwrap();
+        assert!(!card.partial && card.title.contains("0 / 12"));
+        report["search"]["next_dex_start"] = json!(42);
+        assert!(dex_search_preview(&report).unwrap().partial);
+        report["search"]["next_dex_start"] = Value::Null;
+        report["search"]["dex_start"] = json!(42);
+        assert!(dex_search_preview(&report).unwrap().partial);
     }
 
     #[test]
