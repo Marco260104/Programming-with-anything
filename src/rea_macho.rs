@@ -118,6 +118,10 @@ pub fn inspect_universal(file: &mut (impl Read + Seek), size: u64, display: &str
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Result<String, String> {
+    inspect_at(file, size, display, None)
+}
+
+pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, display: &str, code_address: Option<u64>) -> Result<String, String> {
     let mut header = [0u8; 32];
     read(file, size, 0, &mut header[..28])?;
     let (little, is_64) = match &header[..4] {
@@ -199,14 +203,21 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
             Err(error) => value["symbols_error"] = json!(error),
         }
     }
-    if let Some(relative) = entry.filter(|_| little && matches!((cpu,is_64), (7,false) | (0x01000007,true) | (0x0100000c,true))) {
+    if entry.is_some() || code_address.is_some() {
         let decode = (|| -> Result<Value, String> {
-            if commands > 256 { return Err("Load command limit prevents reliable entry mapping".into()); }
+            if !little || !matches!((cpu,is_64), (7,false) | (0x01000007,true) | (0x0100000c,true)) {
+                return Err("Unsupported Mach-O architecture or byte order".into());
+            }
+            if commands > 256 { return Err("Load command limit prevents reliable address mapping".into()); }
             if encrypted == Some(true) { return Err("Mach-O reports encrypted content".into()); }
             if text_segments.len() != 1 { return Err("Mach-O must have one __TEXT segment for entry decoding".into()); }
             let (address, virtual_size, file_offset, file_size, prot) = text_segments[0];
             if prot & 4 == 0 { return Err("Mach-O __TEXT segment is not executable".into()); }
-            if relative >= file_size || relative >= virtual_size { return Err("Mach-O entry is outside __TEXT".into()); }
+            let relative = match code_address {
+                Some(target) => target.checked_sub(address).ok_or("Target precedes __TEXT")?,
+                None => entry.ok_or("Missing Mach-O entry")?,
+            };
+            if relative >= file_size || relative >= virtual_size { return Err("Mach-O address is outside __TEXT".into()); }
             let position = file_offset.checked_add(relative).ok_or("Mach-O entry offset overflow")?;
             let ip = address.checked_add(relative).ok_or("Mach-O entry address overflow")?;
             if position >= size { return Err("Mach-O entry exceeds file bounds".into()); }
@@ -223,7 +234,15 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, display: &str) -> Resul
                 Ok(data)
             }))
         })();
-        match decode { Ok(data) => value["entry_disassembly"] = data, Err(error) => value["entry_disassembly_error"] = json!(error) }
+        let (field, error) = if code_address.is_some() {
+            ("code_disassembly", "code_disassembly_error")
+        } else {
+            ("entry_disassembly", "entry_disassembly_error")
+        };
+        match decode {
+            Ok(data) => value[field] = data,
+            Err(reason) => value[error] = json!(reason),
+        }
     }
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
@@ -295,6 +314,15 @@ mod tests {
         let action = crate::actions::rea_initial_action("@rea /workspace/app analiza el inicio").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(ok && output.contains("push rbp"), "{output}");
+        let target = 0x100000081u64;
+        let tool = json!({"name":"inspect_binary","arguments":{"path":"/workspace/app","code_address":target}});
+        let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
+        let (ok, output) = crate::flow::run_step(project.path(), &parsed.actions[0]);
+        assert!(ok && output.contains("code_disassembly") && output.contains(&target.to_string()), "{output}");
+        for invalid in [1, 0x1000000c0] {
+            let output = inspect_at(&mut Cursor::new(&bytes), 192, "app", Some(invalid)).unwrap();
+            assert!(output.contains("code_disassembly_error"));
+        }
         bytes[4..8].copy_from_slice(&0x0100000cu32.to_le_bytes());
         bytes[128..136].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
         let arm: Value = serde_json::from_str(&inspect(&mut Cursor::new(&bytes),bytes.len() as u64,"app").unwrap()).unwrap();

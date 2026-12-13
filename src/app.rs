@@ -1572,7 +1572,7 @@ impl App {
             return Vec::new();
         }
         if crate::skills::rea_query(&self.composer).is_some() {
-            return vec![("@rea".into(), self.t("Investigar una aplicación con evidencia", "Investigate an application with evidence").into())];
+            return vec![("@rea".into(), self.t("Elegir archivo del proyecto", "Choose project file").into())];
         }
         let Some((_, query)) = crate::skills::slash_query(&self.composer) else { return Vec::new() };
         let needle = query.to_lowercase();
@@ -1650,6 +1650,7 @@ impl App {
         if !name.starts_with('@') { self.composer.push('/'); }
         self.composer.push_str(name);
         self.composer.push(' ');
+        if name == "@rea" { self.choose_rea_file(); }
         self.slash_index = 0;
         ctx.data_mut(|d| d.remove::<egui::Rect>(Id::new("slash-menu-rect")));
         ctx.memory_mut(|m| m.request_focus(input));

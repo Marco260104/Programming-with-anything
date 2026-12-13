@@ -156,7 +156,12 @@ fn annotate_imports(code: &mut Value, imports: &Value, base: u64) {
     }
 }
 
+#[cfg(test)]
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24]) -> Result<Value, String> {
+    inspect_at(file, size, offset, coff, None)
+}
+
+pub fn inspect_at(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8; 24], code_address: Option<u64>) -> Result<Value, String> {
     let count = u16le(coff, 6);
     let optional_size = u16le(coff, 20) as u64;
     let optional_offset = offset.checked_add(24).ok_or("PE offset overflow")?;
@@ -252,11 +257,15 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
     if count <= 96 && entry_matches.len() == 1 { result["entry_section_index"] = json!(entry_matches[0]); }
     if entry_matches.len() > 1 { result["entry_section_error"] = json!("Entry point overlaps multiple sections"); }
     if count <= 96 && matches!(machine, 0x14c | 0x8664 | 0xaa64) {
-        if let (Some(rva), Some(base)) = (entry.filter(|&value| value != 0), image_base) {
+        if let Some(base) = image_base.filter(|_| code_address.is_some() || entry.is_some_and(|rva| rva != 0)) {
             let decode = (|| -> Result<Value, String> {
+                let rva = match code_address {
+                    Some(address) => u32::try_from(address.checked_sub(base).ok_or("Target precedes PE image base")?).map_err(|_| "Target exceeds PE address range")?,
+                    None => entry.ok_or("PE entry point is unavailable")?,
+                };
                 let offset = rva_offset(&mappings, size, rva, 1)?;
                 let section = mappings.iter().find(|s| rva >= s.rva && u64::from(rva - s.rva) < u64::from(s.raw_size)).ok_or("Entry point is not file-backed")?;
-                if !section.executable { return Err("Entry point section is not executable".into()); }
+                if !section.executable { return Err("Requested section is not executable".into()); }
                 let available = (u64::from(section.raw_size) - u64::from(rva - section.rva)).min(size - offset).min(256);
                 let mut bytes = vec![0; available as usize];
                 read_at(file, size, offset, &mut bytes)?;
@@ -272,11 +281,17 @@ pub fn inspect(file: &mut (impl Read + Seek), size: u64, offset: u64, coff: &[u8
                     Ok(data)
                 }))
             })();
+            let field = if code_address.is_some() { "code_disassembly" } else { "entry_disassembly" };
+            let error_field = if code_address.is_some() { "code_disassembly_error" } else { "entry_disassembly_error" };
             match decode { Ok(mut value) => {
                 annotate_imports(&mut value, &result["imports"], base);
-                result["entry_disassembly"] = value;
-            }, Err(error) => result["entry_disassembly_error"] = json!(error) }
+                result[field] = value;
+            }, Err(error) => result[error_field] = json!(error) }
+        } else if code_address.is_some() {
+            result["code_disassembly_error"] = json!("PE image base is unavailable");
         }
+    } else if code_address.is_some() {
+        result["code_disassembly_error"] = json!("Targeted inspection is unavailable for this PE architecture or section count");
     }
     Ok(result)
 }
@@ -289,6 +304,9 @@ mod tests {
     #[test]
     fn reads_sections_and_entry_point_without_loading_section_contents() {
         let mut data = vec![0u8; 512];
+        data[..2].copy_from_slice(b"MZ");
+        data[60..64].copy_from_slice(&64u32.to_le_bytes());
+        data[288..293].copy_from_slice(&[0x55,0x48,0x89,0xe5,0xc3]);
         data[64..68].copy_from_slice(b"PE\0\0");
         data[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
         data[70..72].copy_from_slice(&1u16.to_le_bytes());
@@ -313,6 +331,24 @@ mod tests {
         assert_eq!(result["sections"][0]["file_range_valid"], true);
         assert_eq!(result["entry_disassembly"]["instructions"][0]["instruction"], "push rbp");
         assert_eq!(result["entry_disassembly"]["stop_reason"], "control_flow_boundary");
+        let address = 0x140001020u64;
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("app.exe"), &data).unwrap();
+        let tool = json!({"name":"inspect_binary","arguments":{"path":"/workspace/app.exe","code_address":address}});
+        let parsed = crate::actions::parse_reply(&format!("<programming-with-anything-tool>{tool}</programming-with-anything-tool>"));
+        let (ok, output) = crate::flow::run_step(project.path(), &parsed.actions[0]);
+        assert!(ok && output.contains("code_disassembly") && output.contains("push rbp"), "{output}");
+        let targeted = inspect_at(&mut Cursor::new(&data), 512, 64, &coff, Some(address)).unwrap();
+        assert_eq!(targeted["code_disassembly"]["start_address"], address);
+        assert_eq!(targeted["optional_header"]["entry_point_rva"], 0x1010);
+        for invalid in [0x1010, 0x140002000, u64::MAX] {
+            let result = inspect_at(&mut Cursor::new(&data), 512, 64, &coff, Some(invalid)).unwrap();
+            assert!(result["code_disassembly_error"].is_string());
+        }
+        let mut nonexec = data.clone();
+        nonexec[156..160].fill(0);
+        let denied = inspect_at(&mut Cursor::new(nonexec), 512, 64, &coff, Some(address)).unwrap();
+        assert!(denied["code_disassembly_error"].as_str().unwrap().contains("not executable"));
         data[68..70].copy_from_slice(&0xaa64u16.to_le_bytes());
         data[272..280].copy_from_slice(&[0x1f,0x20,0x03,0xd5,0xc0,0x03,0x5f,0xd6]);
         let arm_coff: [u8; 24] = data[64..88].try_into().unwrap();

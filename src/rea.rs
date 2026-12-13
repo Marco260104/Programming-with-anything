@@ -88,7 +88,9 @@ pub fn inspect_with_options(
     let mut header = [0u8; 64];
     let n = file.read(&mut header).map_err(|e| e.to_string())?;
     let b = &header[..n];
-    if code_address.is_some() && !has_elf_magic(b) { return Err("code_address is currently supported only for standalone ELF files.".into()); }
+    if code_address.is_some() && !has_elf_magic(b) && !has_dos_mz_magic(b) && !macho::matches(b) {
+        return Err("code_address requires a standalone ELF, PE or thin Mach-O file.".into());
+    }
     if b.starts_with(b"PK\x03\x04")
         && path
             .extension()
@@ -119,7 +121,7 @@ pub fn inspect_with_options(
         return formats::uimage(&mut file, metadata.len(), display);
     }
     if macho::matches(b) {
-        return macho::inspect(&mut file, metadata.len(), display);
+        return macho::inspect_at(&mut file, metadata.len(), display, code_address);
     }
     if macho::matches_universal(b) && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("class")) {
         return macho::inspect_universal(&mut file, metadata.len(), display);
@@ -175,11 +177,14 @@ pub fn inspect_with_options(
                     _ => "unknown",
                 });
                 facts["sections"] = json!(u16le(&pe, 6));
-                match pe::inspect(&mut file, metadata.len(), u64::from(offset), &pe) {
+                match pe::inspect_at(&mut file, metadata.len(), u64::from(offset), &pe, code_address) {
                     Ok(details) => facts["pe_details"] = details,
                     Err(error) => facts["pe_details_error"] = json!(error),
                 }
             }
+        }
+        if code_address.is_some() && facts["format"] != "PE" {
+            return Err("code_address requires a valid PE signature for MZ files.".into());
         }
     } else if b.starts_with(b"ANDROID!") {
         facts["format"] = json!("Android boot image");

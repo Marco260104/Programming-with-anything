@@ -35,7 +35,7 @@
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
     ask: ['Pregunta lo que quieras... Usa @rea para investigar', 'Ask anything... Use @rea to investigate'],
-    reaHint: ['Investigar una aplicación con evidencia', 'Investigate an application with evidence'],
+    reaHint: ['Elegir archivo del proyecto', 'Choose project file'],
     full: ['Acceso completo', 'Full access'],
     fullHint: ['Edita y ejecuta sin preguntar.', 'Edits and runs without asking.'],
     approval: ['Ejecutar con aprobación', 'Run with approval'],
@@ -1095,7 +1095,7 @@
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.query)) - Number(!b.name.toLowerCase().startsWith(q.query)) || a.name.localeCompare(b.name));
     S.slashIndex = Math.min(S.slashIndex, Math.max(0, S.slash.length - 1));
     const title = el('div', 'micro pop-title');
-    title.append(el('span', null, t('skills')), el('span', null, t('count', { n: S.slash.length })));
+    title.append(el('span', null, t(rea ? 'tools' : 'skills')), el('span', null, t('count', { n: S.slash.length })));
     $('access-menu').hidden = true;
     box.replaceChildren(title);
     if (!S.slash.length) box.append(el('div', 'muted', t('noSkills')));
@@ -1119,6 +1119,7 @@
     closePopovers();
     S.slashIndex = 0;
     autosize();
+    if (name === '@rea' && S.project) return openReaPicker('/workspace');
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
