@@ -401,6 +401,59 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     Ok(fields)
 }
 
+pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str, expected: &str) -> Result<(), &'static str> {
+    let mut file = File::open(path).map_err(|_| "overlay_unavailable")?;
+    let size = file.metadata().map_err(|_| "overlay_unavailable")?.len();
+    let (count, offset, directory) = zip_directory(&mut file, size).map_err(|_| "overlay_invalid_zip")?;
+    let mut rest = directory.as_slice();
+    let mut manifest = None;
+    let mut table = None;
+    let invalid = "overlay_invalid_zip";
+    for _ in 0..count {
+        let header = rest.get(..46).ok_or(invalid)?;
+        if !header.starts_with(b"PK\x01\x02") {
+            return Err(invalid);
+        }
+        let end = 46 + usize::from(le16(header, 28));
+        let next = end + usize::from(le16(header, 30)) + usize::from(le16(header, 32));
+        let name = rest.get(46..end).ok_or(invalid)?;
+        rest = rest.get(next..).ok_or(invalid)?;
+        let (slot, limit) = match name {
+            b"AndroidManifest.xml" => (&mut manifest, 1024 * 1024),
+            b"resources.arsc" => (&mut table, 8 * 1024 * 1024),
+            _ => continue,
+        };
+        if slot.is_some() {
+            return Err(invalid);
+        }
+        let bytes = zip_entry(&mut file, header, offset, std::str::from_utf8(name).map_err(|_| invalid)?, limit)
+            .map_err(|_| "overlay_entry_unavailable")?;
+        if crc32(&bytes) != le32(header, 16) {
+            return Err("overlay_zip_crc_mismatch");
+        }
+        *slot = Some((le32(header, 16), bytes));
+    }
+    if !rest.is_empty() {
+        return Err(invalid);
+    }
+    let (xml_crc, xml) = manifest.ok_or("overlay_missing_manifest")?;
+    let (table_crc, _) = table.ok_or("overlay_missing_table")?;
+    if format!("0x{:08x}", xml_crc ^ table_crc) != expected {
+        return Err("overlay_crc_mismatch");
+    }
+    let parsed = super::manifest::parse(&xml).map_err(|_| "overlay_invalid_manifest")?;
+    let elements = parsed["elements"].as_array().ok_or("overlay_invalid_manifest")?;
+    if parsed["truncated"] == true || elements.iter().filter(|e| e["element"] == "manifest").count() != 1
+        || elements[0]["element"] != "manifest" || elements[0]["attributes"]["package"] != package {
+        return Err("overlay_package_mismatch");
+    }
+    let mut overlays = elements.iter().filter(|e| e["element"] == "overlay");
+    if overlays.next().is_none_or(|e| e["attributes"]["targetPackage"] != target) || overlays.next().is_some() {
+        return Err("overlay_target_mismatch");
+    }
+    Ok(())
+}
+
 pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
     let (count, offset, directory) = zip_directory(file, size)?;
     let mut remaining = directory.as_slice();
@@ -1044,6 +1097,27 @@ mod tests {
         std::fs::write(&path, sample_zip(&[(name, binary.clone()), (name, binary)])).unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
         assert!(!ok && output.contains("duplicate"), "{output}");
+    }
+
+    #[test]
+    fn validates_overlay_metadata_and_crc_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = dir.path().join("org.example.apk");
+        let xml = super::super::manifest::sample_xml(true);
+        let table = vec![11, 22, 33];
+        let expected = format!("0x{:08x}", crc32(&xml) ^ crc32(&table));
+        let entries = [("AndroidManifest.xml", xml), ("resources.arsc", table)];
+        let mut zip = sample_zip(&entries);
+        std::fs::write(&apk, &zip).unwrap();
+        let check = |package: &str, target: &str, crc: &str| super::check_overlay(&apk, package, target, crc);
+        check("org.example", "org.notes", &expected).unwrap();
+        assert_eq!(check("other", "org.notes", &expected), Err("overlay_package_mismatch"));
+        assert_eq!(check("org.example", "other", &expected), Err("overlay_target_mismatch"));
+        assert_eq!(check("org.example", "org.notes", "wrong"), Err("overlay_crc_mismatch"));
+        let central = zip.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        zip[central + 16] ^= 1;
+        std::fs::write(&apk, zip).unwrap();
+        assert_eq!(check("org.example", "org.notes", &expected), Err("overlay_zip_crc_mismatch"));
     }
 
     fn sample_zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {

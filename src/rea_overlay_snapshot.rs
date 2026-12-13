@@ -136,9 +136,28 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
             coverage.push(json!({"overlay":name,"status":status,"expected":map["target_crc"]}));
             continue;
         }
+        let package = name.split(':').next().unwrap_or_default();
+        let check = ws.resolve(&format!("{path}/{package}.apk"))
+            .map_err(|_| "overlay_unavailable")
+            .and_then(|apk| {
+                if !apk.try_exists().map_err(|_| "overlay_unavailable")? {
+                    return Ok("not_supplied");
+                }
+                crate::rea::check_overlay(&apk, package, snapshot["target"].as_str().unwrap_or_default(),
+                    map["overlay_crc"].as_str().ok_or("overlay_crc_unavailable")?)?;
+                Ok("matched")
+            });
+        let overlay_check = match check {
+            Ok(state) => state,
+            Err(status) => {
+                partial = true;
+                coverage.push(json!({"overlay":name,"status":status,"target_crc_match":true}));
+                continue;
+            }
+        };
         let body = &map["body"];
         partial |= body["truncated"] == true;
-        coverage.push(json!({"overlay":name,"status":"parsed","target_crc_match":true,"truncated":body["truncated"]}));
+        coverage.push(json!({"overlay":name,"status":"parsed","overlay_apk":overlay_check,"target_crc_match":true,"truncated":body["truncated"]}));
         for field in ["target_mappings", "inline_values"] {
             for row in body[field].as_array().into_iter().flatten() {
                 let Some(id) = row["target_id"].as_str().filter(|id| ids.contains(id)) else {
@@ -156,7 +175,7 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
     }
     snapshot["manifest_mappings"] = json!({
         "maps":coverage,"matches":matches,"partial":partial,
-        "scope":"Ordered candidates by snapshot rank. Target CRC matched. Overlay APK identity, configuration applicability and effective values remain unverified."
+        "scope":"Ordered candidates by snapshot rank. Target CRC matched. See overlay_apk for optional CRC and package checks. Authenticity, configuration applicability and effective values remain unverified."
     });
 }
 
@@ -250,6 +269,11 @@ fn maps_only_enabled_manifest_resources_in_snapshot_order() {
     assert_eq!(result["matches"][0]["mapping"]["overlay_id"], "0x7f020002");
     assert_eq!(result["matches"][1]["overlay"], "low");
     assert_eq!(result["partial"], false);
+    assert_eq!(result["maps"][0]["overlay_apk"], "not_supplied");
+    std::fs::write(folder.join("high.apk"), b"bad").unwrap();
+    let invalid = run();
+    assert_eq!(invalid["maps"][0]["status"], "overlay_invalid_zip");
+    assert_eq!(invalid["matches"][0]["priority_rank"], 2);
     let mut stale = std::fs::read(folder.join("high.idmap")).unwrap();
     stale[8] ^= 1;
     std::fs::write(folder.join("high.idmap"), stale).unwrap();

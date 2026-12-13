@@ -186,7 +186,15 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
 
 #[cfg(test)]
 pub(crate) fn sample_manifest() -> Vec<u8> {
-    let strings = ["manifest", "package", "org.example"];
+    sample_xml(false)
+}
+
+#[cfg(test)]
+pub(crate) fn sample_xml(overlay: bool) -> Vec<u8> {
+    let mut strings = vec!["manifest", "package", "org.example"];
+    if overlay {
+        strings.extend(["overlay", "targetPackage", "org.notes"]);
+    }
     let mut pool_data = Vec::new();
     let mut offsets = Vec::new();
     for value in strings {
@@ -226,6 +234,13 @@ pub(crate) fn sample_manifest() -> Vec<u8> {
     element[48..50].copy_from_slice(&8u16.to_le_bytes());
     element[51] = 3;
     element[52..56].copy_from_slice(&2u32.to_le_bytes());
+    if overlay {
+        let mut child = element.clone();
+        for (at, index) in [(20, 3u32), (40, 4), (44, 5), (52, 5)] {
+            child[at..at + 4].copy_from_slice(&index.to_le_bytes());
+        }
+        element.extend(child);
+    }
     let mut xml = vec![3, 0, 8, 0];
     xml.extend_from_slice(&((8 + pool.len() + element.len()) as u32).to_le_bytes());
     xml.extend(pool);

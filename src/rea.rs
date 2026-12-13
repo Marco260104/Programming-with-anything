@@ -22,6 +22,7 @@ mod dynamic;
 mod elf;
 #[path = "rea_formats.rs"]
 mod formats;
+pub(crate) use formats::check_overlay;
 pub(crate) use formats::bundle_metadata;
 #[path = "rea_idmap.rs"]
 pub(crate) mod idmap;

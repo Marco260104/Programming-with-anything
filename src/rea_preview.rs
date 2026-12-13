@@ -87,6 +87,11 @@ fn apk_preview(report: &Value) -> Option<Preview> {
             lines.push(format!("idmap · {}", rows.len()));
             for map in mappings["maps"].as_array().into_iter().flatten() {
                 let status = map["status"].as_str()?;
+                if status.starts_with("overlay_") {
+                    lines.push(format!("APK · {} · {status}", map["overlay"].as_str()?));
+                } else if map["overlay_apk"] == "matched" {
+                    lines.push(format!("APK · CRC ✓ · {}", map["overlay"].as_str()?));
+                }
                 if status.starts_with("target_") {
                     let marker = if status == "target_crc_unavailable" { "?" } else { "≠" };
                     lines.push(format!("CRC {marker} · {}", map["overlay"].as_str()?));
