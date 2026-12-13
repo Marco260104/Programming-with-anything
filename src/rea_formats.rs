@@ -296,10 +296,59 @@ fn zip_directory(file: &mut File, size: u64) -> Result<(u16, u32, Vec<u8>), Stri
     Ok((count, central_offset, directory))
 }
 
+fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
+    use plist::stream::{Event, Reader};
+    let mut events = Reader::new(std::io::Cursor::new(bytes));
+    if !matches!(events.next(), Some(Ok(Event::StartDictionary(_)))) {
+        return Err("Expected Info.plist dictionary".into());
+    }
+    let mut fields = json!({});
+    let mut key = None;
+    let mut depth = 1usize;
+    let mut seen = std::collections::HashSet::new();
+    for (index, event) in events.enumerate() {
+        if index >= 8192 || depth > 32 || depth == 0 {
+            return Err("Unexpected or excessive Info.plist content".into());
+        }
+        match event.map_err(|e| e.to_string())? {
+            Event::EndCollection => depth -= 1,
+            Event::StartDictionary(_) | Event::StartArray(_) => {
+                if depth == 1 && key.take().is_none() { return Err("Invalid plist key".into()); }
+                depth += 1;
+            }
+            Event::String(text) if depth == 1 && key.is_none() => {
+                if text.len() > 512 || !seen.insert(text.to_string()) {
+                    return Err("Duplicate or oversized plist key".into());
+                }
+                key = Some(text.into_owned());
+            }
+            value if depth == 1 => {
+                let name = key.take().ok_or("Invalid plist key")?;
+                if matches!(name.as_str(), "CFBundleExecutable" | "CFBundleIdentifier" |
+                    "CFBundleShortVersionString" | "CFBundleVersion" | "MinimumOSVersion") {
+                    if let Event::String(text) = value {
+                        if text.len() > 256 || text.chars().any(char::is_control) {
+                            return Err("Invalid bundle metadata".into());
+                        }
+                        fields[name] = json!(text);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 || key.is_some() { return Err("Incomplete Info.plist".into()); }
+    let exe = fields["CFBundleExecutable"].as_str().ok_or("Missing CFBundleExecutable")?;
+    if matches!(exe, "" | "." | "..") || exe.contains(['/', '\\']) {
+        return Err("Invalid CFBundleExecutable".into());
+    }
+    Ok(fields)
+}
+
 pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
     let (count, offset, directory) = zip_directory(file, size)?;
     let mut remaining = directory.as_slice();
-    let mut candidates = Vec::new();
+    let mut files = std::collections::BTreeMap::new();
     let mut names = std::collections::HashSet::new();
     let mut bundles = std::collections::BTreeSet::new();
     for _ in 0..count {
@@ -320,11 +369,36 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             return Err("Invalid or duplicate IPA bundle entry".into());
         }
         bundles.insert(bundle);
-        if !leaf.contains('.') || leaf == bundle.trim_end_matches(".app") {
-            candidates.push((name, header, leaf != bundle.trim_end_matches(".app")));
-        }
+        files.insert(name, header);
     }
     if !remaining.is_empty() { return Err("Unexpected trailing IPA directory data".into()); }
+    let mut metadata = json!({});
+    let mut declared = std::collections::HashSet::new();
+    for &bundle in bundles.iter().take(16) {
+        let path = format!("Payload/{bundle}/Info.plist");
+        let Some(header) = files.get(path.as_str()) else { continue };
+        let info = zip_entry(file, header, offset, &path, 256 * 1024)
+            .and_then(|bytes| bundle_metadata(&bytes));
+        metadata[bundle] = match info {
+            Ok(mut fields) => {
+                let exe = fields["CFBundleExecutable"].as_str().unwrap();
+                let target = format!("Payload/{bundle}/{exe}");
+                fields["present"] = json!(files.contains_key(target.as_str()));
+                declared.insert(target);
+                fields
+            }
+            Err(error) => json!({"error":error}),
+        };
+    }
+    let mut candidates = Vec::new();
+    for (name, header) in files {
+        let (parent, leaf) = name.rsplit_once('/').unwrap();
+        let priority = if declared.contains(name) { 0 }
+            else if parent.rsplit('/').next().unwrap().strip_suffix(".app") == Some(leaf) { 1 }
+            else if !leaf.contains('.') { 2 }
+            else { continue };
+        candidates.push((name, header, priority));
+    }
     candidates.sort_by_key(|item| item.2);
     let mut results = Vec::new();
     let mut budget = 16 * 1024 * 1024usize;
@@ -351,10 +425,10 @@ pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> 
             Err(error) => json!({"path": name, "error": error}),
         });
     }
-    Ok(json!({"format":"IPA", "path":display, "entries":count,
+    Ok(json!({"format":"IPA", "metadata":metadata, "path":display, "entries":count,
         "bundles":bundles.iter().take(16).collect::<Vec<_>>(),
         "truncated":candidates.len()>8 || bundles.len()>16, "candidates":results,
-        "scope":"Top-level bundle executable candidates by filename only. Info.plist and signatures are not validated. Up to 8 MiB per file and 16 MiB total."
+        "scope":"Declared executables first, then filename candidates. Signatures are not verified. Up to 8 MiB per file and 16 MiB total."
     }).to_string())
 }
 
@@ -567,6 +641,28 @@ mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn ipa_prioritizes_declared_executable_in_xml_and_binary() {
+        let xml = br#"<?xml version="1.0"?><plist version="1.0"><dict>
+            <key>nested</key><dict><key>CFBundleExecutable</key><string>wrong</string></dict>
+            <key>CFBundleExecutable</key><string>Notes.Core</string>
+            <key>CFBundleIdentifier</key><string>org.test.notes</string></dict></plist>"#;
+        let mut binary = Vec::new();
+        plist::Value::from_reader_xml(&xml[..]).unwrap().to_writer_binary(&mut binary).unwrap();
+        for data in [xml.to_vec(), binary] {
+            let zip = sample_zip(&[("Payload/A.app/A", vec![]),
+                ("Payload/A.app/Notes.Core", vec![]), ("Payload/A.app/Info.plist", data)]);
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(&zip).unwrap();
+            let output = ipa(&mut file, zip.len() as u64, "notes.ipa").unwrap();
+            let result: Value = serde_json::from_str(&output).unwrap();
+            assert_eq!(result["metadata"]["A.app"]["CFBundleIdentifier"], "org.test.notes");
+            assert_eq!(result["metadata"]["A.app"]["present"], true);
+            assert_eq!(result["candidates"][0]["path"], "Payload/A.app/Notes.Core");
+        }
+        assert!(bundle_metadata(&String::from_utf8_lossy(xml).replace("Notes.Core", "../app").into_bytes()).is_err());
     }
 
     #[test]
