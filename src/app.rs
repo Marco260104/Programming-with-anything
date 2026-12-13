@@ -858,7 +858,7 @@ impl App {
                         ui.label(RichText::new(self.t("Para ejecutables sin extensión, elige Todos los archivos.", "For extensionless executables, select All files.")).color(p.soft));
                         ui.add_space(8.0);
                         ui.label(self.t("2. Elige Resumen, Inicio o Datos, o escribe tu pregunta. Revisa el mensaje y envíalo.", "2. Choose Overview, Startup or Data, or type your question. Review and send the message."));
-                        ui.label(self.t("En APK, usa /locale es-EC para consultar recursos regionales.", "For APKs, use /locale es-EC to inspect regional resources."));
+                        ui.label(self.t("En APK, usa /locale es-EC para consultar recursos regionales. Añade /overlays si guardaste la lista de Android junto al APK como archivo .apk.overlays.", "For APKs, use /locale es-EC to inspect regional resources. Add /overlays if you saved an Android overlay list beside the APK as an .apk.overlays file."));
                         ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
                         ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
                         ui.add_space(10.0);

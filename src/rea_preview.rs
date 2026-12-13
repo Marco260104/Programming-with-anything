@@ -76,6 +76,14 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         }
     }
     if let Some(count) = report["dex_entry_count"].as_u64() { lines.push(format!("DEX · {count}")); }
+    let snapshot = &report["overlay_snapshot"];
+    if let Some(enabled) = snapshot["enabled_highest_first"].as_array() {
+        lines.push(format!("RRO · {} · ↓", snapshot["enabled_count"].as_u64()?));
+        for (i, id) in enabled.iter().take(12).enumerate() {
+            lines.push(format!("{}. {}", i + 1, id.as_str()?));
+        }
+        partial |= enabled.len() > 12 || snapshot["unknown_count"].as_u64().unwrap_or(0) > 0;
+    }
     let mut permissions = std::collections::BTreeSet::new();
     for element in elements.iter().filter(|e| matches!(e["element"].as_str(), Some("uses-permission" | "uses-permission-sdk-23" | "uses-permission-sdk-m"))) {
         if let Some(name) = android_field(element, "name", configured) {

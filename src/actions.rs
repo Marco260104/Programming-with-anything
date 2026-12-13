@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, js_symbol: Option<String> }
+pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, js_symbol: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -364,7 +364,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, js_symbol: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, js_symbol: None };
     if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
         return Some(Action::InspectJavascript(args));
     }
@@ -386,6 +386,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if matches!(ext.as_str(), "apk" | "dex") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
+        args.overlay_snapshot = ext == "apk" && words.clone().any(|w| w == "/overlays");
         let mut locale = words.clone();
         if ext == "apk" && locale.any(|word| word == "/locale") {
             args.resource_config_hex = Some(rea_locale(locale.next()?)?);
@@ -649,6 +650,9 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 (None, None, None) if args.dex_entry.is_none() => None,
                 _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
             };
+            if args.overlay_snapshot && (method.is_some() || !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("apk"))) {
+                return Err("Overlay snapshots require an APK manifest inspection.".into());
+            }
             if path.extension().is_some_and(|s| s.eq_ignore_ascii_case("desktop")) {
                 if method.is_some() || args.code_address.is_some() || args.resource_config_hex.is_some() || !paths.is_empty() || args.resource_package_map.is_some() {
                     return Err("Desktop entries do not support binary options.".into());
@@ -661,14 +665,15 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
                 }
                 return mac_bundle::inspect(&workspace, bundle);
             }
-            crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, method.map(|index| (index, args.dex_entry.as_deref())))
+            let output = crate::rea::inspect_with_options(&path, &workspace.display(&path), args.resource_config_hex.as_deref(), &paths, args.resource_package_map.as_deref().unwrap_or(&[]), args.code_address, method.map(|index| (index, args.dex_entry.as_deref())))?;
+            if args.overlay_snapshot { overlay_snapshot::attach(&workspace, &path, output) } else { Ok(output) }
         },
         Action::SearchBinaryStrings(args) => {
             let path = workspace.resolve(&args.path)?;
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
+            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
             js_modules::annotate(&workspace, &path, output)
@@ -792,6 +797,8 @@ fn exec_command(workspace: &Workspace, args: &ExecArgs) -> ToolResult<String> {
 mod js_modules;
 #[path = "rea_mac_bundle.rs"]
 mod mac_bundle;
+#[path = "rea_overlay_snapshot.rs"]
+mod overlay_snapshot;
 #[path = "rea_desktop_entry.rs"]
 mod desktop_entry;
 

@@ -1116,6 +1116,31 @@ mod tests {
     }
 
     #[test]
+    fn apk_chat_uses_only_matching_overlay_snapshot_when_requested() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = sample_zip(&[("AndroidManifest.xml",super::super::manifest::sample_manifest())]);
+        std::fs::write(dir.path().join("My Notes.apk"),zip).unwrap();
+        let run = |suffix: &str| {
+            let request = format!(r#"@rea "/workspace/My Notes.apk" {suffix}"#);
+            let action = crate::actions::rea_initial_action(&request).unwrap();
+            crate::flow::run_step(dir.path(),&action)
+        };
+        assert!(!run("/overlays").0);
+        let path = dir.path().join("My Notes.apk.overlays");
+        std::fs::write(&path,"other\n[x] private.name\n\norg.example\r\n[x] base\r\n[ ] disabled\r\n--- unknown\r\n[x] notes:theme\n").unwrap();
+        assert!(!run("").1.contains("overlay_snapshot"));
+        let (ok,output) = run("/overlays");
+        assert!(ok && !output.contains("private.name"),"{output}");
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["overlay_snapshot"]["enabled_highest_first"],json!(["notes:theme","base"]));
+        assert_eq!(report["overlay_snapshot"]["disabled_count"],1);
+        let view = crate::rea::method_view::preview("inspect_binary",&output).unwrap();
+        assert!(view.partial && view.text.contains("1. notes:theme"));
+        std::fs::write(path,"org.unrelated\n[x] base").unwrap();
+        assert!(!run("/overlays").0);
+    }
+
+    #[test]
     fn apk_chat_resolves_compact_entries_in_sparse_and_offset16_tables() {
         let project = tempfile::tempdir().unwrap();
         for (flags, index) in [(1u8, 0xfffeu32), (2, 0)] {
