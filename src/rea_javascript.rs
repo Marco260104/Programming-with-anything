@@ -10,6 +10,53 @@ const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const MAX_ITEMS: usize = 40;
 const MAX_LINE_CHARS: usize = 300;
 
+fn package_entries(manifest: &Value) -> (Vec<Value>, bool) {
+    let mut entries = Vec::new();
+    let mut pending = Vec::new();
+    for field in ["main", "module", "browser", "react-native", "bin", "exports"] {
+        if let Some(value) = manifest.get(field) {
+            if field == "browser" && !value.is_string() { continue; }
+            pending.push((field.to_owned(), value));
+        }
+    }
+    let mut cursor = 0;
+    let mut truncated = false;
+    while cursor < pending.len() {
+        if entries.len() == MAX_ITEMS { truncated = true; break; }
+        let (field, value) = pending[cursor].clone();
+        cursor += 1;
+        if let Some(name) = value.as_str() {
+            if name.is_empty() || name.starts_with('/') || name.contains('*') { continue; }
+            if name.len() > MAX_LINE_CHARS { truncated = true; continue; }
+            if field.starts_with("exports") && !name.starts_with("./") { continue; }
+            let path = if name.starts_with("./") || name.starts_with("../") {
+                name.to_owned()
+            } else { format!("./{name}") };
+            entries.push(json!({"kind":"package_entry","field":field,"name":path}));
+        } else if field.starts_with("exports") || field == "bin" {
+            let mut add = |key: &str, child| {
+                if pending.len() >= 128 { truncated = true; return false; }
+                if key.len() > 80 || field.len() > 128 || key.chars().any(char::is_control) {
+                    truncated = true;
+                    return true;
+                }
+                pending.push((format!("{field} / {key}"), child));
+                true
+            };
+            if let Some(map) = value.as_object() {
+                for (key, child) in map {
+                    if !add(key, child) { break; }
+                }
+            } else if let Some(list) = value.as_array() {
+                for (i, child) in list.iter().enumerate() {
+                    if !add(&i.to_string(), child) { break; }
+                }
+            }
+        }
+    }
+    (entries, truncated)
+}
+
 pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
     if content.len() > 128 * 1024 || (!content.contains("\"local_candidate\"") && !content.contains("\"js_symbol\"") && !content.contains("\"next_page\"")) { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
@@ -24,7 +71,10 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
             }
             return Some(crate::actions::MethodChoice {
                 kind: "module",
-                label: format!("{} · L{}", target.trim_start_matches("/workspace/"), item["line"].as_u64()?),
+                label: match item["field"].as_str() {
+                    Some(field) => format!("{field} · {}", target.trim_start_matches("/workspace/")),
+                    None => format!("{} · L{}", target.trim_start_matches("/workspace/"), item["line"].as_u64()?),
+                },
                 command: format!("@rea \"{target}\" "),
             });
         }
@@ -128,7 +178,10 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         }
         result["dependencies"] = json!(dependencies);
         result["dependency_count"] = json!(count);
-        result["truncated"] = json!(count > MAX_ITEMS);
+        let (entries, limited) = package_entries(&manifest);
+        result["candidates"] = Value::Array(entries);
+        result["entries_truncated"] = json!(limited);
+        result["truncated"] = json!(limited || count > MAX_ITEMS);
     } else {
         let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         if !["js", "mjs", "cjs", "jsx", "ts", "tsx"]
@@ -377,6 +430,36 @@ function main() { return require("notes"); }"#;
             assert_eq!(link.kind, "module");
             assert!(run(&link.command)[0].label.starts_with("save"));
         }
+    }
+
+    #[test]
+    fn opens_manifest_entries_from_chat_without_running_scripts() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("app")).unwrap();
+        for name in ["index.js", "lib.mjs", "my tool.cjs", "view.ts"] {
+            std::fs::write(root.join("app").join(name), "export function notes() {}").unwrap();
+        }
+        std::fs::write(root.join("app/package.json"), r#"{
+            "main":"index.js", "module":"./lib.mjs", "bin":{"notes":"my tool.cjs"},
+            "exports":{".":{"import":["./missing.js","./view.ts"]},"./other":"../../outside.js"},
+            "scripts":{"start":"index.js"}
+        }"#).unwrap();
+        let run = |command: &str| {
+            let action = crate::actions::rea_initial_action(command).unwrap();
+            let (ok, output) = crate::flow::run_step(root, &action);
+            assert!(ok, "{output}");
+            choices(&output)
+        };
+        let links = run("@rea /workspace/app/package.json");
+        assert_eq!(links.len(), 4);
+        assert!(links.iter().any(|link| link.label.contains("exports / . / import / 1")));
+        for link in links {
+            assert!(run(&link.command)[0].label.starts_with("notes"));
+        }
+        let (items, limited) = package_entries(&json!({"exports":vec!["./index.js"; 200]}));
+        assert!(limited);
+        assert_eq!(items.len(), MAX_ITEMS);
     }
 
     #[test]

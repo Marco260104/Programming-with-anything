@@ -61,7 +61,7 @@ pub(super) fn annotate(
     for item in report["candidates"].as_array_mut().into_iter().flatten() {
         if !matches!(
             item["kind"].as_str(),
-            Some("import" | "dynamic_import" | "require" | "reexport")
+            Some("package_entry" | "import" | "dynamic_import" | "require" | "reexport")
         ) || item["name_truncated"] == true
         {
             continue;

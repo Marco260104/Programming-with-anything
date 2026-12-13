@@ -349,6 +349,9 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
     let mut args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, js_symbol: None };
+    if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
+        return Some(Action::InspectJavascript(args));
+    }
     if matches!(ext.as_str(), "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
