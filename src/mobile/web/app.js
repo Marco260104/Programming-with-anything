@@ -51,6 +51,10 @@
     reaFormat: ['Filtrar por plataforma', 'Filter by platform'],
     reaNoMatch: ['Sin coincidencias. Cambia el filtro o la búsqueda.', 'No matches. Change the filter or search.'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
+    reaListMethods: ["Métodos", "Methods"],
+    reaListMethodsPrompt: ["Sustituye * por un nombre para filtrar.", "Replace * with a name to filter."],
+    reaOverlayList: ["Overlays", "Overlays"],
+    reaOverlayListPrompt: ["Requiere el archivo .apk.overlays junto al APK.", "Requires the .apk.overlays file next to the APK."],
     reaSummary: ["Resumen", "Overview"],
     reaSummaryPrompt: ["Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses."],
     reaEntry: ["Inicio", "Startup"],
@@ -1240,12 +1244,18 @@
     row.hidden = !/^@rea +"\/workspace\/[^"\r\n]+"$/.test(input.value.trim());
     row.replaceChildren();
     if (row.hidden) return;
-    for (const key of ['reaSummary', 'reaEntry', 'reaStorage']) {
+    const options = [];
+    const target = input.value.trimEnd();
+    if (/\.(apk|dex)"$/i.test(target)) options.push(['reaListMethods', '/method *']);
+    if (/\.apk"$/i.test(target)) options.push(['reaOverlayList', '/overlays']);
+    options.push(['reaSummary'], ['reaEntry'], ['reaStorage']);
+    for (const [key, command] of options) {
       const option = el('button', 'chip', t(key));
       option.type = 'button';
       option.title = t(key + 'Prompt');
       option.addEventListener('click', () => {
-        input.value = input.value.trimEnd() + ' ' + option.title;
+        input.value = input.value.trimEnd() + ' ' + (command || option.title);
+        if (command) toast(option.title);
         autosize();
         input.focus();
       });

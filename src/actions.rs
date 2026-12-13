@@ -314,6 +314,16 @@ pub fn rea_target_only(draft: &str) -> bool {
     path.starts_with("/workspace/") && path.len() > "/workspace/".len() && !path.contains(['"', '\r', '\n'])
 }
 
+pub fn rea_shortcuts(draft: &str) -> &'static [&'static str] {
+    if !rea_target_only(draft) { return &[]; }
+    let path = draft.trim_end().trim_end_matches('"');
+    match Path::new(path).extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("apk") => &["/method *", "/overlays"],
+        Some(ext) if ext.eq_ignore_ascii_case("dex") => &["/method *"],
+        _ => &[],
+    }
+}
+
 pub fn rea_insert_target(draft: &str, path: &str) -> String {
     if crate::exchange::mentions_rea(draft) {
         let pattern = rea_path_pattern();
@@ -1821,6 +1831,25 @@ mod tests {
 
     fn action(name: &str, arguments: Value) -> Action {
         decode_action(name, arguments).unwrap()
+    }
+
+    #[test]
+    fn android_shortcuts_generate_valid_actions_for_selected_files() {
+        for name in ["My Notes.APK", "classes.Dex"] {
+            let path = format!("/workspace/{name}");
+            let draft = rea_insert_target("", &path);
+            let shortcuts = rea_shortcuts(&draft);
+            assert_eq!(shortcuts.len(), if name.ends_with("APK") { 2 } else { 1 });
+            for command in shortcuts {
+                let request = format!("{draft} {command}");
+                assert!(rea_shortcuts(&request).is_empty());
+                let Some(Action::InspectBinary(args)) = rea_initial_action(&request) else { panic!("missing action") };
+                assert_eq!(args.path, path);
+                assert_eq!(args.overlay_snapshot, *command == "/overlays");
+                assert_eq!(args.dex_method_query.as_deref(), (*command == "/method *").then_some("*"));
+            }
+        }
+        assert!(rea_shortcuts(r#"@rea "/workspace/my.apk/Notes.exe""#).is_empty());
     }
 
     #[test]

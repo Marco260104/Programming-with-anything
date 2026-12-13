@@ -1572,6 +1572,17 @@ impl App {
                             ];
                             ui.horizontal_wrapped(|ui| {
                                 ui.add_space(10.0);
+                                for &command in crate::actions::rea_shortcuts(&self.composer) {
+                                    let (label, hint) = match command {
+                                        "/method *" => (self.t("Métodos", "Methods"), self.t("Listar métodos DEX. Sustituye * por un nombre para filtrar.", "List DEX methods. Replace * with a name to filter.")),
+                                        "/overlays" => ("Overlays", self.t("Requiere el archivo .apk.overlays junto al APK.", "Requires the .apk.overlays file next to the APK.")),
+                                        _ => continue,
+                                    };
+                                    if ui.button(label).on_hover_text(hint).clicked() {
+                                        self.composer = format!("{} {command}", self.composer.trim_end());
+                                        self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                    }
+                                }
                                 for (label, prompt) in suggestions {
                                     if ui.button(label).on_hover_text(prompt).clicked() {
                                         self.composer = format!("{} {prompt}", self.composer.trim_end());
