@@ -1106,7 +1106,7 @@ impl App {
                         let mut targets = Vec::new();
                         if let Some(view) = preview {
                             targets = view.targets;
-                            let kind = if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
+                            let kind = if view.source { self.t("Código fuente", "Source code") } else if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
                                 else { self.t("Instrucciones DEX", "DEX instructions") };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
                             if let Some(code) = view.register_code {
@@ -1141,7 +1141,7 @@ impl App {
                             });
                         choices.append(&mut targets);
                         if !choices.is_empty() {
-                            ui.label(if native { self.t("Explorar direcciones", "Explore addresses") }
+                            ui.label(if name == "inspect_javascript" { self.t("Elige una declaración", "Choose a declaration") } else if native { self.t("Explorar direcciones", "Explore addresses") }
                                 else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
                             egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
                                 for choice in choices {

@@ -6,6 +6,7 @@ pub struct Preview {
     pub title: String,
     pub text: String,
     pub pseudo: bool,
+    pub source: bool,
     pub native: bool,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
@@ -13,6 +14,16 @@ pub struct Preview {
 }
 
 pub fn preview(name: &str, content: &str) -> Option<Preview> {
+    if name == "inspect_javascript" && content.len() <= 65536 && content.contains("\"source_excerpt\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        let item = &report["symbol"];
+        let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(80).collect();
+        let file = report["path"].as_str()?.rsplit('/').next()?;
+        let title = format!("{file} · {name} · L{}", item["line"].as_u64()?);
+        return Some(Preview { title, text:report["source_excerpt"].as_str()?.to_owned(),
+            pseudo:false, source:true, native:false, register_code:None, targets:Vec::new(),
+            partial:report["truncated"] == true });
+    }
     if name != "inspect_binary" {
         return None;
     }
@@ -68,6 +79,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         title,
         text,
         pseudo,
+        source: false,
         native: false,
         register_code: None,
         targets: Vec::new(),
@@ -159,6 +171,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         title,
         text: lines.join("\n"),
         pseudo: false,
+        source: false,
         native: true,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;

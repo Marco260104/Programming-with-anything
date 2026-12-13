@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String> }
+pub struct InspectBinaryArgs { path: String, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, js_symbol: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -348,7 +348,14 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, js_symbol: None };
+    if matches!(ext.as_str(), "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
+        let message = paths.replace_all(request, " ");
+        let mut words = message.split_whitespace();
+        if words.any(|word| word == "/js") {
+            args.js_symbol = Some(words.next()?.to_owned());
+        }
+    }
     if !matches!(ext.as_str(), "apk" | "dex" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
@@ -466,6 +473,9 @@ fn valid_dex_entry(entry: &str) -> bool {
 }
 
 pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
+    if name == "inspect_javascript" {
+        return crate::rea::javascript::choices(content);
+    }
     if name != "inspect_binary" { return Vec::new(); }
     if !content.contains("\"dex_method_query\"") {
         return initial_method_choices(content);
@@ -573,6 +583,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::Read(args) => read_paths(&workspace, args),
         Action::Find(args) => find(&workspace, args),
         Action::InspectBinary(args) => {
+            if args.js_symbol.is_some() { return Err("js_symbol requires inspect_javascript".into()); }
             let path = workspace.resolve(&args.path)?;
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
@@ -594,7 +605,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::InspectJavascript(args) => {
             if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
-            crate::rea::javascript::inspect(&path, &workspace.display(&path))
+            crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())
         },
         Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
         Action::ExecCommand(args) => exec_command(&workspace, args),

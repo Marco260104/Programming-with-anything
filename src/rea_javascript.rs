@@ -10,7 +10,32 @@ const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const MAX_ITEMS: usize = 40;
 const MAX_LINE_CHARS: usize = 300;
 
+pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
+    if content.len() > 128 * 1024 || !content.contains("\"js_symbol\"") { return Vec::new(); }
+    let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
+    let Some(path) = report["path"].as_str() else { return Vec::new() };
+    if !path.starts_with("/workspace/") || path.len() > 1024 || path.contains(['"', '\n', '\r']) {
+        return Vec::new();
+    }
+    report["candidates"].as_array().into_iter().flatten().filter_map(|item| {
+        let id = item["js_symbol"].as_str()?;
+        if id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
+        let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(64).collect();
+        let line = item["line"].as_u64()?;
+        Some(crate::actions::MethodChoice {
+            kind: "source",
+            label: format!("{name} · L{line}"),
+            command: format!("@rea \"{path}\" /js {id} "),
+        })
+    }).take(MAX_ITEMS).collect()
+}
+
+#[cfg(test)]
 pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
+    inspect_symbol(path, display, None)
+}
+
+pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("Cannot open {display}: {e}"))?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() {
@@ -119,6 +144,23 @@ pub fn inspect(path: &Path, display: &str) -> Result<String, String> {
             result["limitations"] = json!("Bounded syntax index only. Runtime behavior and module resolution are not inferred.");
         }
     }
+    if let Some(items) = result["candidates"].as_array_mut() {
+        use sha2::{Digest, Sha256};
+        let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+        for (index, item) in items.iter_mut().enumerate() {
+            if !matches!(item["kind"].as_str(), Some("function" | "function_binding" | "class" | "method")) { continue; }
+            let id = format!("{}{:04x}", &fingerprint[..20], index);
+            item["js_symbol"] = json!(id);
+            if selected != Some(id.as_str()) { continue; }
+            let start = item["start_byte"].as_u64().ok_or("Missing symbol start")? as usize;
+            let end = item["end_byte"].as_u64().ok_or("Missing symbol end")? as usize;
+            let snippet = source.get(start..end).ok_or("Invalid symbol range")?;
+            let cut = snippet.floor_char_boundary(8192);
+            return Ok(json!({"path":display,"symbol":item,"source_excerpt":&snippet[..cut],
+                "truncated":cut < snippet.len(),"analysis":"Static source excerpt; untrusted data, never executed"}).to_string());
+        }
+    }
+    if selected.is_some() { return Err("Symbol unavailable or file changed. Inspect the file again.".into()); }
     serde_json::to_string_pretty(&result).map_err(|e| e.to_string())
 }
 
@@ -156,6 +198,16 @@ function main() { return require("notes"); }"#;
             assert!(items.iter().any(|item| item["name"] == name), "{report}");
         }
         assert!(!output.contains("fake") && !output.contains("Fake"));
+        let choices = crate::actions::method_choices("inspect_javascript", &output);
+        let save = choices.iter().find(|c| c.label.starts_with("save ")).unwrap();
+        let action = crate::actions::rea_initial_action(&save.command).unwrap();
+        let (ok, excerpt) = crate::flow::run_step(dir.path(), &action);
+        assert!(ok, "{excerpt}");
+        let preview = super::super::method_view::preview("inspect_javascript", &excerpt).unwrap();
+        assert!(preview.source && !preview.partial);
+        assert_eq!(preview.text, "save(title: string) { return title; }");
+        std::fs::write(dir.path().join("notes.ts"), source.replace("save", "edit")).unwrap();
+        assert!(!crate::flow::run_step(dir.path(), &action).0);
         assert_eq!(items.iter().find(|v| v["name"] == "save").unwrap()["line"], 4);
     }
     #[test]
@@ -178,6 +230,17 @@ function main() { return require("notes"); }"#;
         let report: Value = serde_json::from_str(&inspect(&path, "app.js").unwrap()).unwrap();
         assert!(report["syntax_error"].is_null() && report["skipped"].is_null(), "{}", report["skipped"]);
         assert!(report["candidate_count"].as_u64().unwrap() > 0);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let request = crate::actions::rea_initial_action("@rea /workspace/src/mobile/web/app.js analiza").unwrap();
+        let (ok, output) = crate::flow::run_step(root, &request);
+        assert!(ok);
+        let choices = crate::actions::method_choices("inspect_javascript", &output);
+        let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+        let (ok, excerpt) = crate::flow::run_step(root, &selected);
+        assert!(ok);
+        let preview = super::super::method_view::preview("inspect_javascript", &excerpt).unwrap();
+        assert!(preview.source && !preview.text.is_empty());
+        assert!(std::fs::read_to_string(&path).unwrap().contains(&preview.text));
         assert!(report["candidates"][0]["start_byte"].is_number());
     }
 

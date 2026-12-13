@@ -12,6 +12,8 @@
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
+    reaSource: ['Código fuente', 'Source code'],
+    reaDeclarations: ['Elige una declaración', 'Choose a declaration'],
     reaAssembly: ['Ensamblador', 'Assembly'],
     reaAddresses: ['Explorar direcciones', 'Explore addresses'],
     reaPseudo: ['Pseudocódigo', 'Pseudocode'],
@@ -886,7 +888,7 @@
           const view = m.method_view;
           const panel = el('section', 'rea-preview');
           const row = el('div', 'rea-preview-head');
-          const kind = t(view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
+          const kind = t(view.source ? 'reaSource' : view.native ? 'reaAssembly' : view.pseudo ? 'reaPseudo' : 'reaInstructions');
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));
@@ -908,7 +910,7 @@
         const methods = m.method_view?.native ? m.method_view.targets : m.methods;
         if (methods?.length) {
           const choices = el('div', 'rea-files');
-          choices.append(el('div', 'muted', t(m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
+          choices.append(el('div', 'muted', t(m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
             const prefix = method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
             const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
