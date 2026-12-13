@@ -88,6 +88,10 @@ fn follows_macos_bundle_from_chat_and_handles_missing_files() {
     let xml = r#"<plist version="1.0"><dict>
         <key>CFBundleExecutable</key><string>Notes Core</string>
         <key>CFBundleName</key><string>Notas</string>
+        <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+        <key>CFBundleURLTypes</key><array><dict>
+          <key>CFBundleURLSchemes</key><array><string>notes-mac</string></array>
+        </dict></array>
         <key>LSMinimumSystemVersion</key><string>13.1</string></dict></plist>"#;
     std::fs::write(&info, xml).unwrap();
     let run = |s: &str| {
@@ -108,6 +112,8 @@ fn follows_macos_bundle_from_chat_and_handles_missing_files() {
     );
     let view = crate::rea::method_view::preview("inspect_binary", &report).unwrap();
     assert!(view.title.contains("macOS · Notas") && view.text.contains("macOS ≥ 13.1"));
+    assert!(view.text.contains("CFBundleSupportedPlatforms · MacOSX"));
+    assert!(view.text.contains("CFBundleURLSchemes · notes-mac"));
     let options = super::method_choices("inspect_binary", &report);
     let (ok, result) = run(&options[0].command);
     assert!(ok && result.contains("Mach-O"), "{result}");

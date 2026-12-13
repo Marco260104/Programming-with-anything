@@ -361,6 +361,9 @@ fn zip_directory(file: &mut File, size: u64) -> Result<(u16, u32, Vec<u8>), Stri
     Ok((count, central_offset, directory))
 }
 
+#[path = "rea_bundle_arrays.rs"]
+mod bundle_arrays;
+
 pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     use plist::stream::{Event, Reader};
     let mut events = Reader::new(std::io::Cursor::new(bytes));
@@ -369,6 +372,7 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     }
     let mut fields = json!({});
     let mut usage = Vec::new();
+    let mut arrays = bundle_arrays::Declarations::default();
     let mut key = None;
     let mut depth = 1usize;
     let mut seen = std::collections::HashSet::new();
@@ -376,7 +380,9 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
         if index >= 8192 || depth > 32 || depth == 0 {
             return Err("Unexpected or excessive Info.plist content".into());
         }
-        match event.map_err(|e| e.to_string())? {
+        let event = event.map_err(|e| e.to_string())?;
+        arrays.observe(depth, key.as_deref(), &event);
+        match event {
             Event::EndCollection => depth -= 1,
             Event::StartDictionary(_) | Event::StartArray(_) => {
                 if depth == 1 && key.take().is_none() { return Err("Invalid plist key".into()); }
@@ -413,6 +419,7 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
         }
     }
     if depth != 0 || key.is_some() { return Err("Incomplete Info.plist".into()); }
+    arrays.attach(&mut fields);
     usage.sort_unstable();
     fields["usage_keys"] = json!(usage);
     let exe = fields["CFBundleExecutable"].as_str().ok_or("Missing CFBundleExecutable")?;
@@ -1184,9 +1191,36 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn bundle_declarations_ignore_unrelated_keys_and_bound_arrays() {
+        let modes = (0..18).map(|n| format!("<string>mode{n}</string>")).collect::<String>();
+        let xml = format!(r#"<plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Notes</string>
+            <key>CFBundleURLSchemes</key><array><string>wrong-root</string></array>
+            <key>CFBundleURLTypes</key><array><dict>
+              <key>unrelated</key><dict><key>CFBundleURLSchemes</key><array><string>nested</string></array></dict>
+              <key>CFBundleURLSchemes</key><array>
+                <string>1invalid</string><string>not a scheme</string><string>app+notes</string>
+              </array>
+            </dict></array>
+            <key>UIBackgroundModes</key><array>{modes}</array>
+        </dict></plist>"#);
+        let fields = bundle_metadata(xml.as_bytes()).unwrap();
+        assert_eq!(fields["CFBundleURLSchemes"], json!(["app+notes"]));
+        assert_eq!(fields["UIBackgroundModes"].as_array().unwrap().len(), 16);
+        assert_eq!(fields["declarations_partial"], true);
+    }
+
+    #[test]
     fn ipa_prioritizes_declared_executable_in_xml_and_binary() {
         let xml = br#"<?xml version="1.0"?><plist version="1.0"><dict>
             <key>nested</key><dict><key>CFBundleExecutable</key><string>wrong</string></dict>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+            <key>UIBackgroundModes</key><array><string>fetch</string><string>audio</string></array>
+            <key>CFBundleURLTypes</key><array>
+              <dict><key>CFBundleURLName</key><string>Ignored</string>
+                <key>CFBundleURLSchemes</key><array><string>notes</string><string>NOTES</string></array></dict>
+              <dict><key>CFBundleURLSchemes</key><array><string>notes.sync</string></array></dict>
+            </array>
             <key>CFBundleDisplayName</key><string>My Notes</string>
             <key>CFBundleShortVersionString</key><string>1.4</string>
             <key>CFBundleVersion</key><string>42</string>
@@ -1211,6 +1245,11 @@ pub(crate) mod tests {
             assert!(preview.kind == crate::rea::method_view::PreviewKind::Bundle && preview.title.contains("My Notes"));
             assert!(preview.text.contains("1.4 (42)") && preview.text.contains("iOS ≥ 16.0"));
             assert!(preview.text.contains("NSCameraUsageDescription"));
+            assert_eq!(result["metadata"]["A.app"]["CFBundleURLSchemes"], json!(["notes", "notes.sync"]));
+            assert!(preview.text.contains("CFBundleSupportedPlatforms · iPhoneOS"));
+            assert!(preview.text.contains("UIBackgroundModes · fetch, audio"));
+            assert!(preview.text.contains("CFBundleURLSchemes · notes, notes.sync"));
+            assert!(!output.contains("Ignored"));
             assert!(!output.contains("attach a photo"));
             assert_eq!(result["candidates"][0]["path"], "Payload/A.app/Notes.Core");
         }

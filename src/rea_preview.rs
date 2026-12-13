@@ -236,7 +236,15 @@ fn apple_preview(report: &Value) -> Option<Preview> {
             if let Some(os) = get("LSMinimumSystemVersion") { lines.push(format!("macOS ≥ {os}")); }
         } else if let Some(os) = get("MinimumOSVersion") { lines.push(format!("iOS ≥ {os}")); }
         if let Some(exe) = get("CFBundleExecutable") { lines.push(format!("CFBundleExecutable · {exe}")); }
-        partial |= fields["present"] != true || fields["usage_keys_truncated"] == true;
+        partial |= fields["present"] != true || fields["usage_keys_truncated"] == true
+            || fields["declarations_partial"] == true;
+        for key in ["CFBundleSupportedPlatforms", "UIBackgroundModes", "CFBundleURLSchemes"] {
+            if let Some(items) = fields[key].as_array() {
+                let values = items.iter().take(8).filter_map(Value::as_str).collect::<Vec<_>>();
+                partial |= items.len() > values.len();
+                lines.push(format!("{key} · {}", values.join(", ")));
+            }
+        }
         for key in fields["usage_keys"].as_array().into_iter().flatten().take(32).filter_map(Value::as_str) {
             lines.push(format!("• {key}"));
         }
