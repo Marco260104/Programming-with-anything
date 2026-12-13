@@ -1116,6 +1116,33 @@ mod tests {
     }
 
     #[test]
+    fn apk_chat_resolves_compact_entries_in_sparse_and_offset16_tables() {
+        let project = tempfile::tempdir().unwrap();
+        for (flags, index) in [(1u8, 0xfffeu32), (2, 0)] {
+            let mut manifest = super::super::manifest::sample_manifest();
+            let len = manifest.len();
+            manifest[len - 12..len - 8].copy_from_slice(&u32::MAX.to_le_bytes());
+            manifest[len - 5] = 1;
+            manifest[len - 4..].copy_from_slice(&(0x7f010000 | index).to_le_bytes());
+            let mut table = super::super::resources::sample_table();
+            let start = table.len() - 44;
+            let ty = &mut table[start..];
+            ty[9] = flags;
+            ty[24..26].copy_from_slice(&(index as u16).to_le_bytes());
+            ty[28..36].copy_from_slice(&[0, 0, 8, 3, 0, 0, 0, 0]);
+            let zip = sample_zip(&[("AndroidManifest.xml", manifest), ("resources.arsc", table)]);
+            std::fs::write(project.path().join("Notes.apk"), zip).unwrap();
+            let action = crate::actions::rea_initial_action("@rea /workspace/Notes.apk /locale es-EC").unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            let report: Value = serde_json::from_str(&output).unwrap();
+            assert_eq!(report["manifest"]["elements"][0]["resource_references"][0]["selected_value"], "Demo");
+            let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+            assert_eq!(card.title, "APK · Demo");
+        }
+    }
+
+    #[test]
     fn apk_analyzes_multiple_compressed_dex_and_resolves_manifest_resource() {
         let mut manifest = super::super::manifest::sample_manifest();
         let len = manifest.len();

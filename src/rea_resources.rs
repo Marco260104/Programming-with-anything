@@ -35,6 +35,66 @@ fn chunk(b: &[u8], at: usize) -> Result<(u16, usize, usize), String> {
     Ok((kind, header, size))
 }
 
+struct EntryIndex<'a> {
+    bytes: &'a [u8],
+    flags: u8,
+}
+
+impl<'a> EntryIndex<'a> {
+    fn new(ty: &'a [u8], header: usize, start: usize, count: usize, flags: u8) -> Result<Self, String> {
+        let width = match flags {
+            0 | 1 => 4,
+            2 => 2,
+            _ => return Err("Unsupported resource index flags".into()),
+        };
+        if count > 65536 || start > ty.len() || start < header || count * width > start - header {
+            return Err("Invalid resource entry offsets".into());
+        }
+        let bytes = &ty[header..header + count * width];
+        if flags == 1 {
+            let mut previous = None;
+            for pair in bytes.chunks_exact(4) {
+                let id = u16_at(pair, 0)?;
+                if previous.is_some_and(|prev| id <= prev) {
+                    return Err("Unsorted or duplicate sparse resource index".into());
+                }
+                previous = Some(id);
+            }
+        }
+        Ok(Self { bytes, flags })
+    }
+
+    fn offset(&self, id: u16) -> Result<Option<usize>, String> {
+        let index = usize::from(id);
+        match self.flags {
+            1 => {
+                let mut low = 0;
+                let mut high = self.bytes.len() / 4;
+                while low < high {
+                    let mid = low + (high - low) / 2;
+                    match u16_at(self.bytes, mid * 4)?.cmp(&id) {
+                        std::cmp::Ordering::Less => low = mid + 1,
+                        std::cmp::Ordering::Greater => high = mid,
+                        std::cmp::Ordering::Equal => {
+                            return Ok(Some(usize::from(u16_at(self.bytes, mid * 4 + 2)?) * 4));
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            2 if index < self.bytes.len() / 2 => {
+                let offset = u16_at(self.bytes, index * 2)?;
+                Ok((offset != u16::MAX).then_some(usize::from(offset) * 4))
+            }
+            0 if index < self.bytes.len() / 4 => {
+                let offset = u32_at(self.bytes, index * 4)?;
+                Ok((offset != u32::MAX).then_some(offset as usize))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
 fn resource_value(
     bytes: &[u8],
     at: usize,
@@ -48,6 +108,17 @@ fn resource_value(
     }
     let kind = *bytes.get(at + 3).ok_or("Truncated resource value")?;
     let data = u32_at(bytes, at + 4)?;
+    decode_value(kind, data, strings, wanted, table, remaps)
+}
+
+fn decode_value(
+    kind: u8,
+    data: u32,
+    strings: &[String],
+    wanted: &mut HashSet<u32>,
+    table: usize,
+    remaps: &[PackageRemap],
+) -> Result<Value, String> {
     Ok(match kind {
         1 => {
             if wanted.len() < 512 {
@@ -270,34 +341,24 @@ pub fn resolve_tables_mapped(
                                 return Err("Invalid resource configuration".into());
                             }
                             let default_config = ty[24..20 + config_size].iter().all(|&x| x == 0);
-                            if flags == 0 && type_id <= 255 {
-                                if count > 65536
-                                    || child_head
-                                        .checked_add(count * 4)
-                                        .is_none_or(|x| x > ty.len())
-                                    || start > ty.len()
-                                    || start < child_head + count * 4
-                                {
-                                    return Err("Invalid resource entry offsets".into());
-                                }
+                            if type_id <= 255 {
+                                let offsets = EntryIndex::new(ty, child_head, start, count, flags)?;
                                 let requested: Vec<u32> = wanted.iter().copied().collect();
                                 for id in requested {
                                     if id >> 24 != package_id || (id >> 16) & 255 != type_id {
                                         continue;
                                     }
-                                    let index = (id & 0xffff) as usize;
-                                    if index >= count {
-                                        continue;
+                                    let Some(offset) = offsets.offset(id as u16)? else { continue };
+                                    let entry = start.checked_add(offset).ok_or("Resource offset overflow")?;
+                                    if entry.checked_add(8).is_none_or(|end| end > ty.len()) {
+                                        return Err("Truncated resource entry".into());
                                     }
-                                    let offset = u32_at(ty, child_head + index * 4)?;
-                                    if offset == u32::MAX {
-                                        continue;
-                                    }
-                                    let entry = start
-                                        .checked_add(offset as usize)
-                                        .ok_or("Resource offset overflow")?;
-                                    let entry_size = u16_at(ty, entry)? as usize;
                                     let entry_flags = u16_at(ty, entry + 2)?;
+                                    let compact = entry_flags & 8 != 0;
+                                    if compact && entry_flags & 1 != 0 {
+                                        return Err("Compact entries cannot contain complex resources".into());
+                                    }
+                                    let entry_size = if compact { 8 } else { usize::from(u16_at(ty, entry)?) };
                                     if entry_size < 8 {
                                         return Err("Invalid resource entry".into());
                                     }
@@ -308,7 +369,10 @@ pub fn resolve_tables_mapped(
                                     if processed_items > 8192 {
                                         return Err("Resource inspection budget exceeded".into());
                                     }
-                                    let value = if entry_flags & 1 != 0 {
+                                    let value = if compact {
+                                        decode_value((entry_flags >> 8) as u8, u32_at(ty, entry + 4)?,
+                                            &strings, &mut wanted, table_index, remaps)?
+                                    } else if entry_flags & 1 != 0 {
                                         if entry_size < 16 {
                                             return Err("Invalid complex resource entry".into());
                                         }
@@ -475,7 +539,7 @@ pub fn resolve_tables_mapped(
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language with optional exact two-letter region (no cross-region fallback), grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; idmap, sparse tables and overlay policy are not implemented."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language with optional exact two-letter region (no cross-region fallback), grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; Sparse and 16-bit indices and compact scalar entries are supported. Overlay policy is not applied."});
     Ok(())
 }
 
@@ -770,6 +834,41 @@ mod tests {
                 .contains("ambiguous")
         );
     }
+    #[test]
+    fn sparse_compact_alias_resolves_high_id_without_expanding_gaps() {
+        let mut alias = vec![0, 0, 8, 1];
+        alias.extend(0x7f01fffeu32.to_le_bytes());
+        let mut ty = type_chunk(&[], &[alias, vec![5, 0, 8, 3, 0, 0, 0, 0]]);
+        ty[9] = 1;
+        ty[24..32].copy_from_slice(&[4, 0, 0, 0, 254, 255, 2, 0]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010004"},{"id":"0x7f010005"}]}]});
+        resolve(&table_with_types(&[ty.clone()]), &mut manifest).unwrap();
+        let refs = &manifest["elements"][0]["resource_references"];
+        assert_eq!(refs[0]["resolved_default"], "Demo");
+        assert!(refs[1]["resolved_default"].is_null());
+        ty[28..30].copy_from_slice(&4u16.to_le_bytes());
+        assert!(resolve(&table_with_types(&[ty]), &mut manifest).is_err());
+    }
+
+    #[test]
+    fn offset16_skips_absent_entries_and_checks_compact_bounds() {
+        let mut ty = type_chunk(&[], &[scalar(0x10, 5), scalar(0x10, 19)]);
+        ty[9] = 2;
+        ty[24..28].copy_from_slice(&[255, 255, 4, 0]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"},{"id":"0x7f010001"}]}]});
+        resolve(&table_with_types(&[ty.clone()]), &mut manifest).unwrap();
+        let refs = &manifest["elements"][0]["resource_references"];
+        assert!(refs[0]["resolved_default"].is_null());
+        assert_eq!(refs[1]["resolved_default"], 19);
+        ty[26] = 8;
+        assert!(resolve(&table_with_types(&[ty.clone()]), &mut manifest).is_err());
+        ty[26] = 4;
+        ty[50] = 9;
+        assert!(resolve(&table_with_types(&[ty]), &mut manifest).is_err());
+        assert!(EntryIndex::new(&[0; 4], 0, 4, 3, 2).is_err());
+        assert!(EntryIndex::new(&[0; 4], 0, 4, 1, 3).is_err());
+    }
+
     #[test]
     fn exact_region_wins_and_unrelated_resources_keep_their_default() {
         let table = table_with_types(&[
