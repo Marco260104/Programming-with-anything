@@ -201,7 +201,7 @@ pub(super) fn render(table: &Value, code: &[(usize, String)]) -> Option<Vec<Stri
     for (i, (_, line)) in code.iter().enumerate() {
         let boundary = destinations.contains(&(i + 1)) || i + 1 == code.len();
         let terminal = line.starts_with("return") || line.starts_with("throw ");
-        if terminal != boundary || (line.contains("caught_exception") && !destinations.contains(&i))
+        if terminal != boundary || (line.ends_with(" = caught_exception;") && !destinations.contains(&i))
         {
             return None;
         }

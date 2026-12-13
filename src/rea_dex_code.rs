@@ -45,6 +45,34 @@ fn method_name(b: &[u8], header: &[u8], index: u32) -> Result<String, String> {
     super::dex_refs::text(b, header, name_index)
 }
 
+fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
+    let field = super::dex_refs::resolve(bytes, bytes, "field", index.into()).ok()?;
+    let ty = field["type"].as_str()?;
+    let variant = (op - 0x52) % 7;
+    let compatible = match variant {
+        0 => matches!(ty, "I" | "F"),
+        2 => ty.starts_with('[') || (ty.starts_with('L') && ty.ends_with(';')),
+        3 => ty == "Z",
+        4 => ty == "B",
+        5 => ty == "C",
+        6 => ty == "S",
+        _ => false,
+    };
+    if !compatible { return None; }
+    let owner = &field["class"];
+    let name = &field["name"];
+    let (reg, place) = if op <= 0x5f {
+        (a & 15, format!("v{}[{owner}, {name}]", a >> 4))
+    } else {
+        (a, format!("static[{owner}, {name}]"))
+    };
+    if matches!(op, 0x52..=0x58 | 0x60..=0x66) {
+        Some(format!("v{reg} = {place};"))
+    } else {
+        Some(format!("{place} = v{reg};"))
+    }
+}
+
 fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let registers = u16_at(bytes, offset)?;
     let tries = u16_at(bytes, offset + 6)?;
@@ -59,6 +87,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let mut pc = 0usize;
     let mut decoded = Vec::new();
     let mut pseudocode = Vec::new();
+    let mut literal_budget = 4096usize;
     let mut complete = true;
     let mut targets = std::collections::BTreeSet::new();
     let mut starts = std::collections::BTreeSet::new();
@@ -173,16 +202,20 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{dest} = {expr};")),
                 )
             }
-            0x1a if pc + 1 < count => {
-                complete = false;
-                let index = u16_at(bytes, start + (pc + 1) * 2)?;
-                (2, format!("const-string v{a}, string@{index}"), None)
-            }
-            0x1b if pc + 2 < count => {
-                complete = false;
-                let index = u32::from(u16_at(bytes, start + (pc + 1) * 2)?)
-                    | (u32::from(u16_at(bytes, start + (pc + 2) * 2)?) << 16);
-                (3, format!("const-string/jumbo v{a}, string@{index}"), None)
+            0x1a | 0x1b if pc + (if op == 0x1a { 1 } else { 2 }) < count => {
+                let at = start + (pc + 1) * 2;
+                let (width, name, index) = if op == 0x1a {
+                    (2, "const-string", u32::from(u16_at(bytes, at)?))
+                } else {
+                    (3, "const-string/jumbo", u32_at(bytes, at)?)
+                };
+                let line = super::dex_refs::text(bytes, bytes, index).ok()
+                    .filter(|_| u16::from(a) < registers)
+                    .map(|text| format!("v{a} = {};", json!(text)));
+                let line = line.filter(|value| value.len() <= literal_budget);
+                literal_budget -= line.as_ref().map_or(0, String::len);
+                complete &= line.is_some();
+                (width, format!("{name} v{a}, string@{index}"), line)
             }
             0x1c | 0x1f | 0x22 if pc + 1 < count => {
                 complete = false;
@@ -244,7 +277,6 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (1, format!("{name} v{a}"), None)
             }
             0x52..=0x6d if pc + 1 < count => {
-                complete = false;
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 let names = [
                     "iget",
@@ -290,7 +322,11 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     }
                     format!("v{a}")
                 };
-                (2, format!("{name} {operands}, field@{index}"), None)
+                let line = field_statement(bytes, op, a, index);
+                let line = line.filter(|value| value.len() <= literal_budget);
+                literal_budget -= line.as_ref().map_or(0, String::len);
+                complete &= line.is_some();
+                (2, format!("{name} {operands}, field@{index}"), line)
             }
             0x6e..=0x72 if pc + 2 < count => {
                 complete = false;
@@ -719,6 +755,32 @@ mod tests {
         assert_eq!(result["references"][1]["target"]["name"], "save");
         assert_eq!(result["references"][2]["kind"], "field");
         assert!(result["methods"][0]["code"]["pseudocode"].is_null());
+        let mut notes = bytes.clone();
+        notes[268] = 7;
+        for (i, word) in [0x001au16, 2, 0x105b, 0, 0x1054, 0, 0x0011].iter().enumerate() {
+            notes[272 + 2*i..274 + 2*i].copy_from_slice(&word.to_le_bytes());
+        }
+        let statements = instructions(&notes, 256).unwrap();
+        assert_eq!(statements["pseudocode"], json!([
+            r#"v0 = "save";"#, r#"v1["Lpkg/Example;", "save"] = v0;"#,
+            r#"v0 = v1["Lpkg/Example;", "save"];"#, "return v0;"
+        ]));
+        notes[276] = 0x59;
+        assert!(instructions(&notes, 256).unwrap()["pseudocode"].is_null());
+        notes[276..278].copy_from_slice(&[0x69, 0]);
+        notes[280..282].copy_from_slice(&[0x62, 0]);
+        let sample = tempfile::tempdir().unwrap();
+        std::fs::write(sample.path().join("notes.dex"), &notes).unwrap();
+        let request = crate::actions::rea_initial_action("@rea /workspace/notes.dex guardar").unwrap();
+        let (ok, output) = crate::flow::run_step(sample.path(), &request);
+        assert!(ok && output.contains("static[") && output.contains("field@0") && output.contains("string@2"), "{output}");
+        notes[268] = 4;
+        notes[272..280].copy_from_slice(&[0x1b, 0, 2, 0, 0, 0, 0x11, 0]);
+        notes[240..246].copy_from_slice(b"\x04a\"b\n\0");
+        let jumbo = instructions(&notes, 256).unwrap();
+        assert_eq!(jumbo["pseudocode"][0], r#"v0 = "a\"b\n";"#);
+        notes[276] = 1;
+        assert!(instructions(&notes, 256).unwrap()["pseudocode"].is_null());
         let mut guarded = bytes.clone();
         guarded[262] = 1;
         guarded[268] = 7;
