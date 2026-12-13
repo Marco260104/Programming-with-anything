@@ -177,6 +177,22 @@ pub(crate) fn check_chat(root: &std::path::Path, file: &str, expected: &str) {
             focused.len()
         );
         assert!(focused.len() < full.len());
+        let wrapped = crate::actions::format_result("inspect_binary", &full);
+        let original = crate::actions::format_result("read", &full).len() + "inspect_binary".len()
+            - "read".len();
+        let (name, compact) = crate::flow::stored_result(&wrapped).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&full).unwrap(),
+            serde_json::from_str::<Value>(&compact).unwrap()
+        );
+        let before = super::method_view::preview(&name, &full).unwrap();
+        let after = super::method_view::preview(&name, &compact).unwrap();
+        assert_eq!((before.title, before.text), (after.title, after.text));
+        assert!(wrapped.len() < original);
+        println!(
+            "PE result block bytes: original={original} compact={}",
+            wrapped.len()
+        );
     }
     let action = crate::actions::rea_initial_action(&request).unwrap();
     let (ok, output) = crate::flow::run_step(root, &action);

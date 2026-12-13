@@ -322,11 +322,13 @@ pub fn stored_result(content: &str) -> Option<(String, String)> {
         .trim()
         .strip_suffix("```")?
         .trim();
-    let value: serde_json::Value = serde_json::from_str(body).ok()?;
-    Some((
-        value.get("name")?.as_str()?.to_owned(),
-        value.get("content")?.as_str()?.to_owned(),
-    ))
+    #[derive(serde::Deserialize)]
+    struct StoredResult {
+        name: String,
+        content: String,
+    }
+    let result: StoredResult = serde_json::from_str(body).ok()?;
+    Some((result.name, result.content))
 }
 
 #[cfg(test)]
@@ -391,6 +393,35 @@ mod tests {
         let outside = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"../outside.exe\"}}\n</programming-with-anything-tool>";
         let ReplyOutcome::Steps(steps) = read_reply(&mut chat, outside, Access::ReadOnly) else { panic!("tool was not parsed") };
         assert!(!run_step(dir.path(), &steps[0].action).0);
+    }
+
+    #[test]
+    fn large_rea_reports_round_trip_through_the_prompt_and_chat() {
+        let mut chat = chat();
+        let request = r#"@rea "/workspace/My Notes.dex" /method save"#;
+        let project = tempfile::tempdir().unwrap();
+        let lang = PromptLanguage::Spanish;
+        start_request(&mut chat, project.path(), request, Access::ReadOnly, false, lang, "", &[]);
+        let action = actions::rea_initial_action(request).unwrap();
+        let source = "  const nota = \"día  uno\";\n\t// C:\\My Notes\\  ";
+        let data = serde_json::json!({"dex":"/workspace/My Notes.dex","dex_method_query":"save",
+            "search":{"scanned":1,"matches":[{"method_index":2,"name":"save","has_code":true}]},
+            "example":vec![source; 200],"size":u64::MAX});
+        let result = serde_json::to_string_pretty(&data).unwrap();
+        let choices = actions::method_choices("inspect_binary", &result);
+        assert_eq!(choices.len(), 1);
+        let original = result.clone();
+        let step = Step { action, state: StepState::Done { ok:true, result } };
+        let prompt = finish_review(&mut chat, &[step], lang, Access::ReadOnly, true);
+        let block = &chat.messages.last().unwrap().content;
+        assert!(prompt.contains(block));
+        let (name, compact) = stored_result(block).unwrap();
+        assert_eq!(compact, data.to_string());
+        assert!(compact.len() < original.len());
+        assert_eq!(actions::method_choices(&name, &compact)[0].command, choices[0].command);
+        assert_eq!(stored_result(&actions::format_result("read", &original)).unwrap().1, original);
+        let invalid = format!("{{\n{}invalid", source.repeat(200));
+        assert_eq!(stored_result(&actions::format_result(&name, &invalid)).unwrap().1, invalid);
     }
 
     #[test]

@@ -775,12 +775,49 @@ pub fn rea_files(root: &Path, directory: &str, query: &str, filter: &str) -> Too
     Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated,"filters":REA_FILTERS,"hint":rea_format_hint(filter)}))
 }
 
+fn inspection_payload<'a>(name: &str, content: &'a str) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+    if !matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings")
+        || content.len() < 4096 || !content.contains('\n')
+        || !content.trim_start().starts_with('{')
+        || serde_json::from_str::<serde::de::IgnoredAny>(content).is_err()
+    {
+        return Cow::Borrowed(content);
+    }
+    // Preserve escapes, numeric spelling and field order without building a JSON tree.
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut compact = String::with_capacity(content.len() / 2);
+    let mut start = 0;
+    for (i, byte) in content.bytes().enumerate() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b' ' | b'\r' | b'\n' | b'\t' if !quoted => {
+                if start < i { compact.push_str(&content[start..i]); }
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    compact.push_str(&content[start..]);
+    Cow::Owned(compact)
+}
+
 pub fn format_result(name: &str, content: &str) -> String {
-    format!(
-        "```programming-with-anything-result\n{{\"name\":{},\"content\":{}}}\n```",
-        Value::String(name.to_owned()),
-        Value::String(content.to_owned()),
-    )
+    #[derive(serde::Serialize)]
+    struct ResultBlock<'a> {
+        name: &'a str,
+        content: &'a str,
+    }
+    let payload = inspection_payload(name, content);
+    let mut bytes = Vec::with_capacity(payload.len() + payload.len() / 6 + 96);
+    bytes.extend_from_slice(b"```programming-with-anything-result\n");
+    serde_json::to_writer(&mut bytes, &ResultBlock { name, content: &payload })
+        .expect("serializing strings to a byte buffer");
+    bytes.extend_from_slice(b"\n```");
+    String::from_utf8(bytes).expect("JSON string encoding is UTF-8")
 }
 
 pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<String> {
