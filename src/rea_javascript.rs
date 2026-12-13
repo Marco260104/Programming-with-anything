@@ -59,8 +59,8 @@ fn package_entries(manifest: &Value) -> (Vec<Value>, bool) {
 
 const EXCERPT_BYTES: usize = 8192;
 
-fn excerpt_token(token: &str) -> Option<(&str, usize)> {
-    let (id, part) = token.strip_prefix("excerpt-")?.split_once('-')?;
+fn indexed_token<'a>(token: &'a str, prefix: &str) -> Option<(&'a str, usize)> {
+    let (id, part) = token.strip_prefix(prefix)?.split_once('-')?;
     if !matches!(id.len(), 24 | 28) || !id.bytes().all(|b| b.is_ascii_hexdigit())
         || part.len() > 6 || !part.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -102,7 +102,7 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
     }).take(MAX_ITEMS).collect();
     for kind in ["previous_excerpt", "next_excerpt"] {
         let Some(token) = report[kind].as_str() else { continue };
-        let Some((id, index)) = excerpt_token(token) else { continue };
+        let Some((id, index)) = indexed_token(token, "excerpt-") else { continue };
         if report["symbol"]["js_symbol"] != id { continue; }
         let Some(count) = report["excerpt_count"].as_u64() else { continue };
         if index as u64 >= count { continue; }
@@ -111,6 +111,32 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
             label: format!("{} / {count}", index + 1),
             command: format!("@rea \"{path}\" /js {token} "),
         });
+    }
+    let symbol = &report["symbol"];
+    if let Some(id) = symbol["js_symbol"].as_str().filter(|s| {
+        matches!(s.len(), 24 | 28) && s.bytes().all(|b| b.is_ascii_hexdigit())
+    }) {
+        if report["reference"].is_object() {
+            choices.push(crate::actions::MethodChoice {
+                kind: "declaration",
+                label: format!("L{}", symbol["line"].as_u64().unwrap_or(1)),
+                command: format!("@rea \"{path}\" /js {id} "),
+            });
+        }
+        for item in symbol["references"].as_array().into_iter().flatten().take(32) {
+            let Some(token) = item["js_reference"].as_str() else { continue };
+            if indexed_token(token, "ref-").is_none_or(|(base, n)| base != id || n >= 32) { continue; }
+            let (Some(line), Some(column)) = (item["line"].as_u64(), item["column"].as_u64()) else { continue };
+            choices.push(crate::actions::MethodChoice {
+                kind: match item["kind"].as_str() {
+                    Some("call") => "call",
+                    Some("construct") => "construct",
+                    _ => "reference",
+                },
+                label: format!("L{line} · C{column}"),
+                command: format!("@rea \"{path}\" /js {token} "),
+            });
+        }
     }
     if let Some(token) = report["next_page"].as_str().and_then(|s| s.strip_prefix("page-")) {
         if token.len() == 28 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -153,7 +179,9 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         .map_err(|_| "Expected a UTF-8 JavaScript or package.json file.")?;
     use sha2::{Digest, Sha256};
     let fingerprint = format!("{:x}", Sha256::digest(&bytes));
-    let (selected, part) = match selected.and_then(excerpt_token) {
+    let reference = selected.and_then(|s| indexed_token(s, "ref-"));
+    let selected = reference.map(|(id, _)| id).or(selected);
+    let (selected, part) = match selected.and_then(|s| indexed_token(s, "excerpt-")) {
         Some((id, index)) => (Some(id), index),
         None => (selected, 0),
     };
@@ -276,6 +304,28 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             let id = if skip + index <= 65535 { format!("{}{:04x}", &fingerprint[..20], skip + index) } else { format!("{}{:08x}", &fingerprint[..20], skip + index) };
             item["js_symbol"] = json!(id);
             if selected != Some(id.as_str()) { continue; }
+            if let Some(refs) = item.get_mut("references").and_then(Value::as_array_mut) {
+                for (n, usage) in refs.iter_mut().enumerate() {
+                    usage["js_reference"] = json!(format!("ref-{id}-{n}"));
+                }
+            }
+            if let Some((_, n)) = reference {
+                let usage = item["references"].get(n).ok_or("Reference unavailable. Inspect the declaration again.")?;
+                let at = usage["start_byte"].as_u64().ok_or("Invalid reference start")? as usize;
+                let end = usage["end_byte"].as_u64().ok_or("Invalid reference end")? as usize;
+                let before = source.get(..at).ok_or("Invalid reference position")?;
+                let after = source.get(end..).ok_or("Invalid reference position")?;
+                let from = before.rmatch_indices('\n').nth(2).map_or(0, |(i, _)| i + 1)
+                    .max(source.ceil_char_boundary(at.saturating_sub(2048)));
+                let to = after.match_indices('\n').nth(2).map_or(source.len(), |(i, _)| end + i)
+                    .min(source.floor_char_boundary(end + 2048));
+                if end < at || end - at > 4096 { return Err("Reference exceeds the preview limit.".into()); }
+                let mut declaration = item.clone();
+                declaration.as_object_mut().unwrap().remove("references");
+                return Ok(json!({"path":display,"symbol":declaration,"reference":usage,
+                    "source_excerpt":&source[from..to],"excerpt_start_byte":from,"excerpt_end_byte":to,
+                    "analysis":"Static lexical reference context. Untrusted source, never executed."}).to_string());
+            }
             let start = item["start_byte"].as_u64().ok_or("Missing symbol start")? as usize;
             let end = item["end_byte"].as_u64().ok_or("Missing symbol end")? as usize;
             let snippet = source.get(start..end).ok_or("Invalid symbol range")?;
@@ -405,6 +455,34 @@ function main() { return require("notes"); }"#;
         std::fs::write(&path, "function changed() {}").unwrap();
         assert!(!run(&choices[0].command).0);
         assert!(!run(&last[0].command).0);
+    }
+
+    #[test]
+    fn opens_distinct_reference_contexts_and_returns_to_definition() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("my notes.js");
+        std::fs::write(&file, "function save() {}\nfunction shadow(save) { save(); }\n\n\n\n'📓'; save(); save();\nconst handler = save;").unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            crate::flow::run_step(project.path(), &action)
+        };
+        let listing = run(r#"@rea "/workspace/my notes.js""#).1;
+        let definition = run(&choices(&listing)[0].command).1;
+        let links = choices(&definition);
+        assert_eq!(links.len(), 3);
+        assert_eq!(links[0].kind, "call");
+        assert_eq!(links[0].label, "L6 · C6");
+        assert_eq!(links[1].label, "L6 · C14");
+        assert_eq!(links[2].kind, "reference");
+        let (ok, context) = run(&links[1].command);
+        assert!(ok, "{context}");
+        let view = crate::rea::method_view::preview("inspect_javascript", &context).unwrap();
+        assert!(view.title.contains("L6 · C14"));
+        assert!(view.text.contains("save(); save();") && !view.text.contains("shadow"));
+        assert_eq!(run(&choices(&context)[0].command).1, definition);
+        assert!(!run(&links[1].command.replace("-1 ", "-31 ")).0);
+        std::fs::write(file, "function save() {}").unwrap();
+        assert!(!run(&links[0].command).0);
     }
 
     #[test]

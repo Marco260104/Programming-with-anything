@@ -129,13 +129,14 @@ fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> 
                 }
                 let span = semantic.reference_span(reference);
                 let line = index.lines.partition_point(|&i| i <= span.start as usize);
+                let column = source[index.lines[line - 1]..span.start as usize].chars().count() + 1;
                 let kind = match semantic.nodes().parent_kind(reference.node_id()) {
                     AstKind::CallExpression(call) if call.callee.span() == span => "call",
                     AstKind::NewExpression(call) if call.callee.span() == span => "construct",
                     _ => "reference",
                 };
                 refs.push(
-                    json!({"line":line,"start_byte":span.start,"end_byte":span.end,"kind":kind}),
+                    json!({"line":line,"column":column,"start_byte":span.start,"end_byte":span.end,"kind":kind}),
                 );
             }
             refs.sort_by_key(|r| r["start_byte"].as_u64());

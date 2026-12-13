@@ -21,6 +21,9 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(80).collect();
         let file = report["path"].as_str()?.rsplit('/').next()?;
         let mut title = format!("{file} · {name} · L{}", item["line"].as_u64()?);
+        if let Some(line) = report["reference"]["line"].as_u64() {
+            title = format!("{file} · {name} · L{line} · C{}", report["reference"]["column"].as_u64()?);
+        }
         if let Some(count) = report["excerpt_count"].as_u64().filter(|n| *n > 1) {
             title.push_str(&format!(" · {}/{count}", report["excerpt_number"].as_u64()?));
         }
