@@ -82,6 +82,15 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         for (i, id) in enabled.iter().take(12).enumerate() {
             lines.push(format!("{}. {}", i + 1, id.as_str()?));
         }
+        let mappings = &snapshot["manifest_mappings"];
+        if let Some(rows) = mappings["matches"].as_array() {
+            lines.push(format!("idmap · {}", rows.len()));
+            for row in rows.iter().take(8) {
+                let target = row["mapping"]["overlay_id"].as_str().unwrap_or("inline");
+                lines.push(format!("#{} · {} → {target}", row["priority_rank"].as_u64()?, row["resource"].as_str()?));
+            }
+            partial |= rows.len() > 8 || mappings["partial"] == true;
+        }
         partial |= enabled.len() > 12 || snapshot["unknown_count"].as_u64().unwrap_or(0) > 0;
     }
     let mut permissions = std::collections::BTreeSet::new();

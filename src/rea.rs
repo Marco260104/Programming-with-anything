@@ -24,7 +24,7 @@ mod elf;
 mod formats;
 pub(crate) use formats::bundle_metadata;
 #[path = "rea_idmap.rs"]
-mod idmap;
+pub(crate) mod idmap;
 #[path = "rea_javascript.rs"]
 pub mod javascript;
 #[path = "rea_manifest.rs"]
