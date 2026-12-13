@@ -14,7 +14,8 @@
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
     reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaSource: ['Código fuente', 'Source code'],
-    reaDeclarations: ['Elige una declaración', 'Choose a declaration'],
+    reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
+    reaModule: ['Abrir módulo', 'Open module'],
     reaAssembly: ['Ensamblador', 'Assembly'],
     reaAddresses: ['Explorar direcciones', 'Explore addresses'],
     reaPseudo: ['Pseudocódigo', 'Pseudocode'],
@@ -914,7 +915,7 @@
           const choices = el('div', 'rea-files');
           choices.append(el('div', 'muted', t(m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
-            const prefix = method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
+            const prefix = method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
             const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
             button.type = 'button';
             button.addEventListener('click', () => {

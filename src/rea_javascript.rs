@@ -11,13 +11,23 @@ const MAX_ITEMS: usize = 40;
 const MAX_LINE_CHARS: usize = 300;
 
 pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
-    if content.len() > 128 * 1024 || (!content.contains("\"js_symbol\"") && !content.contains("\"next_page\"")) { return Vec::new(); }
+    if content.len() > 128 * 1024 || (!content.contains("\"local_candidate\"") && !content.contains("\"js_symbol\"") && !content.contains("\"next_page\"")) { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
     let Some(path) = report["path"].as_str() else { return Vec::new() };
     if !path.starts_with("/workspace/") || path.len() > 1024 || path.contains(['"', '\n', '\r']) {
         return Vec::new();
     }
     let mut choices: Vec<_> = report["candidates"].as_array().into_iter().flatten().filter_map(|item| {
+        if let Some(target) = item["local_candidate"].as_str() {
+            if !target.starts_with("/workspace/") || target.len() > 1024 || target.contains(['"', '\n', '\r']) {
+                return None;
+            }
+            return Some(crate::actions::MethodChoice {
+                kind: "module",
+                label: format!("{} · L{}", target.trim_start_matches("/workspace/"), item["line"].as_u64()?),
+                command: format!("@rea \"{target}\" "),
+            });
+        }
         let id = item["js_symbol"].as_str()?;
         if !matches!(id.len(), 24 | 28) || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
         let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(64).collect();
@@ -173,7 +183,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             result["truncated"] = parsed["truncated"].clone();
             result["syntax_error"] = parsed["error"].clone();
             result["skipped"] = parsed["skipped"].clone();
-            result["limitations"] = json!("Bounded syntax index only. Runtime behavior and module resolution are not inferred.");
+            result["limitations"] = json!("Bounded syntax index only. Local module paths are file candidates only. Runtime loading is not inferred.");
         }
     }
     if let Some(items) = result["candidates"].as_array_mut() {
@@ -333,6 +343,39 @@ function main() { return require("notes"); }"#;
                 assert_eq!(item["line"], line);
                 assert_eq!(item["kind"], kind);
             }
+        }
+    }
+
+    #[test]
+    fn follows_local_modules_without_leaving_the_project_or_guessing_ambiguous_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src/store")).unwrap();
+        for file in ["src/store/index.ts", "shared notes.js", "src/view.tsx", "src/a.js", "src/a.ts"] {
+            std::fs::write(root.join(file), "export function save() {}").unwrap();
+        }
+        std::fs::write(root.join("src/app.ts"), r#"
+            import "./store";
+            export {save} from "../shared notes.js";
+            const view = import("./view");
+            require("./a");
+            import "../../outside.js";
+            import "some-package";
+        "#).unwrap();
+        let run = |command: &str| {
+            let action = crate::actions::rea_initial_action(command).unwrap();
+            let (ok, output) = crate::flow::run_step(root, &action);
+            assert!(ok, "{output}");
+            choices(&output)
+        };
+        let links = run("@rea /workspace/src/app.ts");
+        assert_eq!(links.len(), 3);
+        assert!(links[0].command.contains("store/index.ts"));
+        assert!(links[1].command.contains("shared notes.js"));
+        assert!(links[2].command.contains("view.tsx"));
+        for link in links {
+            assert_eq!(link.kind, "module");
+            assert!(run(&link.command)[0].label.starts_with("save"));
         }
     }
 

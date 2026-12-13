@@ -605,7 +605,8 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::InspectJavascript(args) => {
             if args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
-            crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())
+            let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
+            js_modules::annotate(&workspace, &path, output)
         },
         Action::ApplyPatch { patch } => apply_patch(&workspace, patch),
         Action::ExecCommand(args) => exec_command(&workspace, args),
@@ -721,6 +722,9 @@ fn exec_command(workspace: &Workspace, args: &ExecArgs) -> ToolResult<String> {
         ),
     })
 }
+
+#[path = "rea_js_modules.rs"]
+mod js_modules;
 
 struct Workspace {
     root: PathBuf,

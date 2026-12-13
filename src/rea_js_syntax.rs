@@ -22,9 +22,10 @@ impl Index {
         let end = span.end as usize;
         let line = self.lines.partition_point(|&i| i <= start);
         let last = self.lines.partition_point(|&i| i < end);
+        let name_truncated = name.chars().nth(160).is_some();
         let name = name.chars().take(160).collect::<String>();
         self.items
-            .push(json!({"kind":kind,"name":name,"line":line,"end_line":last,
+            .push(json!({"kind":kind,"name":name,"name_truncated":name_truncated,"line":line,"end_line":last,
             "start_byte":start,"end_byte":end}));
     }
 }
@@ -75,9 +76,11 @@ impl<'a> Visit<'a> for Index {
                     }
                 }
             }
-            AstKind::ExportNamedDeclaration(_)
-            | AstKind::ExportDefaultDeclaration(_)
-            | AstKind::ExportAllDeclaration(_) => {
+            AstKind::ExportAllDeclaration(e) => self.record("reexport", e.span, e.source.value.as_str()),
+            AstKind::ExportNamedDeclaration(e) if e.source.is_some() => {
+                if let Some(source) = &e.source { self.record("reexport", e.span, source.value.as_str()); }
+            }
+            AstKind::ExportNamedDeclaration(_) | AstKind::ExportDefaultDeclaration(_) => {
                 let span = node.span();
                 self.record("export", span, "export");
             }
