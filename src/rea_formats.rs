@@ -117,6 +117,7 @@ fn dex_value(file: &mut (impl Read + Seek), size: u64, display: &str, standalone
         }
         let code = super::dex_code::inspect_selected(file, size, &header, Some(query))?;
         return Ok(match query {
+            super::DexQuery::Batch(..) => return Err("Batch search requires an APK".into()),
             super::DexQuery::Index(index) => json!({"dex":display,"dex_method_index":index,"code":code}),
             super::DexQuery::Search(text, _) => json!({"dex":display,"dex_method_query":text,"search":code}),
         });
@@ -657,14 +658,25 @@ pub fn apk_with_options(
     if cursor != directory.len() {
         return Err("Unexpected data in ZIP central directory.".into());
     }
-    if let Some((super::DexQuery::Search(query, 0), None)) = method {
+    let batch = match method {
+        Some((super::DexQuery::Search(query, 0), None)) => Some((query, 0)),
+        Some((super::DexQuery::Batch(query, first), None)) => {
+            let start = dex_entries.iter().position(|(name, _)| name == first)
+                .ok_or("Starting DEX entry no longer exists in APK")?;
+            Some((query, start))
+        }
+        _ => None,
+    };
+    if let Some((query, start)) = batch {
         let mut budget = ArchiveBudget::new();
         let mut pages = Vec::new();
         let mut pending = Vec::new();
+        let mut pending_count = 0usize;
         let mut matches = 0usize;
-        for (name, entry) in dex_entries {
+        for (name, entry) in dex_entries.into_iter().skip(start) {
             if pages.len() >= 16 || matches >= 20 {
-                pending.push(name);
+                pending_count += 1;
+                if pending.len() < 16 { pending.push(name); }
                 continue;
             }
             let page = (|| -> Result<Value, String> {
@@ -686,9 +698,13 @@ pub fn apk_with_options(
         let paged = pages.iter().filter(|p| p["search"]["next_dex_start"].is_number()).count();
         let scanned: u64 = pages.iter().filter_map(|p| p["search"]["scanned"].as_u64()).sum();
         let mut result = json!({"path":display,"dex_method_query":query,"dex_count":dex_count,
-            "pending_entries":pending,"match_count":matches,"scanned_methods":scanned,
+            "pending_entries":pending,"pending_count":pending_count,"match_count":matches,"scanned_methods":scanned,
             "failed_entries":failed,"entries_with_more_pages":paged,
             "search_complete":failed == 0 && paged == 0 && pending.is_empty() && pages.len() == dex_count});
+        result["previous_entries"] = json!(start);
+        if pending.len() > 1 {
+            result["next_batch_from"] = json!(pending[0]);
+        }
         result["pages"] = Value::Array(pages);
         return Ok(result.to_string());
     }
@@ -890,6 +906,46 @@ pub(crate) mod tests {
         bytes[188..190].copy_from_slice(&0x5012u16.to_le_bytes());
         bytes[190..192].copy_from_slice(&0x000fu16.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn chat_batches_cover_all_dex_entries_once_and_reject_stale_names() {
+        use crate::actions::{method_choices, rea_command_target, rea_initial_action};
+        let names: Vec<_> = std::iter::once("classes.dex".to_owned())
+            .chain((2..=35).map(|i| format!("classes{i}.dex"))).collect();
+        let entries: Vec<_> = names.iter().map(|name| (name.as_str(), sample_dex())).collect();
+        let project = tempfile::tempdir().unwrap();
+        let apk = project.path().join("My Notes.apk");
+        std::fs::write(&apk, sample_zip(&entries)).unwrap();
+        let target = r#"@rea "/workspace/My Notes.apk""#;
+        let mut request = format!("{target} /method test");
+        let mut visited = Vec::new();
+        for pending in [19, 3, 0] {
+            let action = rea_initial_action(&request).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            let report: Value = serde_json::from_str(&output).unwrap();
+            assert_eq!(report["previous_entries"], visited.len());
+            assert_eq!(report["pending_count"], pending);
+            assert!(report["pending_entries"].as_array().unwrap().len() <= 16);
+            for page in report["pages"].as_array().unwrap() {
+                visited.push(page["dex"].as_str().unwrap().to_owned());
+            }
+            let choices = method_choices("inspect_binary", &output);
+            let next = choices.iter().find(|item| item.kind == "dex_batch");
+            if pending == 0 {
+                assert!(next.is_none());
+            } else {
+                request = next.unwrap().command.clone();
+                assert_eq!(rea_command_target(&request), Some(target));
+                assert!(request.ends_with(&format!("/batch {} ", names[visited.len()])));
+            }
+        }
+        assert_eq!(visited, names);
+        std::fs::write(apk, sample_zip(&entries[..1])).unwrap();
+        let stale = rea_initial_action(&request).unwrap();
+        let (ok, output) = crate::flow::run_step(project.path(), &stale);
+        assert!(!ok && output.contains("no longer exists"), "{output}");
     }
 
     #[test]

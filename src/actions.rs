@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, js_symbol: Option<String> }
+pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, js_symbol: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -338,6 +338,7 @@ pub fn rea_command_target(draft: &str) -> Option<&str> {
             words.next()?;
             match words.next() {
                 None => true,
+                Some("/batch") => words.next().is_some_and(valid_dex_entry),
                 Some("/page") => words.next()?.parse::<u32>().is_ok() && rea_dex_suffix(words.next()),
                 _ => false,
             }
@@ -406,7 +407,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, js_symbol: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, js_symbol: None };
     if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
         return Some(Action::InspectJavascript(args));
     }
@@ -440,9 +441,13 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
             }
             Some(_) => {
                 args.dex_method_query = Some(words.next().unwrap_or_default().to_owned());
-                if words.next() == Some("/page") {
-                    args.dex_start = Some(words.next()?.parse().ok()?);
-                    if ext == "apk" { args.dex_entry = Some(words.next()?.to_owned()); }
+                match words.next() {
+                    Some("/page") => {
+                        args.dex_start = Some(words.next()?.parse().ok()?);
+                        if ext == "apk" { args.dex_entry = Some(words.next()?.to_owned()); }
+                    }
+                    Some("/batch") if ext == "apk" => args.dex_batch_from = Some(words.next()?.to_owned()),
+                    _ => {}
                 }
             }
             None => {}
@@ -629,6 +634,14 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
         }
     }
     if apk {
+        if let Some(first) = report["next_batch_from"].as_str() {
+            if let Some(mut choice) = continuation(0, first) {
+                choice.kind = "dex_batch";
+                choice.label = first.to_owned();
+                choice.command = format!("@rea \"{path}\" /method {} /batch {first} ", report["dex_method_query"].as_str().unwrap_or_default());
+                choices.push(choice);
+            }
+        }
         for entry in report["pending_entries"].as_array().into_iter().flatten().take(16) {
             if let Some(name) = entry.as_str() { choices.extend(continuation(0, name)); }
         }
@@ -714,10 +727,19 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
+            if let Some(first) = args.dex_batch_from.as_deref() {
+                if !valid_dex_entry(first) || args.dex_start.is_some() || args.dex_entry.is_some()
+                    || args.dex_method_query.is_none() || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("apk")) {
+                    return Err("DEX batch search requires an APK, a method query and a valid starting DEX entry".into());
+                }
+            }
             let method = match (args.dex_method_index, args.dex_method_query.as_deref(), args.dex_start) {
                 (Some(index), None, None) => Some(crate::rea::DexQuery::Index(index)),
                 (None, Some(text), start) if !text.trim().is_empty() && text.len() <= 128 => {
-                    Some(crate::rea::DexQuery::Search(text.trim(), start.unwrap_or(0)))
+                    Some(match args.dex_batch_from.as_deref() {
+                        Some(first) => crate::rea::DexQuery::Batch(text.trim(), first),
+                        None => crate::rea::DexQuery::Search(text.trim(), start.unwrap_or(0)),
+                    })
                 }
                 (None, None, None) if args.dex_entry.is_none() => None,
                 _ => return Err("Choose dex_method_index or a nonempty dex_method_query up to 128 bytes. dex_start is for searches only.".into()),
@@ -745,7 +767,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
+            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
             js_modules::annotate(&workspace, &path, output)

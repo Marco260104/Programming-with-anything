@@ -1239,6 +1239,7 @@ impl App {
                                         "launcher" => format!("{} · {}", self.t("Métodos de inicio", "Launcher methods"), choice.label),
                                         "browse" => format!("{} {}", self.t("Ver métodos", "Browse methods"), choice.label),
                                         "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
+                                        "dex_batch" => format!("{} · {}", self.t("Siguiente grupo", "Next batch"), choice.label),
                                         "pending" => format!("{} · {}", self.t("Buscar en", "Search in"), choice.label),
                                         _ => choice.label,
                                     };

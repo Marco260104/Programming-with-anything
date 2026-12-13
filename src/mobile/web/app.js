@@ -20,6 +20,7 @@
     reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
     reaInspectApp: ['Inspeccionar app', 'Inspect app'],
     reaExecutable: ['Inspeccionar ejecutable', 'Inspect executable'],
+    reaDexBatch: ['Siguiente grupo', 'Next batch'],
     reaDexSearch: ['DEX · Coincidencias / métodos revisados · … pendiente · × error', 'DEX · Matches / methods scanned · … pending · × error'],
     reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
     reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
@@ -572,7 +573,7 @@
     });
   }
   function reaCommandTarget(draft) {
-    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?)?)$/);
+    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
     return match && match[1];
   }
   function insertReaTarget(draft, path) {
@@ -1060,6 +1061,7 @@
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
               : method.kind === 'next_excerpt' ? t('reaNextExcerpt')
+              : method.kind === 'dex_batch' ? t('reaDexBatch')
               : method.kind === 'dex_caller' ? t('reaDexCaller')
               : method.kind === 'dex_call' ? t('reaDexCall')
               : method.kind === 'launcher' ? t('reaLauncher')

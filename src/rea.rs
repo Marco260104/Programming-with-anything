@@ -76,6 +76,7 @@ pub fn inspect_with_config(
 pub enum DexQuery<'a> {
     Index(u32),
     Search(&'a str, u32),
+    Batch(&'a str, &'a str),
 }
 
 pub fn inspect_with_options(
@@ -110,7 +111,7 @@ pub fn inspect_with_options(
         if b.starts_with(b"dex\n") && entry.is_none() {
             return formats::dex_report(&mut file, metadata.len(), display, true, Some(index));
         }
-        if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || (entry.is_none() && !matches!(index, DexQuery::Search(_, 0))) {
+        if !b.starts_with(b"PK\x03\x04") || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk")) || (entry.is_none() && !matches!(index, DexQuery::Search(_, 0) | DexQuery::Batch(..))) {
             return Err("Omit dex_entry for standalone DEX. APK index lookups and search continuation require dex_entry".into());
         }
     }

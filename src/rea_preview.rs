@@ -89,7 +89,8 @@ fn dex_search_preview(report: &Value) -> Option<Preview> {
             let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
             lines.push(format!("… {name}"));
         }
-        if pending.len() > 4 { lines.push(format!("… +{}", pending.len() - 4)); }
+        let count = report["pending_count"].as_u64().unwrap_or(pending.len() as u64);
+        if count > 4 { lines.push(format!("… +{}", count - 4)); }
     }
     if lines.is_empty() { lines.push("DEX · 0".into()); }
     Some(Preview {
