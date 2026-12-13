@@ -86,7 +86,7 @@ impl<'a> Visit<'a> for Index {
     }
 }
 
-fn parse(source: &str, ty: SourceType, skip: usize) -> Value {
+fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<usize>) -> Value {
     let allocator = Allocator::default();
     let result = Parser::new(&allocator, source, ty).parse();
     if result.panicked || !result.errors.is_empty() {
@@ -109,10 +109,47 @@ fn parse(source: &str, ty: SourceType, skip: usize) -> Value {
             index.record("source_map_comment", comment.span, text);
         }
     }
+    if let Some(item) = selected.and_then(|i| index.items.get_mut(i)) {
+        let semantics = oxc_semantic::SemanticBuilder::new().build(&result.program);
+        let semantic = semantics.semantic;
+        let mut ids = semantic.scoping().symbol_ids().filter(|&id| {
+            let span = semantic.symbol_declaration(id).kind().span();
+            item["start_byte"] == span.start && item["end_byte"] == span.end
+        });
+        if let Some(id) = ids.next().filter(|_| ids.next().is_none()) {
+            let mut refs = Vec::new();
+            let mut total = 0usize;
+            for reference in semantic.symbol_references(id) {
+                total += 1;
+                if refs.len() == 32 {
+                    continue;
+                }
+                let span = semantic.reference_span(reference);
+                let line = index.lines.partition_point(|&i| i <= span.start as usize);
+                let kind = match semantic.nodes().parent_kind(reference.node_id()) {
+                    AstKind::CallExpression(call) if call.callee.span() == span => "call",
+                    AstKind::NewExpression(call) if call.callee.span() == span => "construct",
+                    _ => "reference",
+                };
+                refs.push(
+                    json!({"line":line,"start_byte":span.start,"end_byte":span.end,"kind":kind}),
+                );
+            }
+            refs.sort_by_key(|r| r["start_byte"].as_u64());
+            item["references"] = json!(refs);
+            item["reference_count"] = json!(total);
+            item["references_truncated"] = json!(total > 32);
+        }
+    }
     json!({"items":index.items,"count":index.total,"truncated":index.total > skip + super::MAX_ITEMS})
 }
 
-pub(super) fn inspect(source: &str, extension: &str, skip: usize) -> Result<Value, String> {
+pub(super) fn inspect(
+    source: &str,
+    extension: &str,
+    skip: usize,
+    selected: Option<usize>,
+) -> Result<Value, String> {
     let ty = SourceType::from_path(format!("source.{}", extension.to_ascii_lowercase()))
         .map_err(|e| e.to_string())?;
     if source.len() > 256 * 1024
@@ -136,7 +173,7 @@ pub(super) fn inspect(source: &str, extension: &str, skip: usize) -> Result<Valu
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(16 * 1024 * 1024)
-            .spawn_scoped(scope, || parse(source, ty, skip))
+            .spawn_scoped(scope, || parse(source, ty, skip, selected))
             .map_err(|e| e.to_string())?
             .join()
             .map_err(|_| "Syntax inspection failed".to_owned())

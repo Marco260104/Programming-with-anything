@@ -8,6 +8,7 @@ pub struct Preview {
     pub pseudo: bool,
     pub source: bool,
     pub native: bool,
+    pub references: Option<String>,
     pub register_code: Option<String>,
     pub targets: Vec<crate::actions::MethodChoice>,
     pub partial: bool,
@@ -20,7 +21,16 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         let name: String = item["name"].as_str()?.chars().filter(|c| !c.is_control()).take(80).collect();
         let file = report["path"].as_str()?.rsplit('/').next()?;
         let title = format!("{file} · {name} · L{}", item["line"].as_u64()?);
-        return Some(Preview { title, text:report["source_excerpt"].as_str()?.to_owned(),
+        let references = item["references"].as_array().map(|items| {
+            let mut lines = items.iter().filter_map(|r| r["line"].as_u64()).collect::<Vec<_>>();
+            lines.sort_unstable();
+            lines.dedup();
+            let labels = lines.iter().map(|line| format!("L{line}")).collect::<Vec<_>>().join(", ");
+            let count = item["reference_count"].as_u64().unwrap_or(items.len() as u64);
+            let tail = if item["references_truncated"] == true { " …" } else { "" };
+            if labels.is_empty() { count.to_string() } else { format!("{count} · {labels}{tail}") }
+        });
+        return Some(Preview { title, references, text:report["source_excerpt"].as_str()?.to_owned(),
             pseudo:false, source:true, native:false, register_code:None, targets:Vec::new(),
             partial:report["truncated"] == true });
     }
@@ -80,6 +90,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         text,
         pseudo,
         source: false,
+        references: None,
         native: false,
         register_code: None,
         targets: Vec::new(),
@@ -172,6 +183,7 @@ fn native_preview(content: &str) -> Option<Preview> {
         text: lines.join("\n"),
         pseudo: false,
         source: false,
+        references: None,
         native: true,
         register_code: block["register_pseudocode"].as_array().and_then(|rows| {
             let lines = rows.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;

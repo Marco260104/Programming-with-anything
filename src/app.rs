@@ -1109,6 +1109,10 @@ impl App {
                             let kind = if view.source { self.t("Código fuente", "Source code") } else if native { self.t("Ensamblador", "Assembly") } else if view.pseudo { self.t("Pseudocódigo", "Pseudocode") }
                                 else { self.t("Instrucciones DEX", "DEX instructions") };
                             ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
+                            if let Some(refs) = view.references {
+                                let label = self.t("Referencias en este archivo", "References in this file");
+                                ui.label(RichText::new(format!("{label} · {refs}")).color(p.soft));
+                            }
                             if let Some(code) = view.register_code {
                                 ui.horizontal(|ui| {
                                     ui.label(self.t("Pseudocódigo de registros", "Register pseudocode"));

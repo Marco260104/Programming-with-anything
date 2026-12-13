@@ -41,6 +41,7 @@ oxc_span = { version = "0.126.0", default-features = false }
 oxc_allocator = { version = "0.126.0", default-features = false }
 oxc_ast = { version = "0.126.0", default-features = false }
 oxc_ast_visit = { version = "0.126.0", default-features = false }
+oxc_semantic = { version = "0.126.0", default-features = false }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

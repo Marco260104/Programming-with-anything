@@ -12,6 +12,7 @@
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
     reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
+    reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración', 'Choose a declaration'],
     reaAssembly: ['Ensamblador', 'Assembly'],
@@ -892,6 +893,7 @@
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));
+          if (view.references) panel.append(el('div', 'muted', t('reaReferences') + ' · ' + view.references));
           if (view.register_code) {
             const heading = el('div', 'rea-preview-head');
             heading.append(el('span', 'muted', t('reaRegisters')));

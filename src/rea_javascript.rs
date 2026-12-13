@@ -70,6 +70,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
     use sha2::{Digest, Sha256};
     let fingerprint = format!("{:x}", Sha256::digest(&bytes));
     let page = selected.and_then(|id| id.strip_prefix("page-"));
+    let mut selected_slot = None;
     let skip = if let Some(token) = page.or(selected) {
         if !matches!(token.len(), 24 | 28) || !token.bytes().all(|b| b.is_ascii_hexdigit())
             || !token.starts_with(&fingerprint[..20]) {
@@ -79,6 +80,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         if offset > bytes.len() || (page.is_some() && (offset == 0 || offset % MAX_ITEMS != 0)) {
             return Err("Invalid syntax index offset".into());
         }
+        if page.is_none() { selected_slot = Some(offset % MAX_ITEMS); }
         offset / MAX_ITEMS * MAX_ITEMS
     } else { 0 };
     let mut result = json!({"path":display,"size_bytes":bytes.len(),"analysis":"static source text; file was not executed"});
@@ -125,7 +127,7 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         {
             return Err("Choose a JavaScript/TypeScript file or package.json.".into());
         }
-        let parsed = syntax::inspect(source, extension, skip)?;
+        let parsed = syntax::inspect(source, extension, skip, selected_slot)?;
         if parsed["skipped"].is_string() {
             result["analysis"] = json!("textual fallback");
             result["skipped"] = parsed["skipped"].clone();
@@ -304,6 +306,34 @@ function main() { return require("notes"); }"#;
         std::fs::write(&path, "function changed() {}").unwrap();
         assert!(!run(&choices[0].command).0);
         assert!(!run(&last[0].command).0);
+    }
+
+    #[test]
+    fn follows_lexical_uses_without_mixing_shadowed_names() {
+        let project = tempfile::tempdir().unwrap();
+        let source = "function save() {}\nsave();\nfunction other(save) { save(); }\nconst fnRef = save;\nconst note = () => save();\nnote();\nclass Notes {}\nnew Notes();";
+        std::fs::write(project.path().join("notes.js"), source).unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            output
+        };
+        let list = choices(&run("@rea /workspace/notes.js"));
+        for (name, expected) in [("save", vec![(2,"call"),(4,"reference"),(5,"call")]),
+            ("note", vec![(6,"call")]), ("Notes", vec![(8,"construct")])] {
+            let entry = list.iter().find(|item| item.label.starts_with(name)).unwrap();
+            let output = run(&entry.command);
+            let report: Value = serde_json::from_str(&output).unwrap();
+            let preview = super::super::method_view::preview("inspect_javascript", &output).unwrap();
+            if name == "save" { assert_eq!(preview.references.as_deref(), Some("3 · L2, L4, L5")); }
+            let refs = report["symbol"]["references"].as_array().expect(&output);
+            assert_eq!(refs.len(), expected.len(), "{output}");
+            for (item, (line, kind)) in refs.iter().zip(expected) {
+                assert_eq!(item["line"], line);
+                assert_eq!(item["kind"], kind);
+            }
+        }
     }
 
     #[test]
