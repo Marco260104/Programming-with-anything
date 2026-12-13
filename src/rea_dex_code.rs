@@ -700,18 +700,18 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                     .ok_or("DEX method index overflow")?;
                 let _access = uleb(&bytes, &mut data)?;
                 let code = uleb(&bytes, &mut data)? as usize;
-                if let Some(super::DexQuery::Search(_, start)) = query {
-                    if index < start { continue; }
-                    if index >= u32_at(header, 88)? || index > 65535 { return Err("Invalid DEX method index".into()); }
+                if query.is_some() {
+                    if matches!(query, Some(super::DexQuery::Search(_, start)) if index < start) {
+                        continue;
+                    }
+                    if index >= u32_at(header, 88)? || index > 65535 {
+                        return Err("Invalid DEX method index".into());
+                    }
                     let at = u32_at(header, 92)? as usize + index as usize * 8;
                     if u32::from(u16_at(&bytes, at)?) != u32_at(&bytes, pos)? || definitions.insert(index, code != 0).is_some() {
                         return Err("Invalid or duplicate DEX method definition".into());
                     }
-                    continue;
-                }
-                if let Some(target) = selected {
-                    if index != target { continue; }
-                    if !methods.is_empty() { return Err("Duplicate DEX method definition".into()); }
+                    if selected != Some(index) { continue; }
                 }
                 if methods.len() >= 40 {
                     truncated = true;
@@ -791,6 +791,14 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
         return Ok(json!({"matches":matches,"dex_start":start,"scanned":scanned,"next_dex_start":next}));
     }
     if selected.is_some() {
+        for reference in &mut references {
+            if reference["kind"] != "method" { continue; }
+            if let Some(index) = reference["target_index"].as_u64().and_then(|n| u32::try_from(n).ok()) {
+                if let Some(has_code) = definitions.get(&index) {
+                    reference["same_class_definition"] = json!({"method_index":index,"has_code":has_code});
+                }
+            }
+        }
         if methods.is_empty() { return Err("No local definition found for this DEX method index".into()); }
         return Ok(json!({"methods":methods,"references":references,"references_truncated":references_truncated,
             "reference_scan_complete":all_decoded && !references_truncated,"scope":"Selected method only"}));

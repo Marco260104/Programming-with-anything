@@ -44,6 +44,7 @@
     reaCopy: ['Copiar', 'Copy'],
     reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
     reaMethods: ['Elige un método o continúa la búsqueda', 'Choose a method or continue searching'],
+    reaDexCall: ['Llamada declarada', 'Declared call'],
     reaLauncher: ['Métodos de inicio', 'Launcher methods'],
     reaBrowse: ['Ver métodos', 'Browse methods'],
     reaNext: ['Más resultados', 'More results'],
@@ -1057,6 +1058,7 @@
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
               : method.kind === 'next_excerpt' ? t('reaNextExcerpt')
+              : method.kind === 'dex_call' ? t('reaDexCall')
               : method.kind === 'launcher' ? t('reaLauncher')
               : method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
             const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));

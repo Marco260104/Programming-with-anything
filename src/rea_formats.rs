@@ -992,6 +992,26 @@ pub(crate) mod tests {
             assert!(ok, "{output}");
             output
         };
+        let mut local = source.clone();
+        local.resize(332, 0);
+        local[32..36].copy_from_slice(&332u32.to_le_bytes());
+        local[148..152].copy_from_slice(&300u32.to_le_bytes());
+        local[300..312].copy_from_slice(&[0, 0, 2, 0, 0, 1, 0xac, 1, 1, 1, 0xb8, 2]);
+        local[324..328].copy_from_slice(&1u32.to_le_bytes());
+        local[328] = 0x0e;
+        std::fs::write(project.path().join("notes.dex"), local).unwrap();
+        let inspect_method = |request: &str| {
+            let step = crate::actions::rea_initial_action(request).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &step);
+            assert!(ok, "{output}");
+            output
+        };
+        let selected = inspect_method("@rea /workspace/notes.dex /dex 0");
+        let calls = crate::actions::method_choices("inspect_binary", &selected);
+        assert_eq!(calls.len(), 1, "{selected}");
+        assert_eq!(calls[0].command, "@rea \"/workspace/notes.dex\" /dex 1 ");
+        let followed: Value = serde_json::from_str(&inspect_method(&calls[0].command)).unwrap();
+        assert_eq!(followed["code"]["methods"][0]["name"], "save");
         let mut entries = vec![("classes.dex", source), ("classes2.dex", target.clone())];
         let report = inspect(&entries);
         assert!(report.contains("declared_method") && report.contains("declared_callers"), "{report}");
@@ -1002,8 +1022,18 @@ pub(crate) mod tests {
         let caller = &parsed["dex"][1]["analysis"]["code"]["methods"][0]["declared_callers"][0];
         assert_eq!(caller["dex"], "classes.dex");
         assert_eq!(caller["offset_code_units"], 0);
+        let choices = crate::actions::method_choices("inspect_binary", &report);
+        let call = choices.iter().find(|c| c.kind == "dex_call").unwrap();
+        assert!(call.command.ends_with("/dex 0 classes2.dex "));
+        let follow = crate::actions::rea_initial_action(&call.command).unwrap();
+        let (ok, selected) = crate::flow::run_step(project.path(), &follow);
+        assert!(ok, "{selected}");
+        let selected: Value = serde_json::from_str(&selected).unwrap();
+        assert_eq!(selected["code"]["methods"][0]["name"], "save");
         entries.push(("classes3.dex", target));
-        assert!(!inspect(&entries).contains("declared_method"));
+        let ambiguous = inspect(&entries);
+        assert!(!ambiguous.contains("declared_method"));
+        assert!(!crate::actions::method_choices("inspect_binary", &ambiguous).iter().any(|c| c.kind == "dex_call"));
         entries[2].1[228] = 0;
         assert!(inspect(&entries).contains("declared_method"));
     }

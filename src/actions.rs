@@ -461,6 +461,9 @@ pub struct MethodChoice {
     pub command: String,
 }
 
+#[path = "rea_call_choices.rs"]
+mod call_choices;
+
 fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
     if (!content.contains("\"methods\"") && !content.contains("\"launchers\"")) || content.contains("\"dex_method_index\"") {
         return Vec::new();
@@ -572,7 +575,12 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
         return mac_bundle::choice(content).into_iter().collect();
     }
     if !content.contains("\"dex_method_query\"") {
-        return initial_method_choices(content);
+        let mut choices = initial_method_choices(content);
+        if content.contains("\"declared_method\"") || content.contains("\"same_class_definition\"") {
+            let start = choices.iter().take_while(|c| c.kind == "launcher").count();
+            choices.splice(start..start, call_choices::collect(content));
+        }
+        return choices;
     }
     if content.len() > 512 * 1024 { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
