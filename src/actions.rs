@@ -698,11 +698,48 @@ pub const REA_FILTERS: &[(&str, &[&str])] = &[
     ("Android", &["apk", "dex", "idmap"]),
     ("Windows", &["exe", "dll"]),
     ("iPhone", &["ipa"]),
-    ("macOS", &["plist", "dylib"]),
+    ("macOS", &["plist", "dylib", "macho"]),
     ("Linux", &["desktop", "elf", "so"]),
     ("JavaScript / TypeScript", &["js", "jsx", "ts", "tsx", "mjs", "cjs", "json"]),
     ("Firmware", &["bin", "img", "uimage"]),
 ];
+
+pub fn rea_format_hint(format: &str) -> [&'static str; 2] {
+    match format {
+        "Android" => [
+            "Elige un APK o DEX y pulsa Métodos. Cambia * por un nombre para filtrar. En APK, prueba /locale es-EC para ver recursos regionales.",
+            "Pick an APK or DEX and choose Methods. Replace * with a name to filter. For APKs, try /locale es-EC to inspect regional resources.",
+        ],
+        "Windows" => [
+            "Elige un EXE o DLL y pulsa Dependencias para consultar su versión y las bibliotecas declaradas.",
+            "Pick an EXE or DLL and choose Dependencies for version information and declared libraries.",
+        ],
+        "iPhone" => [
+            "Elige un IPA. En el informe, pulsa el nombre de la app o de una extensión para revisar su ejecutable.",
+            "Pick an IPA. In the report, select the app or an extension to inspect its executable.",
+        ],
+        "macOS" => [
+            "Elige MiApp.app/Contents/Info.plist y abre el ejecutable desde el informe. En un Mach-O, pulsa Dependencias.",
+            "Pick MyApp.app/Contents/Info.plist and open its executable from the report. For a Mach-O file, choose Dependencies.",
+        ],
+        "Linux" => [
+            "Elige un lanzador .desktop o un ELF. En el ejecutable, pulsa Dependencias para ver las bibliotecas declaradas.",
+            "Pick a .desktop launcher or ELF file. For an executable, choose Dependencies to see declared libraries.",
+        ],
+        "JavaScript / TypeScript" => [
+            "Elige package.json para ver los módulos de entrada o un archivo fuente para explorar declaraciones y referencias.",
+            "Pick package.json for entry modules or a source file to browse declarations and references.",
+        ],
+        "Firmware" => [
+            "Elige una imagen U-Boot clásica para consultar la cabecera y los controles CRC32 disponibles.",
+            "Pick a legacy U-Boot image for its header and available CRC32 checks.",
+        ],
+        _ => [
+            "Elige un archivo del proyecto o filtra por plataforma. El archivo se analiza en la computadora.",
+            "Choose a project file or filter by platform. The file is analyzed on the computer.",
+        ],
+    }
+}
 
 pub fn rea_files(root: &Path, directory: &str, query: &str, filter: &str) -> ToolResult<Value> {
     let extensions = if filter.is_empty() { None } else {
@@ -735,7 +772,7 @@ pub fn rea_files(root: &Path, directory: &str, query: &str, filter: &str) -> Too
     }
     entries.sort_by(|a, b| b["directory"].as_bool().cmp(&a["directory"].as_bool()).then_with(|| a["name"].as_str().cmp(&b["name"].as_str())));
     let parent = dir.parent().filter(|p| p.starts_with(&workspace.root)).map(|p| workspace.display(p));
-    Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated,"filters":REA_FILTERS}))
+    Ok(serde_json::json!({"path":workspace.display(&dir),"parent":parent,"entries":entries,"truncated":truncated,"filters":REA_FILTERS,"hint":rea_format_hint(filter)}))
 }
 
 pub fn format_result(name: &str, content: &str) -> String {
@@ -2045,6 +2082,18 @@ mod tests {
             assert_eq!(actual, names);
         }
         assert!(rea_files(root.path(), "/workspace", "", "unknown").is_err());
+    }
+
+    #[test]
+    fn rea_help_matches_picker_formats_in_both_languages() {
+        let root = tempfile::tempdir().unwrap();
+        for &(format, _) in REA_FILTERS {
+            let hint = rea_format_hint(format);
+            assert_ne!(hint, rea_format_hint(""));
+            assert!(hint.iter().all(|text| !text.is_empty()));
+            let list = rea_files(root.path(), "/workspace", "", format).unwrap();
+            assert_eq!(list["hint"], serde_json::json!(hint));
+        }
     }
 
     #[test]

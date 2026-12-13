@@ -70,7 +70,10 @@
     reaEntryPrompt: ["Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next."],
     reaStorage: ["Datos", "Data"],
     reaStoragePrompt: ["¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified."],
-    reaInfo: ['Elige un archivo del proyecto, elige Resumen, Inicio o Datos o escribe tu pregunta. Revisa y envía el mensaje. En APK, usa /locale es-EC para consultar recursos regionales. Añade /overlays si guardaste la lista de Android junto al APK como archivo .apk.overlays. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, choose Overview, Startup or Data or type a question. Review and send your message. For APKs, use /locale es-EC to inspect regional resources. Add /overlays if you saved an Android overlay list beside the APK as an .apk.overlays file. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
+    reaCredit: ['Basada en REA · licencia MIT', 'Based on REA · MIT license'],
+    reaChooseStep: ['Escribe @rea o pulsa Elegir archivo. Selecciona un archivo del proyecto en tu computadora.', 'Type @rea or tap Choose file. Select a project file on your computer.'],
+    reaAskStep: ['Revisa la ruta en el chat. Elige una acción o escribe tu pregunta y envía el mensaje.', 'Review the path in chat. Choose an action or type your question and send.'],
+    reaResultStep: ['Revisa el informe local. Para continuar con tu agente, copia el prompt y pega aquí su respuesta.', 'Review the local report. To continue with your agent, copy the prompt and paste its reply here.'],
     reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
     reaChangeFile: ['Cambiar archivo', 'Change file'],
     reaClearCommand: ['Quitar comando', 'Clear command'],
@@ -569,7 +572,10 @@
   function showReaInfo() {
     closeDrawer();
     sheet((box, close) => {
-      box.append(el('h3', null, 'REA'), el('p', null, t('reaInfo')), el('p', 'muted', t('reaLimit')));
+      box.classList.add('rea-info');
+      const steps = el('ol');
+      for (const key of ['reaChooseStep', 'reaAskStep', 'reaResultStep']) steps.append(el('li', null, t(key)));
+      box.append(el('h3', null, 'REA'), el('p', 'rea-path', t('reaCredit')), steps, el('p', null, t('reaLimit')));
       const choose = el('button', 'btn-primary', t('reaChoose'));
       choose.type = 'button';
       choose.addEventListener('click', () => { close(); openReaPicker('/workspace'); });
@@ -607,6 +613,8 @@
       filter.type = 'search'; filter.placeholder = t('searchFiles');
       filter.setAttribute('aria-label', t('searchFiles'));
       box.classList.add('rea-picker');
+      const hint = el('div', 'rea-path');
+      hint.setAttribute('aria-live', 'polite');
       const platform = el('select', 'rea-platform');
       platform.setAttribute('aria-label', t('reaFormat'));
       const all = el('option', null, t('reaAllFiles'));
@@ -667,6 +675,7 @@
               platform.append(option);
             }
           }
+          hint.textContent = data.hint?.[es ? 0 : 1] || '';
           selected = platform.value;
           if (!query) initial = data;
           current = data.path; entries = data.entries || []; parent = data.parent; truncated = data.truncated;
@@ -703,7 +712,7 @@
           filter.dispatchEvent(new Event('input'));
         }
       });
-      box.append(title, pathLabel, platform, filter, list);
+      box.append(title, pathLabel, platform, hint, filter, list);
       queueMicrotask(() => load(current));
     });
   }

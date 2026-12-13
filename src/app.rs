@@ -846,23 +846,25 @@ impl App {
                         ui.add_space(5.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(12.0);
-                        ui.label(self.t("1. Elige un archivo del proyecto. Para macOS, usa MiApp.app/Contents/Info.plist.", "1. Choose a project file. For macOS, use MyApp.app/Contents/Info.plist."));
+                        ui.label(self.t("1. Escribe @rea en el chat o elige un formato aquí.", "1. Type @rea in chat or choose a format here."));
                         ui.add_space(6.0);
-                        ui.horizontal_wrapped(|ui| {
-                            for &(label, extensions) in crate::actions::REA_FILTERS {
+                        for &(label, extensions) in crate::actions::REA_FILTERS {
+                            let [es, en] = crate::actions::rea_format_hint(label);
+                            ui.horizontal_top(|ui| {
                                 if ui.button(label).on_hover_text(extensions.join(" · ")).clicked() {
                                     self.choose_rea_format(Some((label, extensions)));
                                 }
-                            }
-                        });
+                                ui.add(egui::Label::new(RichText::new(self.t(es, en)).color(p.soft)).wrap());
+                            });
+                            ui.add_space(4.0);
+                        }
                         ui.label(RichText::new(self.t("Para ejecutables sin extensión, elige Todos los archivos.", "For extensionless executables, select All files.")).color(p.soft));
                         ui.add_space(8.0);
-                        ui.label(self.t("2. Elige Resumen, Inicio o Datos, o escribe tu pregunta. Revisa el mensaje y envíalo.", "2. Choose Overview, Startup or Data, or type your question. Review and send the message."));
-                        ui.label(self.t("En APK, usa /locale es-EC para consultar recursos regionales. Añade /overlays si guardaste la lista de Android junto al APK como archivo .apk.overlays.", "For APKs, use /locale es-EC to inspect regional resources. Add /overlays if you saved an Android overlay list beside the APK as an .apk.overlays file."));
-                        ui.label(self.t("En APK o DEX, añade /metodo guardar para buscar por nombre.", "For APK or DEX, append /method save to search by name."));
-                        ui.label(self.t("3. Copia el prompt con la inspección a tu agente y pega su respuesta aquí.", "3. Copy the prompt with the inspection to your agent and paste its reply here."));
+                        ui.label(self.t("2. Elige un archivo. Revisa la ruta que aparece en el chat, añade una pregunta o elige una acción y envía el mensaje.", "2. Choose a file. Review the path in chat, add a question or select an action, then send."));
+                        ui.add_space(6.0);
+                        ui.label(self.t("3. Revisa el informe local. Para continuar con tu agente, copia el prompt y pega aquí su respuesta.", "3. Review the local report. To continue with your agent, copy the prompt and paste its reply here."));
                         ui.add_space(10.0);
-                        ui.label(RichText::new(self.t("El análisis es parcial: no recupera automáticamente el código fuente completo.", "Analysis is partial: it does not automatically recover complete source code.")).color(p.soft));
+                        ui.label(RichText::new(self.t("El análisis es parcial y no recupera automáticamente todo el código fuente.", "Analysis is partial and does not automatically recover all source code.")).color(p.soft));
                         ui.add_space(14.0);
                         if widgets::text_button(ui, &p, self.t("Elegir archivo", "Choose file"), true, Some(ph::FILE_PLUS)).clicked() { self.choose_rea_file(); }
                     });
