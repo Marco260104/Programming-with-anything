@@ -352,14 +352,60 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if matches!(ext.as_str(), "apk" | "dex") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
-        if words.any(|word| matches!(word, "/metodo" | "/método" | "/method")) {
-            args.dex_method_query = Some(words.next().unwrap_or_default().to_owned());
+        match words.find(|word| matches!(*word, "/metodo" | "/método" | "/method" | "/dex")) {
+            Some("/dex") => {
+                args.dex_method_index = Some(words.next()?.parse().ok()?);
+                if ext == "apk" { args.dex_entry = Some(words.next()?.to_owned()); }
+            }
+            Some(_) => args.dex_method_query = Some(words.next().unwrap_or_default().to_owned()),
+            None => {}
         }
     }
     match ext.as_str() {
         "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Action::InspectJavascript(args)),
         _ => Some(Action::InspectBinary(args)),
     }
+}
+
+#[derive(serde::Serialize)]
+pub struct MethodChoice {
+    pub label: String,
+    pub command: String,
+}
+
+pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
+    if name != "inspect_binary" || content.len() > 512 * 1024 || !content.contains("\"dex_method_query\"") {
+        return Vec::new();
+    }
+    let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
+    let path = report["path"].as_str().or_else(|| report["dex"].as_str()).unwrap_or("");
+    if !path.starts_with("/workspace/") || path.contains(['"', '\n', '\r']) || path.len() > 1024 {
+        return Vec::new();
+    }
+    let apk = path.to_ascii_lowercase().ends_with(".apk");
+    if !apk && !path.to_ascii_lowercase().ends_with(".dex") { return Vec::new(); }
+    let mut choices = Vec::new();
+    let pages = report["pages"].as_array().map(Vec::as_slice).unwrap_or(std::slice::from_ref(&report));
+    for page in pages {
+        let entry = page["dex"].as_str().unwrap_or("");
+        if apk && (!entry.starts_with("classes") || !entry.ends_with(".dex") ||
+            entry.len() > 64 || !entry.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')) {
+            continue;
+        }
+        for item in page["search"]["matches"].as_array().into_iter().flatten() {
+            if item["has_code"] != true { continue; }
+            let Some(index) = item["method_index"].as_u64().filter(|i| *i <= 65535) else { continue };
+            let Some(method) = item["name"].as_str() else { continue };
+            let title: String = method.chars().filter(|c| !c.is_control()).take(48).collect();
+            let suffix = if apk { format!(" {entry}") } else { String::new() };
+            choices.push(MethodChoice {
+                label: format!("{title} · #{index}{suffix}"),
+                command: format!("@rea \"{path}\" /dex {index}{suffix} "),
+            });
+            if choices.len() == 40 { return choices; }
+        }
+    }
+    choices
 }
 
 pub fn rea_target(root: &Path, path: &Path) -> ToolResult<String> {

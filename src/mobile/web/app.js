@@ -11,6 +11,8 @@
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
     tools: ['Herramientas', 'Tools'],
+    reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
+    reaMethods: ['Elige un método para preparar la consulta', 'Choose a method to prepare a query'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
     reaInfo: ['Elige un archivo del proyecto, describe qué quieres investigar y envía el mensaje. En APK o DEX, añade /metodo guardar para buscar por nombre. La inspección local se incluye en el prompt para tu agente.', 'Choose a project file, describe what you want to investigate, and send your message. For APK or DEX, append /method save to search by name. The local inspection is included in the prompt for your agent.'],
     reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
@@ -876,6 +878,23 @@
         sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
         det.append(sum, el('pre', null, m.content));
         msgs.append(det);
+        if (m.methods?.length) {
+          const choices = el('div', 'rea-files');
+          choices.append(el('div', 'muted', t('reaMethods')));
+          for (const method of m.methods) {
+            const button = el('button', 'rea-file', method.label);
+            button.type = 'button';
+            button.addEventListener('click', () => {
+              if (input.value.trim()) return toast(t('reaDraft'));
+              input.value = method.command;
+              autosize();
+              input.focus();
+              input.setSelectionRange(input.value.length, input.value.length);
+            });
+            choices.append(button);
+          }
+          msgs.append(choices);
+        }
       }
     }
     renderCards(d);

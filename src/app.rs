@@ -1096,6 +1096,22 @@ impl App {
                 Role::Tool => {
                     if let Some((name, content)) = flow::stored_result(&message.content) {
                         self.tool_row(ui, &name, &content, es);
+                        let choices = crate::actions::method_choices(&name, &content);
+                        if !choices.is_empty() {
+                            ui.label(self.t("Elige un método para preparar la consulta", "Choose a method to prepare a query"));
+                            egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                                for choice in choices {
+                                    if ui.button(&choice.label).clicked() {
+                                        if self.composer.trim().is_empty() {
+                                            self.composer = choice.command;
+                                            ui.memory_mut(|m| m.request_focus(Id::new("composer-input")));
+                                        } else {
+                                            self.notify(self.t("Guarda o borra tu borrador antes de elegir.", "Save or clear your draft before choosing."));
+                                        }
+                                    }
+                                }
+                            });
+                        }
                     }
                 }
             }

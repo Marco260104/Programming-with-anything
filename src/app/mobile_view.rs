@@ -243,6 +243,7 @@ impl App {
                     json!({
                         "role": "tool",
                         "name": name,
+                        "methods": crate::actions::method_choices(&name, &content),
                         "content": truncate(&content, 6_000),
                         "failed": failed,
                         "changes": m.changes.as_deref().map(|c| truncate(c, 60_000)),

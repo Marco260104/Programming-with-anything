@@ -747,6 +747,12 @@ mod tests {
         let report: Value = serde_json::from_str(&output).unwrap();
         assert!(report["pages"][0]["error"].is_string());
         assert_eq!(report["match_count"], 15);
+        let choices = crate::actions::method_choices("inspect_binary", &output);
+        assert_eq!(choices.len(), 15);
+        assert_eq!(choices[0].command, r#"@rea "/workspace/my notes.apk" /dex 0 classes2.dex "#);
+        let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+        let (ok, body) = crate::flow::run_step(project.path(), &selected);
+        assert!(ok && body.contains("return v0;"), "{body}");
         assert_eq!(report["pending_entries"], json!(["classes17.dex"]));
     }
 
