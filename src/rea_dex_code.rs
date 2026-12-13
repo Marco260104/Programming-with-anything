@@ -768,7 +768,7 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
             }
             scanned += 1;
             let name = method_name(&bytes, header, index)?;
-            if !name.to_lowercase().contains(&needle) { continue; }
+            if needle != "*" && !name.to_lowercase().contains(&needle) { continue; }
             let mut item = json!({"method_index":index,"name":name,"has_code":has_code});
             if let Ok(identity) = super::dex_refs::resolve(&bytes, header, "method", index) {
                 item["class"] = identity["class"].clone();

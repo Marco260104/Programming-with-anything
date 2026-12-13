@@ -1113,12 +1113,19 @@ impl App {
                             });
                         }
                         self.tool_row(ui, &name, &content, es);
-                        let choices = crate::actions::method_choices(&name, &content);
+                        let cache = Id::new(("rea-methods", &name, &content));
+                        let choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
+                            .unwrap_or_else(|| {
+                                let items = crate::actions::method_choices(&name, &content);
+                                ui.data_mut(|data| data.insert_temp(cache, items.clone()));
+                                items
+                            });
                         if !choices.is_empty() {
                             ui.label(self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching"));
                             egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
                                 for choice in choices {
                                     let label = match choice.kind {
+                                        "browse" => format!("{} {}", self.t("Ver métodos", "Browse methods"), choice.label),
                                         "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
                                         "pending" => format!("{} · {}", self.t("Buscar en", "Search in"), choice.label),
                                         _ => choice.label,

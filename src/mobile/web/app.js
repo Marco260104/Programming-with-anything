@@ -17,6 +17,7 @@
     reaCopy: ['Copiar', 'Copy'],
     reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
     reaMethods: ['Elige un método o continúa la búsqueda', 'Choose a method or continue searching'],
+    reaBrowse: ['Ver métodos', 'Browse methods'],
     reaNext: ['Más resultados', 'More results'],
     reaPending: ['Buscar en', 'Search in'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
@@ -898,8 +899,8 @@
           const choices = el('div', 'rea-files');
           choices.append(el('div', 'muted', t('reaMethods')));
           for (const method of m.methods) {
-            const prefix = method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
-            const button = el('button', 'rea-file', prefix ? prefix + ' · ' + method.label : method.label);
+            const prefix = method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
+            const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
             button.type = 'button';
             button.addEventListener('click', () => {
               if (input.value.trim()) return toast(t('reaDraft'));

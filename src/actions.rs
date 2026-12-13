@@ -373,17 +373,96 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     }
 }
 
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct MethodChoice {
     pub kind: &'static str,
     pub label: String,
     pub command: String,
 }
 
-pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
-    if name != "inspect_binary" || content.len() > 512 * 1024 || !content.contains("\"dex_method_query\"") {
+fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
+    if !content.contains("\"methods\"") || content.contains("\"dex_method_index\"") {
         return Vec::new();
     }
+    #[derive(Deserialize)]
+    struct Report {
+        path: String,
+        format: String,
+        code: Option<Code>,
+        dex: Option<Vec<Entry>>,
+    }
+    #[derive(Deserialize)]
+    struct Entry { name: String, analysis: Option<Analysis> }
+    #[derive(Deserialize)]
+    struct Analysis { code: Option<Code> }
+    #[derive(Deserialize)]
+    struct Code { methods: Option<Vec<Method>> }
+    #[derive(Deserialize)]
+    struct Method {
+        method_index: u16,
+        name: String,
+        code: Option<serde::de::IgnoredAny>,
+        identity: Option<Identity>,
+    }
+    #[derive(Deserialize)]
+    struct Identity { class: String }
+    let Ok(report) = serde_json::from_str::<Report>(content) else { return Vec::new() };
+    let path = report.path;
+    if !path.starts_with("/workspace/") || path.len() > 1024 || path.contains(['"', '\n', '\r']) {
+        return Vec::new();
+    }
+    let mut groups = Vec::new();
+    match report.format.as_str() {
+        "Android DEX" if path.to_ascii_lowercase().ends_with(".dex") => {
+            groups.push((String::new(), report.code));
+        }
+        "APK (ZIP directory)" if path.to_ascii_lowercase().ends_with(".apk") => {
+            for entry in report.dex.unwrap_or_default().into_iter().take(4) {
+                if valid_dex_entry(&entry.name) {
+                    groups.push((format!(" {}", entry.name), entry.analysis.and_then(|a| a.code)));
+                }
+            }
+        }
+        _ => return Vec::new(),
+    }
+    let mut choices = Vec::new();
+    for (suffix, code) in groups {
+        let Some(methods) = code.and_then(|code| code.methods) else { continue };
+        for method in methods.into_iter().filter(|m| m.code.is_some()).take(6) {
+            let index = method.method_index;
+            let owner = method.identity.map(|id| {
+                let short = id.class.trim_end_matches(';').rsplit('/').next().unwrap_or_default();
+                format!("{short}.")
+            }).unwrap_or_default();
+            let title: String = format!("{owner}{}", method.name).chars()
+                .filter(|c| !c.is_control()).take(64).collect();
+            choices.push(MethodChoice {
+                kind: "method",
+                label: format!("{title} · #{index}{suffix}"),
+                command: format!("@rea \"{path}\" /dex {index}{suffix} "),
+            });
+        }
+        choices.push(MethodChoice {
+            kind: "browse",
+            label: suffix.trim().to_owned(),
+            command: format!("@rea \"{path}\" /method * /page 0{suffix} "),
+        });
+    }
+    choices
+}
+
+fn valid_dex_entry(entry: &str) -> bool {
+    entry.len() <= 64 && entry.strip_prefix("classes")
+        .and_then(|s| s.strip_suffix(".dex")).is_some_and(|n| n.is_empty() ||
+            (n != "1" && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())))
+}
+
+pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
+    if name != "inspect_binary" { return Vec::new(); }
+    if !content.contains("\"dex_method_query\"") {
+        return initial_method_choices(content);
+    }
+    if content.len() > 512 * 1024 { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
     let path = report["path"].as_str().or_else(|| report["dex"].as_str()).unwrap_or("");
     if !path.starts_with("/workspace/") || path.contains(['"', '\n', '\r']) || path.len() > 1024 {
@@ -392,9 +471,7 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
     let apk = path.to_ascii_lowercase().ends_with(".apk");
     if !apk && !path.to_ascii_lowercase().ends_with(".dex") { return Vec::new(); }
     let mut choices = Vec::new();
-    let valid_entry = |entry: &str| entry.len() <= 64 && entry.strip_prefix("classes")
-        .and_then(|s| s.strip_suffix(".dex")).is_some_and(|n| n.is_empty() ||
-            (n != "1" && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())));
+    let valid_entry = valid_dex_entry;
     let continuation = |start: u64, entry: &str| -> Option<MethodChoice> {
         let query = report["dex_method_query"].as_str()?;
         if query.is_empty() || query.len() > 128 || query.chars().any(|c| c.is_whitespace() || c.is_control())

@@ -1079,6 +1079,18 @@ mod tests {
             ok && output.contains("resolved_default") && output.contains("return v0;"),
             "{output}"
         );
+        let buttons = crate::actions::method_choices("inspect_binary", &output);
+        assert_eq!(buttons.len(), 4);
+        assert!(buttons[2].label.contains("café"));
+        assert_eq!(buttons[3].kind, "browse");
+        let action = crate::actions::rea_initial_action(&buttons[3].command).unwrap();
+        let (ok, page) = crate::flow::run_step(project.path(), &action);
+        assert!(ok, "{page}");
+        let methods = crate::actions::method_choices("inspect_binary", &page);
+        assert_eq!(methods[0].command, buttons[2].command);
+        let action = crate::actions::rea_initial_action(&buttons[2].command).unwrap();
+        let (ok, body) = crate::flow::run_step(project.path(), &action);
+        assert!(ok && body.contains("return v0;"), "{body}");
     }
 
     #[test]
