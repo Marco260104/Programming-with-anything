@@ -78,6 +78,24 @@ pub struct App {
     next_update_check: Instant,
 }
 
+const TIMELINE_BATCH: usize = 24;
+
+fn timeline_start(len: usize, expanded_start: Option<usize>) -> usize {
+    let recent = len.saturating_sub(TIMELINE_BATCH);
+    expanded_start.map_or(recent, |start| start.min(recent))
+}
+
+#[test]
+fn expanded_history_keeps_its_first_message_when_results_arrive() {
+    assert_eq!(timeline_start(3, None), 0);
+    let first = timeline_start(180, None);
+    assert_eq!(first, 156);
+    let expanded = first.saturating_sub(TIMELINE_BATCH);
+    assert_eq!(timeline_start(181, Some(expanded)), 132);
+    assert_eq!(timeline_start(181, Some(0)), 0);
+    assert_eq!(timeline_start(8, Some(expanded)), 0);
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install_fonts(&cc.egui_ctx);
@@ -212,9 +230,13 @@ impl App {
     }
 
     fn selected_chat(&self) -> Option<&Chat> {
-        let project = self.selected_project()?;
-        let id = self.ws.selected_chat.as_deref()?;
-        project.chats.iter().find(|c| c.id == id)
+        Self::active_chat(&self.ws)
+    }
+
+    fn active_chat(ws: &Workspace) -> Option<&Chat> {
+        let project_id = ws.selected_project.as_deref()?;
+        let id = ws.selected_chat.as_deref()?;
+        ws.projects.iter().find(|p| p.id == project_id)?.chats.iter().find(|c| c.id == id)
     }
 
     fn chat_mut(&mut self, project: &str, chat: &str) -> Option<&mut Chat> {
@@ -1065,9 +1087,25 @@ impl App {
 
     fn timeline(&mut self, ui: &mut Ui) {
         let p = self.palette;
-        let Some(chat) = self.selected_chat().cloned() else { return };
+        let Some(chat) = Self::active_chat(&self.ws) else { return };
         let es = self.spanish();
-        for message in &chat.messages {
+        let mut selection = None;
+        let limit_id = Id::new(("timeline-start", &chat.id));
+        let expanded = ui.data(|data| data.get_temp::<usize>(limit_id));
+        let start = timeline_start(chat.messages.len(), expanded);
+        if start > 0 {
+            let label = if es { format!("Mostrar mensajes anteriores ({start})") } else { format!("Show earlier messages ({start})") };
+            if ui.button(label).clicked() {
+                ui.data_mut(|data| data.insert_temp(limit_id, start.saturating_sub(TIMELINE_BATCH)));
+                ui.ctx().request_repaint();
+            }
+            ui.add_space(12.0);
+        }
+        if expanded.is_some() && ui.button(self.t("Solo recientes", "Recent only")).clicked() {
+            ui.data_mut(|data| data.remove::<usize>(limit_id));
+            ui.scroll_to_cursor(Some(Align::Min));
+        }
+        for message in &chat.messages[start..] {
             match message.role {
                 Role::User => {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -1164,12 +1202,7 @@ impl App {
                                         _ => choice.label,
                                     };
                                     if ui.button(label).clicked() {
-                                        if self.composer.trim().is_empty() {
-                                            self.composer = choice.command;
-                                            ui.memory_mut(|m| m.request_focus(Id::new("composer-input")));
-                                        } else {
-                                            self.notify(self.t("Guarda o borra tu borrador antes de elegir.", "Save or clear your draft before choosing."));
-                                        }
+                                        selection = Some(choice.command);
                                     }
                                 }
                             });
@@ -1178,7 +1211,16 @@ impl App {
                 }
             }
         }
-        if flow::plan_ready(&chat)
+        let plan_ready = flow::plan_ready(chat);
+        if let Some(command) = selection {
+            if self.composer.trim().is_empty() {
+                self.composer = command;
+                self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+            } else {
+                self.notify(self.t("Guarda o borra tu borrador antes de elegir.", "Save or clear your draft before choosing."));
+            }
+        }
+        if plan_ready
             && widgets::text_button(ui, &p, self.t("Aprobar y ejecutar plan", "Approve and execute plan"), true, Some(ph::CHECK)).clicked()
             && let Some(project) = self.ws.selected_project.clone()
         {
@@ -1191,10 +1233,11 @@ impl App {
         // A reply under review: each tool step with Approve / Skip where needed.
         if self.review.as_ref().is_some_and(|r| Some(&r.chat) == self.ws.selected_chat.as_ref()) {
             self.review_card(ui);
-        } else if chat.phase == Phase::AwaitingResponse
-            && let Some(prompt) = chat.pending_prompt.clone()
+        } else if let Some(chat) = self.selected_chat()
+            && chat.phase == Phase::AwaitingResponse
+            && chat.pending_prompt.is_some()
         {
-            self.exchange_card(ui, &prompt);
+            self.exchange_card(ui);
         }
     }
 
@@ -1253,7 +1296,9 @@ impl App {
     }
 
     /// The copy-this-prompt card and the box where the agent's reply is pasted.
-    fn exchange_card(&mut self, ui: &mut Ui, prompt: &str) {
+    fn exchange_card(&mut self, ui: &mut Ui) {
+        let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_deref()) else { return };
+        let chars = prompt.chars().count();
         let p = self.palette;
         ui.add_space(8.0);
         widgets::card_frame(&p, theme::R_LG).show(ui, |ui| {
@@ -1262,12 +1307,14 @@ impl App {
                 ui.label(RichText::new(ph::CLIPBOARD_TEXT).font(theme::icon(18.0)).color(p.ink));
                 ui.vertical(|ui| {
                     ui.label(RichText::new(self.t("Prompt listo para tu agente", "Prompt ready for your agent")).font(theme::semibold(px(13.0))).color(p.ink));
-                    let size = format!("{} {}", prompt.chars().count(), self.t("caracteres · instrucciones, árbol del proyecto y tu petición", "characters · instructions, project tree and your request"));
+                    let size = format!("{} {}", chars, self.t("caracteres · instrucciones, árbol del proyecto y tu petición", "characters · instructions, project tree and your request"));
                     ui.label(RichText::new(size).font(theme::ui(px(11.0))).color(p.faint));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::text_button(ui, &p, self.t("Copiar prompt", "Copy prompt"), true, Some(ph::COPY)).clicked() {
-                        ui.ctx().copy_text(prompt.to_owned());
+                        if let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_ref()) {
+                            ui.ctx().copy_text(prompt.clone());
+                        }
                         self.notify(self.t("Prompt copiado.", "Prompt copied."));
                     }
                     let label = if self.prompt_open { self.t("Ocultar", "Hide") } else { self.t("Ver", "View") };
@@ -1276,7 +1323,7 @@ impl App {
                     }
                 });
             });
-            if self.prompt_open {
+            if self.prompt_open && let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_deref()) {
                 ui.add_space(8.0);
                 egui::Frame::new().fill(p.sunk).corner_radius(CornerRadius::same(theme::R_SM)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                     egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
