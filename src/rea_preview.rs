@@ -378,11 +378,28 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     if text.is_empty() {
         return None;
     }
+    let mut calls = Vec::new();
+    for row in report["code"]["references"].as_array().into_iter().flatten() {
+        if row["kind"] != "method" || row["caller_method_index"].as_u64() != Some(index) {
+            continue;
+        }
+        if calls.len() == 12 {
+            partial = true;
+            break;
+        }
+        let Some(offset) = row["offset_code_units"].as_u64() else { continue };
+        let Some(target) = row["target_index"].as_u64() else { continue };
+        let name: String = row["target"]["name"].as_str().unwrap_or("?").chars()
+            .filter(|c| !c.is_control()).take(48).collect();
+        calls.push(format!("+0x{offset:04x} → {name} · DEX #{target}"));
+    }
+    partial |= report["code"]["references_truncated"] == true;
+    let references = (!calls.is_empty()).then(|| calls.join("\n"));
     Some(Preview {
         title,
         text,
         kind: if pseudo { PreviewKind::Pseudo } else { PreviewKind::Instructions },
-        references: None,
+        references,
         register_code: None,
         targets: Vec::new(),
         partial,
@@ -531,6 +548,24 @@ mod tests {
         report["manifest"]["elements"][2]["resource_references"][0]["selected_value"] = Value::Null;
         assert_eq!(card(&report).title, "APK · org.notes");
         assert!(card(&report).partial);
+    }
+
+    #[test]
+    fn dex_call_sites_preserve_offsets_and_flag_partial_lists() {
+        let mut report = json!({"dex":"classes2.dex","dex_method_index":4,"code":{"methods":[
+            {"method_index":4,"name":"edit","code":{"complete":true,"decoded_all":true,
+             "pseudocode":["save();"]}}
+        ]}});
+        let call = |caller: u32, offset: u32| json!({"kind":"method","caller_method_index":caller,
+            "target_index":7,"target":{"name":"save"},"offset_code_units":offset});
+        report["code"]["references"] = json!([call(4, 3), call(2, 4), call(4, 31)]);
+        let card = || preview("inspect_binary", &report.to_string()).unwrap();
+        assert!(!card().partial);
+        assert_eq!(card().references.as_deref(), Some("+0x0003 → save · DEX #7\n+0x001f → save · DEX #7"));
+        report["code"]["references"] = json!((0..13).map(|offset| call(4, offset)).collect::<Vec<_>>());
+        let truncated = preview("inspect_binary", &report.to_string()).unwrap();
+        assert!(truncated.partial);
+        assert_eq!(truncated.references.unwrap().lines().count(), 12);
     }
 
     #[test]

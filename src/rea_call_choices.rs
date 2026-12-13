@@ -25,6 +25,7 @@ pub(super) fn collect(content: &str) -> Vec<MethodChoice> {
     }
     let mut choices = Vec::new();
     let mut seen = HashSet::new();
+    let mut links = 0;
     let groups = report["dex"]
         .as_array()
         .into_iter()
@@ -42,7 +43,7 @@ pub(super) fn collect(content: &str) -> Vec<MethodChoice> {
             if row["kind"] != "method" {
                 continue;
             }
-            let Some(caller) = row["caller_method_index"].as_u64() else {
+            let Some(caller) = row["caller_method_index"].as_u64().filter(|n| *n <= 65535) else {
                 continue;
             };
             let (link, dest) = if let Some(dest) = row["declared_method"]["dex"].as_str() {
@@ -81,7 +82,25 @@ pub(super) fn collect(content: &str) -> Vec<MethodChoice> {
                 label: format!("{from} #{caller} → {to} #{index}{suffix}"),
                 command: format!("@rea \"{path}\" /dex {index}{suffix} "),
             });
-            if choices.len() == 8 {
+            if report["dex_method_index"].is_null() {
+                if let Some(offset) = row["offset_code_units"]
+                    .as_u64()
+                    .filter(|n| *n <= u32::MAX as u64)
+                {
+                    let entry = if apk {
+                        format!(" {source}")
+                    } else {
+                        String::new()
+                    };
+                    choices.push(MethodChoice {
+                        kind: "dex_caller",
+                        label: format!("{from} #{caller}{entry} · +0x{offset:04x} → {to}"),
+                        command: format!("@rea \"{path}\" /dex {caller}{entry} "),
+                    });
+                }
+            }
+            links += 1;
+            if links == 8 {
                 return choices;
             }
         }

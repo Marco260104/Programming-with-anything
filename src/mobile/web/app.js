@@ -44,6 +44,7 @@
     reaCopy: ['Copiar', 'Copy'],
     reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
     reaMethods: ['Elige un método o continúa la búsqueda', 'Choose a method or continue searching'],
+    reaDexCaller: ['Abrir origen', 'Open caller'],
     reaDexCall: ['Llamada declarada', 'Declared call'],
     reaLauncher: ['Métodos de inicio', 'Launcher methods'],
     reaBrowse: ['Ver métodos', 'Browse methods'],
@@ -1034,7 +1035,7 @@
           row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
           row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
           panel.append(el('strong', null, view.title));
-          if (view.references) panel.append(el('div', 'muted', t('reaReferences') + ' · ' + view.references));
+          if (view.references) panel.append(el('div', 'muted rea-references', t('reaReferences') + '\n' + view.references));
           if (view.register_code) {
             const heading = el('div', 'rea-preview-head');
             heading.append(el('span', 'muted', t('reaRegisters')));
@@ -1058,6 +1059,7 @@
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
               : method.kind === 'next_excerpt' ? t('reaNextExcerpt')
+              : method.kind === 'dex_caller' ? t('reaDexCaller')
               : method.kind === 'dex_call' ? t('reaDexCall')
               : method.kind === 'launcher' ? t('reaLauncher')
               : method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';

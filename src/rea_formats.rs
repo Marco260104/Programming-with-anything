@@ -1023,6 +1023,12 @@ pub(crate) mod tests {
         assert_eq!(caller["dex"], "classes.dex");
         assert_eq!(caller["offset_code_units"], 0);
         let choices = crate::actions::method_choices("inspect_binary", &report);
+        let origin = choices.iter().find(|c| c.kind == "dex_caller").unwrap();
+        assert!(origin.command.ends_with("/dex 0 classes.dex "));
+        assert!(origin.label.contains("+0x0000"));
+        let source = inspect_method(&origin.command);
+        let preview = crate::rea::method_view::preview("inspect_binary", &source).unwrap();
+        assert_eq!(preview.references.as_deref(), Some("+0x0000 → save · DEX #1"));
         let call = choices.iter().find(|c| c.kind == "dex_call").unwrap();
         assert!(call.command.ends_with("/dex 0 classes2.dex "));
         let follow = crate::actions::rea_initial_action(&call.command).unwrap();
@@ -1033,7 +1039,7 @@ pub(crate) mod tests {
         entries.push(("classes3.dex", target));
         let ambiguous = inspect(&entries);
         assert!(!ambiguous.contains("declared_method"));
-        assert!(!crate::actions::method_choices("inspect_binary", &ambiguous).iter().any(|c| c.kind == "dex_call"));
+        assert!(!crate::actions::method_choices("inspect_binary", &ambiguous).iter().any(|c| matches!(c.kind, "dex_call" | "dex_caller")));
         entries[2].1[228] = 0;
         assert!(inspect(&entries).contains("declared_method"));
     }

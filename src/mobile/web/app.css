@@ -195,6 +195,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .chat-row:hover, .chat-row:active { background: var(--hover); }
 .chat-row .dot { position: absolute; left: 19px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--live); box-shadow: 0 0 8px var(--live); animation: pulse 1.6s ease-in-out infinite; }
 .muted { padding: 4px 12px 12px 39px; }
+.rea-references { white-space: pre-line; overflow-wrap: anywhere; }
 .drawer-foot { display: flex; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); }
 .drawer-foot .icon-btn { color: var(--mute); }
 

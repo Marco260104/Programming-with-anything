@@ -1233,6 +1233,7 @@ impl App {
                                         "previous_excerpt" => format!("{} · {}", self.t("Fragmento anterior", "Previous excerpt"), choice.label),
                                         "next_excerpt" => format!("{} · {}", self.t("Siguiente fragmento", "Next excerpt"), choice.label),
                                         "module" => format!("{} · {}", self.t("Abrir módulo", "Open module"), choice.label),
+                                        "dex_caller" => format!("{} · {}", self.t("Abrir origen", "Open caller"), choice.label),
                                         "dex_call" => format!("{} · {}", self.t("Llamada declarada", "Declared call"), choice.label),
                                         "launcher" => format!("{} · {}", self.t("Métodos de inicio", "Launcher methods"), choice.label),
                                         "browse" => format!("{} {}", self.t("Ver métodos", "Browse methods"), choice.label),
