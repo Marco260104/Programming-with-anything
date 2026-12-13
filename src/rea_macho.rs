@@ -282,6 +282,7 @@ mod tests {
         std::fs::write(project.path().join("app"), &bytes).unwrap();
         let action = crate::actions::rea_initial_action("@rea /workspace/app investiga las bibliotecas").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
+        crate::rea::dependencies::check_chat(project.path(), "app", "/usr/lib/x");
         assert!(ok && output.contains("Mach-O") && output.contains("/usr/lib/x"), "{output}");
         assert!(inspect(&mut Cursor::new(&bytes), 167, "app").is_err());
         bytes[108..112].copy_from_slice(&4u32.to_le_bytes());
@@ -388,6 +389,7 @@ mod tests {
         std::fs::write(project.path().join("app"), &bytes).unwrap();
         let action = crate::actions::rea_initial_action("@rea /workspace/app identifica arquitecturas").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
+        crate::rea::dependencies::check_chat(project.path(), "app", "ARM64");
         assert!(ok && output.contains("Universal Mach-O") && output.contains("ARM64"), "{output}");
         let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
         assert!(!card.partial && card.text.contains("ARM64") && card.text.contains("x86_64"));

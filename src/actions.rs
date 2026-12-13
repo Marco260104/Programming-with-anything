@@ -46,7 +46,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, ipa_component: Option<String>, js_symbol: Option<String> }
+pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, ipa_component: Option<String>, #[serde(default)] dependencies_only: bool, js_symbol: Option<String> }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -320,6 +320,8 @@ pub fn rea_shortcuts(draft: &str) -> &'static [&'static str] {
     match Path::new(path).extension().and_then(|ext| ext.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case("apk") => &["/method *", "/overlays"],
         Some(ext) if ext.eq_ignore_ascii_case("dex") => &["/method *"],
+        Some(ext) if ["exe","dll","so","elf","dylib","macho"].iter().any(|e| ext.eq_ignore_ascii_case(e)) => &["/dependencies"],
+        None => &["/dependencies"],
         _ => &[],
     }
 }
@@ -331,7 +333,7 @@ pub fn rea_command_target(draft: &str) -> Option<&str> {
     let mut words = tail.split_whitespace();
     let valid = match words.next()? {
         "/ipa" => words.next().is_some_and(valid_ipa_id),
-        "/overlays" => true,
+        "/overlays" | "/dependencies" => true,
         "/addr" => words.next()?.strip_prefix("0x").is_some_and(|v| u64::from_str_radix(v, 16).is_ok()),
         "/js" => words.next().is_some(),
         "/dex" => words.next()?.parse::<u32>().is_ok() && rea_dex_suffix(words.next()),
@@ -408,7 +410,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, ipa_component: None, js_symbol: None };
+    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, ipa_component: None, dependencies_only: false, js_symbol: None };
     if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
         return Some(Action::InspectJavascript(args));
     }
@@ -429,6 +431,7 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if !matches!(ext.as_str(), "apk" | "dex" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
         let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
+        args.dependencies_only = words.clone().any(|word| word == "/dependencies");
         if words.any(|word| word == "/addr") {
             let raw = words.next()?;
             args.code_address = Some(u64::from_str_radix(raw.strip_prefix("0x")?, 16).ok()?);
@@ -757,6 +760,17 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
+            if args.dependencies_only {
+                if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some()
+                    || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some()
+                    || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some()
+                    || args.dex_batch_from.is_some() || args.ipa_component.is_some() {
+                    return Err("Dependency summary requires only a binary path".into());
+                }
+                let display = workspace.display(&path);
+                let output = crate::rea::inspect_with_options(&path, &display, None, &[], &[], None, None)?;
+                return crate::rea::dependencies::summarize(&output, &display);
+            }
             if let Some(first) = args.dex_batch_from.as_deref() {
                 if !valid_dex_entry(first) || args.dex_start.is_some() || args.dex_entry.is_some()
                     || args.dex_method_query.is_none() || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("apk")) {
@@ -804,7 +818,7 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
-            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() || args.ipa_component.is_some() { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
+            if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() || args.ipa_component.is_some() || args.dependencies_only { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
             js_modules::annotate(&workspace, &path, output)
@@ -1970,7 +1984,7 @@ mod tests {
                 assert_eq!(args.dex_method_query.as_deref(), (*command == "/method *").then_some("*"));
             }
         }
-        assert!(rea_shortcuts(r#"@rea "/workspace/my.apk/Notes.exe""#).is_empty());
+        assert_eq!(rea_shortcuts(r#"@rea "/workspace/my.apk/Notes.exe""#), &["/dependencies"]);
     }
 
     #[test]

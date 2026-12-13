@@ -57,6 +57,9 @@
     reaFormat: ['Filtrar por plataforma', 'Filter by platform'],
     reaNoMatch: ['Sin coincidencias. Cambia el filtro o la búsqueda.', 'No matches. Change the filter or search.'],
     reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
+    reaDependencies: ['Bibliotecas declaradas', 'Declared libraries'],
+    reaDeps: ['Dependencias', 'Dependencies'],
+    reaDepsPrompt: ['Ver bibliotecas declaradas por arquitectura', 'Show declared libraries by architecture'],
     reaListMethods: ["Métodos", "Methods"],
     reaListMethodsPrompt: ["Sustituye * por un nombre para filtrar.", "Replace * with a name to filter."],
     reaOverlayList: ["Overlays", "Overlays"],
@@ -574,7 +577,7 @@
     });
   }
   function reaCommandTarget(draft) {
-    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:ipa\s+[a-fA-F0-9]{16}|overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
+    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:dependencies|ipa\s+[a-fA-F0-9]{16}|overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
     return match && match[1];
   }
   function insertReaTarget(draft, path) {
@@ -1280,6 +1283,7 @@
     }
     const options = [];
     const target = input.value.trimEnd();
+    if (/\.(exe|dll|so|elf|dylib|macho)"$/i.test(target) || /\/[^/."]+"$/.test(target)) options.push(['reaDeps', '/dependencies']);
     if (/\.(apk|dex)"$/i.test(target)) options.push(['reaListMethods', '/method *']);
     if (/\.apk"$/i.test(target)) options.push(['reaOverlayList', '/overlays']);
     options.push(['reaSummary'], ['reaEntry'], ['reaStorage']);

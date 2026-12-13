@@ -271,6 +271,7 @@ mod tests {
         std::fs::write(project.path().join("app"), &bytes).unwrap();
         let action = crate::actions::rea_initial_action("@rea /workspace/app examina dependencias").unwrap();
         let (ok, output) = crate::flow::run_step(project.path(), &action);
+        crate::rea::dependencies::check_chat(project.path(), "app", "libc.so.6");
         assert!(ok && output.contains("libc.so.6") && output.contains("push rbp"), "{output}");
         bytes[192] = 0xc3;
         bytes[320..326].copy_from_slice(&[0xe8,0x7b,0xff,0xff,0xff,0xc3]);

@@ -22,6 +22,8 @@ mod dynamic;
 mod elf;
 #[path = "rea_formats.rs"]
 mod formats;
+#[path = "rea_dependencies.rs"]
+pub(crate) mod dependencies;
 pub(crate) use formats::ipa_component;
 pub(crate) use formats::check_overlay;
 #[cfg(test)]

@@ -1170,6 +1170,7 @@ impl App {
                         if let Some(view) = preview {
                             targets = view.targets;
                             let kind = match view.kind {
+                                PreviewKind::Dependencies => self.t("Bibliotecas declaradas", "Declared libraries"),
                                 PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
                                 PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
                                 PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
@@ -1596,6 +1597,7 @@ impl App {
                                 for &command in crate::actions::rea_shortcuts(&self.composer) {
                                     let (label, hint) = match command {
                                         "/method *" => (self.t("Métodos", "Methods"), self.t("Listar métodos DEX. Sustituye * por un nombre para filtrar.", "List DEX methods. Replace * with a name to filter.")),
+                                        "/dependencies" => (self.t("Dependencias", "Dependencies"), self.t("Ver bibliotecas declaradas por arquitectura", "Show declared libraries by architecture")),
                                         "/overlays" => ("Overlays", self.t("Requiere el archivo .apk.overlays junto al APK.", "Requires the .apk.overlays file next to the APK.")),
                                         _ => continue,
                                     };

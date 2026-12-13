@@ -3,6 +3,8 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub enum PreviewKind {
+    #[serde(rename = "reaDependencies")]
+    Dependencies,
     #[serde(rename = "reaFirmware")]
     Firmware,
     #[serde(rename = "reaLinux")]
@@ -298,6 +300,27 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     if name != "inspect_binary" {
         return None;
     }
+    if content.len() <= 1024 * 1024 && content.contains("\"Native dependencies\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["format"] == "Native dependencies" {
+            let mut lines = Vec::new();
+            let mut partial = report["partial"] == true;
+            for key in ["ProductName", "ProductVersion", "CompanyName"] {
+                if let Some(text) = report["version_info"][key].as_str() { lines.push(text.to_owned()); }
+            }
+            for group in report["groups"].as_array()? {
+                let libs = group["libraries"].as_array()?;
+                lines.push(format!("{} · {}", group["machine"].as_str().unwrap_or("?"), libs.len()));
+                if let Some(error) = group["error"].as_str() { lines.push(format!("× {error}")); }
+                for lib in libs {
+                    if lines.len() >= 72 { partial = true; break; }
+                    lines.push(format!("• {}", lib.as_str()?));
+                }
+            }
+            return Some(Preview { title: format!("{} · {}", report["binary_format"].as_str()?, report["path"].as_str()?.rsplit('/').next()?),
+                text: lines.join("\n"), partial, kind: PreviewKind::Dependencies, references: None, register_code: None, targets: Vec::new() });
+        }
+    }
     if content.len() <= 512 * 1024 && content.contains("\"dex_method_query\"") {
         let report: Value = serde_json::from_str(content).ok()?;
         if report["dex_method_query"].is_string() { return dex_search_preview(&report); }
@@ -553,7 +576,7 @@ mod tests {
     #[test]
     fn preview_kinds_have_mobile_labels() {
         let client = include_str!("mobile/web/app.js");
-        for kind in [PreviewKind::MachO, PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
+        for kind in [PreviewKind::Dependencies, PreviewKind::MachO, PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
             let key = serde_json::to_value(kind).unwrap();
             assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
         }
