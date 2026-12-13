@@ -507,7 +507,12 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
                 _ => return Err(400),
             },
         },
-        "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0) },
+        "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0),
+            before: match args.get("before") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_u64().and_then(|v| usize::try_from(v).ok()).filter(|v| *v > 0).ok_or(400u16)?),
+            },
+        },
         "/api/send" => {
             let t = body()?;
             if t.text.trim().is_empty() {
@@ -587,6 +592,14 @@ mod tests {
         assert!(page(true).contains("id=\"tools-btn\""));
         assert!(page(true).contains("id=\"tools-chip\""));
         assert!(SCRIPT.contains("@rea"));
+    }
+
+    #[test]
+    fn chat_history_cursor_must_be_a_positive_integer() {
+        for invalid in [json!(0), json!(-1), json!("24"), json!(1.5)] {
+            assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":invalid})), Err(400)));
+        }
+        assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":24})), Ok(Command::Chat { before: Some(24), .. })));
     }
 
     #[test]

@@ -13,7 +13,7 @@ pub struct Step {
     pub state: StepState,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StepState {
     /// Runs without asking (reads, searches, plans, or anything under Full access).
     Queued,

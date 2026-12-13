@@ -13,6 +13,31 @@ use egui_phosphor::regular as ph;
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
+const HISTORY_PAGE: usize = 24;
+
+fn history_window(len: usize, before: Option<usize>) -> std::ops::Range<usize> {
+    let end = before.unwrap_or(len).min(len);
+    end.saturating_sub(HISTORY_PAGE)..end
+}
+
+#[test]
+fn history_pages_cover_every_message_once() {
+    for len in [0, 1, 24, 25, 48, 71, 201] {
+        let mut page = history_window(len, None);
+        let mut seen = Vec::new();
+        loop {
+            assert!(page.len() <= HISTORY_PAGE);
+            seen.extend(page.clone().rev());
+            if page.start == 0 { break; }
+            let older = history_window(len, Some(page.start));
+            assert_eq!(history_window(len, Some(older.end + HISTORY_PAGE)), page);
+            page = older;
+        }
+        assert_eq!(seen, (0..len).rev().collect::<Vec<_>>());
+    }
+    assert_eq!(history_window(51, Some(usize::MAX)), 27..51);
+}
+
 fn phase_name(phase: Phase) -> &'static str {
     match phase {
         Phase::Draft => "draft",
@@ -132,7 +157,7 @@ impl App {
                 let root = self.project_root(&project).ok_or("Project not found")?;
                 return Ok(Answer::ReaFiles { root, path, query });
             }
-            Command::Chat { project, chat, since } => self.mobile_chat(&project, &chat, since),
+            Command::Chat { project, chat, since, before } => self.mobile_chat(&project, &chat, since, before),
             Command::Send { project, chat, text } => {
                 if !self.ws.projects.iter().any(|p| p.id == project) {
                     return Err("Project not found".into());
@@ -209,7 +234,7 @@ impl App {
         }.map(Answer::Ready)
     }
 
-    fn mobile_chat(&self, project: &str, chat_id: &str, since: u64) -> Result<Value, String> {
+    fn mobile_chat(&self, project: &str, chat_id: &str, since: u64, before: Option<usize>) -> Result<Value, String> {
         let chat = self
             .ws
             .projects
@@ -218,13 +243,15 @@ impl App {
             .and_then(|p| p.chats.iter().find(|c| c.id == chat_id))
             .ok_or("Chat not found")?;
         let review = self.review.as_ref().filter(|r| r.project == project && r.chat == chat_id);
+        let window = history_window(chat.messages.len(), before);
         // A cheap fingerprint so an unchanged chat costs the phone a few bytes.
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        window.hash(&mut hasher);
         (chat.updated_at, chat.messages.len(), phase_name(chat.phase), chat.title.as_str()).hash(&mut hasher);
         chat.pending_prompt.as_ref().map(String::len).hash(&mut hasher);
         if let Some(review) = review {
             for step in &review.steps {
-                format!("{:?}", step.state).hash(&mut hasher);
+                step.state.hash(&mut hasher);
             }
         }
         let version = hasher.finish() >> 11; // stays exact as a JavaScript number
@@ -232,8 +259,7 @@ impl App {
             return Ok(json!({ "unchanged": true, "v": version }));
         }
         let es = self.spanish();
-        let messages: Vec<Value> = chat
-            .messages
+        let messages: Vec<Value> = chat.messages[window.clone()]
             .iter()
             .filter_map(|m| match m.role {
                 Role::User => Some(json!({ "role": "user", "content": truncate(&m.content, 40_000) })),
@@ -281,8 +307,12 @@ impl App {
             "v": version,
             "title": chat.title,
             "phase": phase_name(chat.phase),
+            "history_size": HISTORY_PAGE,
+            "history_start": window.start,
+            "history_end": window.end,
+            "history_total": chat.messages.len(),
             "messages": messages,
-            "pending_prompt": if chat.phase == Phase::AwaitingResponse { chat.pending_prompt.clone() } else { None },
+            "pending_prompt": if chat.phase == Phase::AwaitingResponse { chat.pending_prompt.as_deref() } else { None },
             // After the actions run, the packet carries their results back to the agent.
             "pending_kind": if chat.messages.last().is_some_and(|m| m.role == Role::Tool) { "results" } else { "request" },
             "review": review,

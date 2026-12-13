@@ -15,6 +15,9 @@
     reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
+    olderMessages: ['Anteriores', 'Older'],
+    newerMessages: ['Siguientes', 'Newer'],
+    latestMessages: ['Ir al final', 'Latest'],
     reaPrevUses: ['Usos anteriores', 'Previous uses'],
     reaNextUses: ['Más usos', 'More uses'],
     reaCall: ['Llamada', 'Call'],
@@ -817,15 +820,32 @@
     const tl = $('timeline');
     tl.scrollTop = tl.scrollHeight;
   }
-  async function loadChat(force) {
+  let historyBefore = null;
+  let chatGeneration = 0;
+  let changingPage = false;
+  async function loadChat(force, before = force ? null : historyBefore) {
     if (!S.project || !S.chat) return renderChat();
-    const data = await api('/api/chat', { project: S.project, chat: S.chat, v: force ? 0 : S.v });
-    if (data.unchanged) return;
-    const stick = force || nearBottom();
+    if (!force && changingPage) return;
+    const project = S.project, chat = S.chat;
+    const generation = ++chatGeneration;
+    changingPage = force;
+    let data;
+    try {
+      data = await api('/api/chat', { project, chat, before, v: force ? 0 : S.v });
+    } finally {
+      if (generation === chatGeneration) changingPage = false;
+    }
+    if (generation !== chatGeneration || project !== S.project || chat !== S.chat || data.unchanged) return;
+    historyBefore = data.history_end < data.history_total ? data.history_end : null;
+    const stick = historyBefore === null && (force || nearBottom());
     S.v = data.v;
     S.data = data;
     renderChat();
-    if (stick) requestAnimationFrame(toBottom);
+    if (stick || force) requestAnimationFrame(() => {
+      if (generation !== chatGeneration) return;
+      if (stick) toBottom();
+      else $('timeline').scrollTop = 0;
+    });
   }
 
   function markdown(text, root) {
@@ -898,6 +918,26 @@
   }
   const TOOL_ICON = { read: 'file', find: 'search', apply_patch: 'pencil', exec_command: 'term', update_plan: 'list' };
 
+  function historyNavigation(msgs, data) {
+    const {history_start: start, history_end: end, history_total: total} = data;
+    if (!start && !(end < total)) return;
+    const nav = el('div', 'history-nav');
+    const add = (key, before) => {
+      const link = el('button', 'chip', t(key));
+      link.type = 'button';
+      link.addEventListener('click', () => loadChat(true, before).catch(err => toast(err.message)));
+      nav.append(link);
+    };
+    if (start) add('olderMessages', start);
+    nav.append(el('span', 'muted', (start + 1) + '–' + end + ' / ' + total));
+    if (end < total) {
+      const next = end + data.history_size;
+      if (next < total) add('newerMessages', next);
+      add('latestMessages', null);
+    }
+    msgs.append(nav);
+  }
+
   function renderChat() {
     const d = S.data && S.chat ? S.data : null;
     const msgs = $('messages');
@@ -908,6 +948,7 @@
       S.cardKey = '';
       return;
     }
+    historyNavigation(msgs, d);
     for (const m of d.messages) {
       if (m.role === 'user') {
         msgs.append(el('div', 'msg user', m.content));
@@ -975,6 +1016,7 @@
         }
       }
     }
+    if (d.history_end < d.history_total) historyNavigation(msgs, d);
     renderCards(d);
     renderTop();
   }
