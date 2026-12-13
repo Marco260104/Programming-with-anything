@@ -57,6 +57,9 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let mut decoded = Vec::new();
     let mut pseudocode = Vec::new();
     let mut complete = tries == 0;
+    let mut targets = std::collections::BTreeSet::new();
+    let mut starts = std::collections::BTreeSet::new();
+    let mut after_terminal = Vec::new();
     while pc < count && decoded.len() < 64 {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
@@ -67,13 +70,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 && u16::from(a & 0xf) >= registers)
             || (matches!(op, 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
                 && u16::from(a >> 4) >= registers)
-            || (matches!(op, 0x0e | 0x0f | 0x11) && pc + 1 != count)
             || (op == 0x0e && a != 0)
         {
             complete = false;
         }
+        let mut branch = None;
         let (width, text, pseudo) = match op {
-            0x00 if word == 0 => (1, "nop".to_owned(), None),
+            0x00 if word == 0 => (1, "nop".to_owned(), Some("nop;".to_owned())),
             0x0e => (1, "return-void".to_owned(), Some("return;".to_owned())),
             0x0f => (1, format!("return v{a}"), Some(format!("return v{a};"))),
             0x11 => (
@@ -342,7 +345,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     || (op == 0x29 && pc + 1 < count)
                     || (op == 0x2a && pc + 2 < count) =>
             {
-                complete = false;
+                if op != 0x28 && a != 0 { complete = false; }
                 let (width, displacement) = match op {
                     0x28 => (1, i32::from(a as i8)),
                     0x29 => (2, i32::from(u16_at(bytes, start + (pc + 1) * 2)? as i16)),
@@ -356,10 +359,10 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 if displacement == 0 || target < 0 || target >= count as i64 {
                     return Err("Invalid DEX branch target".into());
                 }
-                (width, format!("goto {target}"), None)
+                branch = Some(target as usize);
+                (width, format!("goto {target}"), Some(format!("goto L{target};")))
             }
             0x32..=0x3d if pc + 1 < count => {
-                complete = false;
                 let displacement = u16_at(bytes, start + (pc + 1) * 2)? as i16;
                 let target = pc as i64 + i64::from(displacement);
                 if displacement == 0 || target < 0 || target >= count as i64 {
@@ -373,12 +376,19 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     0x36 | 0x3c => "gt",
                     _ => "le",
                 };
-                let operands = if op <= 0x37 {
-                    format!("v{}, v{}", a & 15, a >> 4)
+                let (left, right) = if op <= 0x37 {
+                    (a & 15, Some(a >> 4))
                 } else {
-                    format!("v{a}, 0")
+                    (a, None)
                 };
-                (2, format!("if-{condition} {operands}, {target}"), None)
+                if u16::from(left) >= registers || right.is_some_and(|r| u16::from(r) >= registers) {
+                    complete = false;
+                }
+                let rhs = right.map_or_else(|| "0".to_owned(), |r| format!("v{r}"));
+                let operator = ["==", "!=", "<", ">=", ">", "<="][usize::from((op - 0x32) % 6)];
+                branch = Some(target as usize);
+                (2, format!("if-{condition} v{left}, {rhs}, {target}"),
+                    Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
             0x90..=0x92 | 0x95..=0x97 if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
@@ -463,6 +473,14 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             }
         };
         let mut item = json!({"offset_code_units":pc,"instruction":text});
+        starts.insert(pc);
+        if let Some(target) = branch {
+            targets.insert(target);
+            item["target_code_units"] = json!(target);
+        }
+        if matches!(op, 0x0e | 0x0f | 0x11 | 0x28..=0x2a) && pc + width < count {
+            after_terminal.push(pc + width);
+        }
         let reference = match op {
             0x1a => Some(("string", u32::from(u16_at(bytes, start + (pc + 1) * 2)?))),
             0x1b => Some((
@@ -482,9 +500,22 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         }
         decoded.push(item);
         if let Some(line) = pseudo {
-            pseudocode.push(line);
+            pseudocode.push((pc, line));
         }
         pc += width;
+    }
+    if pc == count && !targets.is_subset(&starts) {
+        return Err("DEX branch points inside an instruction".into());
+    }
+    if after_terminal.iter().any(|offset| !targets.contains(offset)) {
+        complete = false;
+    }
+    let mut lines = Vec::new();
+    if complete {
+        for (offset, line) in pseudocode {
+            if targets.contains(&offset) { lines.push(format!("L{offset}:")); }
+            lines.push(line);
+        }
     }
     if pc < count
         || !decoded.last().is_some_and(|v| {
@@ -496,7 +527,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"instructions":decoded,"pseudocode":if complete {Some(pseudocode)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for fully decoded straight-line methods without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
     )
 }
 
@@ -733,7 +764,7 @@ mod tests {
         assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
     }
     #[test]
-    fn disassembles_branches_without_claiming_pseudocode() {
+    fn reconstructs_conditional_branches_and_checks_destinations() {
         let mut bytes = vec![0u8; 24];
         bytes[..2].copy_from_slice(&1u16.to_le_bytes());
         bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
@@ -743,10 +774,41 @@ mod tests {
         bytes[22..24].copy_from_slice(&0x000fu16.to_le_bytes());
         let result = instructions(&bytes, 0).unwrap();
         assert_eq!(result["instructions"][0]["instruction"], "if-eq v0, 0, 3");
-        assert!(result["pseudocode"].is_null());
+        assert_eq!(result["pseudocode"], json!(["if (v0 == 0) goto L3;", "v0 = 1;", "L3:", "return v0;"]));
+        bytes[17] = 1;
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
+        bytes[17] = 0;
+        bytes[18..20].copy_from_slice(&1u16.to_le_bytes());
+        assert!(instructions(&bytes, 0).is_err());
         bytes[18..20].copy_from_slice(&8u16.to_le_bytes());
         assert!(instructions(&bytes, 0).is_err());
     }
+    #[test]
+    fn preserves_branch_labels_on_nops_after_early_returns() {
+        let mut bytes = vec![0u8; 16];
+        bytes[0] = 1;
+        bytes[12] = 5;
+        for word in [0x0039u16, 3, 0x000e, 0, 0x000e] {
+            bytes.extend(word.to_le_bytes());
+        }
+        let code = instructions(&bytes, 0).unwrap();
+        assert_eq!(code["pseudocode"], json!(["if (v0 != 0) goto L3;", "return;", "L3:", "nop;", "return;"]));
+    }
+
+    #[test]
+    fn labels_two_register_branches_and_backward_jumps() {
+        let mut bytes = vec![0u8; 16];
+        bytes[0] = 2;
+        bytes[12] = 5;
+        for word in [0x1035u16, 4, 0x1012, 0xfd28, 0x000f] {
+            bytes.extend(word.to_le_bytes());
+        }
+        let code = instructions(&bytes, 0).unwrap();
+        assert_eq!(code["pseudocode"], json!(["L0:", "if (v0 >= v1) goto L4;", "v0 = 1;", "goto L0;", "L4:", "return v0;"]));
+        bytes[6] = 1;
+        assert!(instructions(&bytes, 0).unwrap()["pseudocode"].is_null());
+    }
+
     #[test]
     fn reconstructs_unary_and_bitwise_operations() {
         let mut bytes = vec![0u8; 24];
