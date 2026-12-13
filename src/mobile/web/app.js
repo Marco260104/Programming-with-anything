@@ -15,6 +15,8 @@
     reaReferences: ['Referencias en este archivo', 'References in this file'],
     reaSource: ['Código fuente', 'Source code'],
     reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
+    reaPrevExcerpt: ['Fragmento anterior', 'Previous excerpt'],
+    reaNextExcerpt: ['Siguiente fragmento', 'Next excerpt'],
     reaModule: ['Abrir módulo', 'Open module'],
     reaAssembly: ['Ensamblador', 'Assembly'],
     reaAddresses: ['Explorar direcciones', 'Explore addresses'],
@@ -946,9 +948,11 @@
         const methods = m.method_view?.native ? m.method_view.targets : m.methods;
         if (methods?.length) {
           const choices = el('div', 'rea-files');
-          choices.append(el('div', 'muted', t(m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
+          choices.append(el('div', 'muted', t(methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.native ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
-            const prefix = method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
+            const prefix = method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
+              : method.kind === 'next_excerpt' ? t('reaNextExcerpt')
+              : method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
             const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
             button.type = 'button';
             button.addEventListener('click', () => {

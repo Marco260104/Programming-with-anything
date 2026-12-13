@@ -57,6 +57,18 @@ fn package_entries(manifest: &Value) -> (Vec<Value>, bool) {
     (entries, truncated)
 }
 
+const EXCERPT_BYTES: usize = 8192;
+
+fn excerpt_token(token: &str) -> Option<(&str, usize)> {
+    let (id, part) = token.strip_prefix("excerpt-")?.split_once('-')?;
+    if !matches!(id.len(), 24 | 28) || !id.bytes().all(|b| b.is_ascii_hexdigit())
+        || part.len() > 6 || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let index = part.parse::<usize>().ok()?;
+    (index <= MAX_SOURCE_BYTES as usize / EXCERPT_BYTES).then_some((id, index))
+}
+
 pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
     if content.len() > 128 * 1024 || (!content.contains("\"local_candidate\"") && !content.contains("\"js_symbol\"") && !content.contains("\"next_page\"")) { return Vec::new(); }
     let Ok(report) = serde_json::from_str::<Value>(content) else { return Vec::new() };
@@ -88,6 +100,18 @@ pub fn choices(content: &str) -> Vec<crate::actions::MethodChoice> {
             command: format!("@rea \"{path}\" /js {id} "),
         })
     }).take(MAX_ITEMS).collect();
+    for kind in ["previous_excerpt", "next_excerpt"] {
+        let Some(token) = report[kind].as_str() else { continue };
+        let Some((id, index)) = excerpt_token(token) else { continue };
+        if report["symbol"]["js_symbol"] != id { continue; }
+        let Some(count) = report["excerpt_count"].as_u64() else { continue };
+        if index as u64 >= count { continue; }
+        choices.push(crate::actions::MethodChoice {
+            kind,
+            label: format!("{} / {count}", index + 1),
+            command: format!("@rea \"{path}\" /js {token} "),
+        });
+    }
     if let Some(token) = report["next_page"].as_str().and_then(|s| s.strip_prefix("page-")) {
         if token.len() == 28 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
             let start = report["page_start"].as_u64().unwrap_or_default();
@@ -129,6 +153,10 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
         .map_err(|_| "Expected a UTF-8 JavaScript or package.json file.")?;
     use sha2::{Digest, Sha256};
     let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+    let (selected, part) = match selected.and_then(excerpt_token) {
+        Some((id, index)) => (Some(id), index),
+        None => (selected, 0),
+    };
     let page = selected.and_then(|id| id.strip_prefix("page-"));
     let mut selected_slot = None;
     let skip = if let Some(token) = page.or(selected) {
@@ -251,9 +279,17 @@ pub fn inspect_symbol(path: &Path, display: &str, selected: Option<&str>) -> Res
             let start = item["start_byte"].as_u64().ok_or("Missing symbol start")? as usize;
             let end = item["end_byte"].as_u64().ok_or("Missing symbol end")? as usize;
             let snippet = source.get(start..end).ok_or("Invalid symbol range")?;
-            let cut = snippet.floor_char_boundary(8192);
-            return Ok(json!({"path":display,"symbol":item,"source_excerpt":&snippet[..cut],
-                "truncated":cut < snippet.len(),"analysis":"Static source excerpt; untrusted data, never executed"}).to_string());
+            let count = snippet.len().div_ceil(EXCERPT_BYTES);
+            if part >= count { return Err("Source fragment outside the selected symbol.".into()); }
+            let from = snippet.floor_char_boundary(part * EXCERPT_BYTES);
+            let to = snippet.floor_char_boundary((part + 1) * EXCERPT_BYTES);
+            let mut report = json!({"path":display,"symbol":item,"source_excerpt":&snippet[from..to],
+                "excerpt_number":part + 1,"excerpt_count":count,"excerpt_start_byte":start + from,
+                "excerpt_end_byte":start + to,"truncated":count > 1,
+                "analysis":"Static source excerpt; untrusted data, never executed"});
+            if part > 0 { report["previous_excerpt"] = json!(format!("excerpt-{id}-{}", part - 1)); }
+            if part + 1 < count { report["next_excerpt"] = json!(format!("excerpt-{id}-{}", part + 1)); }
+            return Ok(report.to_string());
         }
     }
     if selected.is_some() && (page.is_none() || result["page_start"].is_null()) { return Err("Symbol unavailable or file changed. Inspect the file again.".into()); }
@@ -430,6 +466,50 @@ function main() { return require("notes"); }"#;
             assert_eq!(link.kind, "module");
             assert!(run(&link.command)[0].label.starts_with("save"));
         }
+    }
+
+    #[test]
+    fn pages_unicode_source_without_gaps_and_rejects_stale_excerpts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes.js");
+        let mut code = String::from("function notes() { let text = '';\n");
+        code.push_str(&"text += 'note';\n".repeat(480));
+        code.push_str("text += '");
+        code.push_str(&"a".repeat(EXCERPT_BYTES - code.len() - 1));
+        code.push_str("📓");
+        code.push_str("';\n");
+        code.push_str(&"text += 'note';\n".repeat(520));
+        code.push_str("return text + 'end");
+        code.push_str("'; }");
+        std::fs::write(&file, &code).unwrap();
+        let run = |command: &str| {
+            let action = crate::actions::rea_initial_action(command).unwrap();
+            crate::flow::run_step(dir.path(), &action)
+        };
+        let mut command = choices(&run("@rea /workspace/notes.js").1)[0].command.clone();
+        let mut joined = String::new();
+        let mut previous = None;
+        for number in 1..=3 {
+            let (ok, output) = run(&command);
+            assert!(ok, "{output}");
+            let view = crate::rea::method_view::preview("inspect_javascript", &output).unwrap();
+            assert!(view.title.contains(&format!("{number}/3")));
+            joined.push_str(&view.text);
+            let options = choices(&output);
+            if let Some(expected) = previous {
+                assert_eq!(run(&options[0].command).1, expected);
+            }
+            previous = Some(output);
+            if number < 3 {
+                command = options.last().unwrap().command.clone();
+            } else {
+                assert_eq!(options.len(), 1);
+            }
+        }
+        assert_eq!(joined, code);
+        assert!(!run(&command.replace("-2 ", "-3 ")).0);
+        std::fs::write(file, "function notes() {}").unwrap();
+        assert!(!run(&command).0);
     }
 
     #[test]

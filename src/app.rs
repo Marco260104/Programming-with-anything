@@ -1144,11 +1144,13 @@ impl App {
                             });
                         choices.append(&mut targets);
                         if !choices.is_empty() {
-                            ui.label(if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Explorar direcciones", "Explore addresses") }
+                            ui.label(if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Explorar direcciones", "Explore addresses") }
                                 else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
                             egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
                                 for choice in choices {
                                     let label = match choice.kind {
+                                        "previous_excerpt" => format!("{} · {}", self.t("Fragmento anterior", "Previous excerpt"), choice.label),
+                                        "next_excerpt" => format!("{} · {}", self.t("Siguiente fragmento", "Next excerpt"), choice.label),
                                         "module" => format!("{} · {}", self.t("Abrir módulo", "Open module"), choice.label),
                                         "browse" => format!("{} {}", self.t("Ver métodos", "Browse methods"), choice.label),
                                         "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
