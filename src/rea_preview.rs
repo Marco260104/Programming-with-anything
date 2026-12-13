@@ -99,7 +99,15 @@ fn apk_preview(report: &Value) -> Option<Preview> {
             }
             for row in rows.iter().take(8) {
                 let target = row["mapping"]["overlay_id"].as_str().unwrap_or("inline");
-                lines.push(format!("#{} · {} → {target}", row["priority_rank"].as_u64()?, row["resource"].as_str()?));
+                let mut line = format!("#{} · {} → {target}", row["priority_rank"].as_u64()?, row["resource"].as_str()?);
+                let value = row.get("candidate_value").or_else(|| row["mapping"].get("text"));
+                if let Some(value) = value {
+                    let text = value.to_string();
+                    line.push_str(" · ");
+                    line.extend(text.chars().take(96));
+                    if text.chars().count() > 96 { line.push('…'); }
+                }
+                lines.push(line);
             }
             partial |= rows.len() > 8 || mappings["partial"] == true;
         }

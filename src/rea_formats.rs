@@ -401,7 +401,7 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     Ok(fields)
 }
 
-pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str, expected: &str) -> Result<(), &'static str> {
+pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str, expected: &str) -> Result<Vec<u8>, &'static str> {
     let mut file = File::open(path).map_err(|_| "overlay_unavailable")?;
     let size = file.metadata().map_err(|_| "overlay_unavailable")?.len();
     let (count, offset, directory) = zip_directory(&mut file, size).map_err(|_| "overlay_invalid_zip")?;
@@ -437,7 +437,7 @@ pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str,
         return Err(invalid);
     }
     let (xml_crc, xml) = manifest.ok_or("overlay_missing_manifest")?;
-    let (table_crc, _) = table.ok_or("overlay_missing_table")?;
+    let (table_crc, resources) = table.ok_or("overlay_missing_table")?;
     if format!("0x{:08x}", xml_crc ^ table_crc) != expected {
         return Err("overlay_crc_mismatch");
     }
@@ -451,7 +451,7 @@ pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str,
     if overlays.next().is_none_or(|e| e["attributes"]["targetPackage"] != target) || overlays.next().is_some() {
         return Err("overlay_target_mismatch");
     }
-    Ok(())
+    Ok(resources)
 }
 
 pub fn ipa(file: &mut File, size: u64, display: &str) -> Result<String, String> {
@@ -825,7 +825,7 @@ pub fn uimage(file: &mut File, size: u64, display: &str) -> Result<String, Strin
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
 
@@ -1110,7 +1110,7 @@ mod tests {
         let mut zip = sample_zip(&entries);
         std::fs::write(&apk, &zip).unwrap();
         let check = |package: &str, target: &str, crc: &str| super::check_overlay(&apk, package, target, crc);
-        check("org.example", "org.notes", &expected).unwrap();
+        assert_eq!(check("org.example", "org.notes", &expected).unwrap(), entries[1].1);
         assert_eq!(check("other", "org.notes", &expected), Err("overlay_package_mismatch"));
         assert_eq!(check("org.example", "other", &expected), Err("overlay_target_mismatch"));
         assert_eq!(check("org.example", "org.notes", "wrong"), Err("overlay_crc_mismatch"));
@@ -1118,6 +1118,13 @@ mod tests {
         zip[central + 16] ^= 1;
         std::fs::write(&apk, zip).unwrap();
         assert_eq!(check("org.example", "org.notes", &expected), Err("overlay_zip_crc_mismatch"));
+    }
+
+    pub(crate) fn sample_overlay() -> (Vec<u8>, u32) {
+        let xml = super::super::manifest::sample_xml(true);
+        let table = super::super::resources::sample_table();
+        let crc = crc32(&xml) ^ crc32(&table);
+        (sample_zip(&[("AndroidManifest.xml", xml), ("resources.arsc", table)]), crc)
     }
 
     fn sample_zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {

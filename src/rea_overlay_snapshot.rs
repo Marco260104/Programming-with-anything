@@ -83,6 +83,31 @@ fn read_map(ws: &Workspace, path: &str, name: &str) -> Result<Value, String> {
     Ok(map)
 }
 
+fn resolve_candidates(table: &[u8], rows: &mut [Value], config: Option<&str>) -> Result<(), String> {
+    let refs: Vec<_> = rows.iter().filter_map(|row| row["mapping"]["overlay_id"].as_str())
+        .map(|id| json!({"id":id})).collect();
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let mut query = json!({"elements":[{"resource_references":refs}]});
+    crate::rea::resources::resolve_tables_mapped(&[table], &mut query, config, &[])?;
+    let direct = rows.iter_mut().filter(|row| row["mapping"]["overlay_id"].is_string());
+    for (row, item) in direct.zip(query["elements"][0]["resource_references"].as_array().into_iter().flatten()) {
+        let key = if config.is_some() { "selected_value" } else { "resolved_default" };
+        let value = &item[key];
+        if value.is_null() {
+            row["candidate_error"] = item["selection_error"].as_str()
+                .or_else(|| item["unresolved"].as_str()).unwrap_or("No matching overlay value").into();
+        } else if value.to_string().len() > 1024 {
+            row["candidate_error"] = json!("Overlay value exceeds preview limit");
+        } else {
+            row["candidate_value"] = value.clone();
+            row["candidate_source"] = json!(key);
+        }
+    }
+    Ok(())
+}
+
 fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value) {
     let ids: HashSet<&str> = manifest["elements"]
         .as_array()
@@ -141,13 +166,12 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
             .map_err(|_| "overlay_unavailable")
             .and_then(|apk| {
                 if !apk.try_exists().map_err(|_| "overlay_unavailable")? {
-                    return Ok("not_supplied");
+                    return Ok(None);
                 }
                 crate::rea::check_overlay(&apk, package, snapshot["target"].as_str().unwrap_or_default(),
-                    map["overlay_crc"].as_str().ok_or("overlay_crc_unavailable")?)?;
-                Ok("matched")
+                    map["overlay_crc"].as_str().ok_or("overlay_crc_unavailable")?).map(Some)
             });
-        let overlay_check = match check {
+        let table = match check {
             Ok(state) => state,
             Err(status) => {
                 partial = true;
@@ -155,6 +179,8 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
                 continue;
             }
         };
+        let overlay_check = if table.is_some() { "matched" } else { "not_supplied" };
+        let start = matches.len();
         let body = &map["body"];
         partial |= body["truncated"] == true;
         coverage.push(json!({"overlay":name,"status":"parsed","overlay_apk":overlay_check,"target_crc_match":true,"truncated":body["truncated"]}));
@@ -171,6 +197,17 @@ fn correlate(ws: &Workspace, path: &str, manifest: &Value, snapshot: &mut Value)
                     json!({"priority_rank":index+1,"overlay":name,"mapping":row,"resource":id}),
                 );
             }
+        }
+        if let Some(table) = table {
+            let config = manifest["resource_resolution"]["requested_configuration_hex"].as_str();
+            let rows = &mut matches[start..];
+            if let Err(error) = resolve_candidates(&table, rows, config) {
+                partial = true;
+                if let Some(entry) = coverage.last_mut() {
+                    entry["resolution_error"] = json!(error);
+                }
+            }
+            partial |= rows.iter().any(|row| row["candidate_error"].is_string());
         }
     }
     snapshot["manifest_mappings"] = json!({
@@ -214,14 +251,14 @@ fn maps_only_enabled_manifest_resources_in_snapshot_order() {
     std::fs::write(&apk, []).unwrap();
     std::fs::write(
         dir.path().join("Notes.apk.overlays"),
-        "org.notes\n[x] low\n[ ] off\n[x] high\n",
+        "org.notes\n[x] low\n[ ] off\n[x] org.example\n",
     )
     .unwrap();
     let folder = dir.path().join("Notes.apk.overlays.d");
     std::fs::create_dir(&folder).unwrap();
     for (name, mapped) in [
         ("low", 0x7f020001),
-        ("high", 0x7f020002),
+        ("org.example", 0x7f010000),
         ("off", 0x7f020003),
     ] {
         let mut bytes = Vec::new();
@@ -259,32 +296,61 @@ fn maps_only_enabled_manifest_resources_in_snapshot_order() {
         let result = attach(&ws, &resolved, input.to_string()).unwrap();
         let card = crate::rea::method_view::preview("inspect_binary", &result).unwrap();
         assert!(card.text.contains("#2 · 0x7f010001 → 0x7f020001"));
-        assert_eq!(card.partial, !card.text.contains("#1 · 0x7f010001 → 0x7f020002"));
+        assert_eq!(card.partial, !card.text.contains("#1 · 0x7f010001 → 0x7f010000"));
         let parsed: Value = serde_json::from_str(&result).unwrap();
-        parsed["overlay_snapshot"]["manifest_mappings"].clone()
+        let mappings = &parsed["overlay_snapshot"]["manifest_mappings"];
+        if mappings["maps"][0]["overlay_apk"] == "matched" {
+            assert!(card.text.contains(r#"0x7f010000 · "Demo""#));
+        }
+        mappings.clone()
     };
     let result = run();
     assert_eq!(result["matches"].as_array().unwrap().len(), 2);
-    assert_eq!(result["matches"][0]["overlay"], "high");
-    assert_eq!(result["matches"][0]["mapping"]["overlay_id"], "0x7f020002");
+    assert_eq!(result["matches"][0]["overlay"], "org.example");
+    assert_eq!(result["matches"][0]["mapping"]["overlay_id"], "0x7f010000");
     assert_eq!(result["matches"][1]["overlay"], "low");
     assert_eq!(result["partial"], false);
     assert_eq!(result["maps"][0]["overlay_apk"], "not_supplied");
-    std::fs::write(folder.join("high.apk"), b"bad").unwrap();
+    std::fs::write(folder.join("org.example.apk"), b"bad").unwrap();
     let invalid = run();
     assert_eq!(invalid["maps"][0]["status"], "overlay_invalid_zip");
     assert_eq!(invalid["matches"][0]["priority_rank"], 2);
-    let mut stale = std::fs::read(folder.join("high.idmap")).unwrap();
+    let (overlay, crc) = crate::rea::sample_overlay();
+    let mut valid = std::fs::read(folder.join("org.example.idmap")).unwrap();
+    valid[12..16].copy_from_slice(&crc.to_le_bytes());
+    std::fs::write(folder.join("org.example.idmap"), valid).unwrap();
+    std::fs::write(folder.join("org.example.apk"), overlay).unwrap();
+    let matched = run();
+    assert_eq!(matched["matches"][0]["candidate_value"], "Demo");
+    assert_eq!(matched["maps"][0]["overlay_apk"], "matched");
+    assert_eq!(matched["partial"], false);
+    let mut stale = std::fs::read(folder.join("org.example.idmap")).unwrap();
     stale[8] ^= 1;
-    std::fs::write(folder.join("high.idmap"), stale).unwrap();
+    std::fs::write(folder.join("org.example.idmap"), stale).unwrap();
     let stale_result = run();
     assert_eq!(stale_result["maps"][0]["status"], "target_crc_mismatch");
     assert_eq!(stale_result["matches"].as_array().unwrap().len(), 1);
-    std::fs::write(folder.join("high.idmap"), b"bad").unwrap();
+    std::fs::write(folder.join("org.example.idmap"), b"bad").unwrap();
     let result = run();
     assert_eq!(result["partial"], true);
     assert_eq!(result["matches"][0]["priority_rank"], 2);
     assert_eq!(result["maps"][0]["status"], "invalid_or_unavailable");
+}
+
+#[test]
+fn overlay_values_preserve_order_and_skip_inline_rows() {
+    let mut rows = [
+        json!({"mapping":{"overlay_id":"0x7f010001"}}),
+        json!({"mapping":{"text":"Inline"}}),
+        json!({"mapping":{"overlay_id":"0x7f010000"}}),
+    ];
+    let table = crate::rea::resources::sample_table();
+    resolve_candidates(&table, &mut rows, None).unwrap();
+    assert!(rows[0]["candidate_error"].is_string());
+    assert!(rows[1].get("candidate_value").is_none());
+    assert_eq!(rows[2]["candidate_value"], "Demo");
+    assert_eq!(rows[2]["candidate_source"], "resolved_default");
+    assert!(resolve_candidates(&[], &mut rows, None).is_err());
 }
 
 #[test]
