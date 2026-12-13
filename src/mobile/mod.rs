@@ -37,9 +37,23 @@ pub enum Command {
     Access(String),
 }
 
+pub enum Answer {
+    Ready(Value),
+    ReaFiles { root: PathBuf, path: String, query: String },
+}
+
+impl Answer {
+    pub fn resolve(self) -> Result<Value, String> {
+        match self {
+            Self::Ready(value) => Ok(value),
+            Self::ReaFiles { root, path, query } => crate::actions::rea_files(&root, &path, &query),
+        }
+    }
+}
+
 pub struct Call {
     pub command: Command,
-    pub reply: Sender<Result<Value, String>>,
+    pub reply: Sender<Result<Answer, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

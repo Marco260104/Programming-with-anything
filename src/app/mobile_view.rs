@@ -5,7 +5,7 @@
 use super::{App, truncate};
 use crate::flow::{self, StepState};
 use crate::history::{Access, Phase, Role};
-use crate::mobile::{Command, Event, Stage, Status};
+use crate::mobile::{Answer, Command, Event, Stage, Status};
 use crate::theme::{self, px};
 use crate::widgets;
 use eframe::egui::{self, Align2, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind, Ui};
@@ -89,7 +89,7 @@ impl App {
         self.review.as_ref().is_some_and(|r| r.project == project && r.chat == chat)
     }
 
-    fn mobile_command(&mut self, command: Command) -> Result<Value, String> {
+    fn mobile_command(&mut self, command: Command) -> Result<Answer, String> {
         match command {
             Command::State => {
                 let projects: Vec<Value> = self
@@ -130,7 +130,7 @@ impl App {
             }
             Command::ReaFiles { project, path, query } => {
                 let root = self.project_root(&project).ok_or("Project not found")?;
-                crate::actions::rea_files(&root, &path, &query)
+                return Ok(Answer::ReaFiles { root, path, query });
             }
             Command::Chat { project, chat, since } => self.mobile_chat(&project, &chat, since),
             Command::Send { project, chat, text } => {
@@ -206,7 +206,7 @@ impl App {
                 self.dirty = true;
                 Ok(json!({ "ok": true }))
             }
-        }
+        }.map(Answer::Ready)
     }
 
     fn mobile_chat(&self, project: &str, chat_id: &str, since: u64) -> Result<Value, String> {

@@ -5,7 +5,7 @@
 
 use super::auth::{Auth, LoginError};
 use super::e2e;
-use super::{Call, Command};
+use super::{Answer, Call, Command};
 use eframe::egui;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -432,10 +432,13 @@ fn handle(shared: &Shared, stream: TcpStream) {
         return error(&stream, 503, "The app is closing");
     }
     shared.ctx.request_repaint();
-    match rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(Ok(value)) => sealed_reply(200, &value),
-        Ok(Err(message)) => sealed_reply(400, &json!({ "error": message })),
-        Err(_) => error(&stream, 503, "The desktop app did not answer. Keep it open."),
+    let Ok(answer) = rx.recv_timeout(Duration::from_secs(20)) else {
+        return error(&stream, 503, "The desktop app did not answer. Keep it open.");
+    };
+    // Keep directory I/O on the existing connection thread.
+    match answer.and_then(Answer::resolve) {
+        Ok(value) => sealed_reply(200, &value),
+        Err(message) => sealed_reply(400, &json!({ "error": message })),
     }
 }
 
@@ -605,14 +608,21 @@ mod tests {
         let key = crate::mobile::auth::new_key();
         let (tx, rx) = mpsc::channel::<Call>();
         let server = Server::start(&key, tx, egui::Context::default(), Arc::new(AtomicBool::new(true))).unwrap();
-        // Stand-in for the window: answers every call, and echoes what it was sent.
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().to_owned();
+        std::fs::write(root.join("My Notes.apk"), []).unwrap();
+        std::fs::write(root.join("Other.apk"), []).unwrap();
         std::thread::spawn(move || {
             for call in rx {
                 let answer = match call.command {
+                    Command::ReaFiles { path, query, .. } => {
+                        let _ = call.reply.send(Ok(Answer::ReaFiles { root: root.clone(), path, query }));
+                        continue;
+                    }
                     Command::Send { text, .. } => json!({ "echo": text }),
                     _ => json!({ "projects": [] }),
                 };
-                let _ = call.reply.send(Ok(answer));
+                let _ = call.reply.send(Ok(Answer::Ready(answer)));
             }
         });
         let port = server.port;
@@ -691,6 +701,16 @@ mod tests {
         // Reads are POST only, so nothing ends up in a URL.
         assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n")).starts_with("HTTP/1.1 405"));
 
+        let endpoint = "/api/rea-files";
+        let listing = call(endpoint, 3, json!({"project":"p","path":"/workspace","query":"notes"}));
+        assert!(listing.starts_with("HTTP/1.1 200") && !listing.contains("Notes.apk"));
+        let files = open(endpoint, 3, &listing);
+        assert_eq!(files["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(files["entries"][0]["path"], "/workspace/My Notes.apk");
+        let denied = call(endpoint, 4, json!({"project":"p","path":"/workspace/.."}));
+        assert!(denied.starts_with("HTTP/1.1 400"));
+        assert!(open(endpoint, 4, &denied)["error"].is_string());
+
         // Bodies over the limit are refused.
         let big = send(port, &format!("POST /api/send HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1));
         assert!(big.starts_with("HTTP/1.1 413"), "{big}");
@@ -723,7 +743,7 @@ mod tests {
                     ], "pending_prompt": "PROMPT DEMO\n".repeat(40), "review": null }),
                     _ => json!({ "ok": true, "chat": "c", "prompt": "PROMPT DEMO" }),
                 };
-                let _ = call.reply.send(Ok(answer));
+                let _ = call.reply.send(Ok(Answer::Ready(answer)));
             }
         });
         let seconds = std::env::var("PWA_TUNNEL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
