@@ -80,10 +80,13 @@ fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
 }
 
 fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
-    let registers = u16_at(bytes, offset)?;
-    let tries = u16_at(bytes, offset + 6)?;
-    let count = u32_at(bytes, offset + 12)? as usize;
-    let start = offset.checked_add(16).ok_or("DEX code overflow")?;
+    let start = offset.checked_add(16).filter(|end| *end <= bytes.len()).ok_or("Truncated DEX code header")?;
+    let header = &bytes[offset..start];
+    let registers = u16_at(header, 0)?;
+    let incoming = u16_at(header, 2)?;
+    if incoming > registers { return Err("DEX incoming registers exceed method register count".into()); }
+    let tries = u16_at(header, 6)?;
+    let count = u32_at(header, 12)? as usize;
     let end = start
         .checked_add(count.checked_mul(2).ok_or("DEX code overflow")?)
         .ok_or("DEX code overflow")?;
@@ -1223,6 +1226,21 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn code_headers_reject_impossible_incoming_register_counts_and_offsets() {
+        let mut bytes = vec![0u8;18];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[2..4].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x000eu16.to_le_bytes());
+        assert_eq!(instructions(&bytes,0).unwrap()["complete"],true);
+        bytes[2..4].copy_from_slice(&3u16.to_le_bytes());
+        assert!(instructions(&bytes,0).unwrap_err().contains("incoming"));
+        for offset in [usize::MAX,usize::MAX-15,bytes.len(),bytes.len()-15] {
+            assert!(instructions(&bytes,offset).is_err());
+        }
     }
 
     #[test]
