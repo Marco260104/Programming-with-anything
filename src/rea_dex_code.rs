@@ -258,6 +258,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x85 | 0x86 => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let double = op == 0x86;
+                if dest >= registers || source + 1 >= registers || (double && dest + 1 >= registers) {
+                    return Err("DEX long to float conversion register out of bounds".into());
+                }
+                let value = format!("wide(v{source}, v{}) as i64", source + 1);
+                let (name, expression) = if double {
+                    ("long-to-double", format!("wide(v{dest}, v{}) = (({value}) as f64).to_bits();", dest + 1))
+                } else {
+                    ("long-to-float", format!("v{dest} = (({value}) as f32).to_bits();"))
+                };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x82 | 0x83 => {
                 let dest = u16::from(a & 15);
                 let source = u16::from(a >> 4);
@@ -1211,6 +1226,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_to_float_conversions_validate_source_and_destination_widths() {
+        for (opcode, expected) in [
+            (0x2085u16, "v0 = ((wide(v2, v3) as i64) as f32).to_bits();"),
+            (0x2086, "wide(v0, v1) = ((wide(v2, v3) as i64) as f64).to_bits();"),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], expected);
+            bytes[17] = 0x30;
+            assert!(instructions(&bytes, 0).is_err());
+            bytes[17] = 0x23;
+            assert_eq!(instructions(&bytes, 0).is_err(), opcode == 0x2086);
+        }
     }
 
     #[test]
