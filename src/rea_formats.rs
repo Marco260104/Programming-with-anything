@@ -1992,6 +1992,15 @@ pub(crate) mod tests {
         let output = uimage(&mut file, payload.len() as u64 + 64, "large.bin").unwrap();
         let report: Value = serde_json::from_str(&output).unwrap();
         assert_eq!(report["payload_crc32"]["status"], "match");
+        file.seek(SeekFrom::End(0)).unwrap();
+        file.write_all(b"extra firmware data").unwrap();
+        let size = file.metadata().unwrap().len();
+        let output = uimage(&mut file, size, "large.bin").unwrap();
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["payload_crc32"]["status"], "match");
+        assert_eq!(report["trailing_bytes"], 19);
+        let card = crate::rea::method_view::preview("inspect_binary", &output).unwrap();
+        assert!(card.partial && card.text.contains("+19 B"));
     }
 
     #[test]

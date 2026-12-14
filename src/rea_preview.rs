@@ -348,7 +348,9 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         if report["format"] == "U-Boot legacy uImage" {
             let name: String = report["name"].as_str()?.chars().filter(|c| !c.is_control()).collect();
             let mut lines = vec![format!("uImage · {} B", report["payload_size_bytes"].as_u64()?)];
-            let mut partial = false;
+            let trailing = report["trailing_bytes"].as_u64().unwrap_or(0);
+            let mut partial = trailing > 0;
+            if trailing > 0 { lines.push(format!("… +{trailing} B")); }
             for (key, label) in [("header_crc32", "Header"), ("payload_crc32", "Payload")] {
                 let crc = &report[key];
                 let expected = crc["expected"].as_str()?;
