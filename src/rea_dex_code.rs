@@ -258,6 +258,20 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x82 | 0x83 => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let double = op == 0x83;
+                if dest >= registers || source >= registers || (double && dest + 1 >= registers) {
+                    return Err("DEX integer to float conversion register out of bounds".into());
+                }
+                let (name, expression) = if double {
+                    ("int-to-double", format!("wide(v{dest}, v{}) = ((v{source} as i32) as f64).to_bits();", dest + 1))
+                } else {
+                    ("int-to-float", format!("v{dest} = ((v{source} as i32) as f32).to_bits();"))
+                };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x81 | 0x84 => {
                 let dest = u16::from(a & 15);
                 let source = u16::from(a >> 4);
@@ -1197,6 +1211,25 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn integer_to_float_conversions_keep_register_bit_representation() {
+        for (opcode, expected) in [
+            (0x2082u16, "v0 = ((v2 as i32) as f32).to_bits();"),
+            (0x2083, "wide(v0, v1) = ((v2 as i32) as f64).to_bits();"),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], expected);
+            bytes[17] = if opcode == 0x2083 { 0x22 } else { 0x30 };
+            assert!(instructions(&bytes, 0).is_err());
+        }
     }
 
     #[test]
