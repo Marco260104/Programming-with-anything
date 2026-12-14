@@ -773,9 +773,12 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     if pc == count && !targets.is_subset(&starts) {
         return Err("DEX branch points inside an instruction".into());
     }
+    let stop_reason = if pc == count { "end" }
+        else if decoded.last().is_some_and(|row| row["status"].is_string()) { "unsupported_instruction" }
+        else { "instruction_limit" };
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
-            "decoded_all":pc == count,"instructions":decoded,"pseudocode":null,"complete":false,
+            "decoded_all":pc == count,"decoded_code_units":pc,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":null,"complete":false,
             "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
@@ -824,7 +827,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
     )
 }
 
@@ -1226,6 +1229,23 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn instruction_coverage_distinguishes_limits_from_unsupported_opcodes() {
+        for (words, expected, reached) in [
+            (vec![0x000eu16], "end", 1),
+            (vec![0x00ff], "unsupported_instruction", 0),
+            ({let mut words = vec![0u16;64];words.push(0x000e);words}, "instruction_limit", 64),
+        ] {
+            let mut bytes = vec![0u8;16];
+            bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words {bytes.extend(word.to_le_bytes());}
+            let code = instructions(&bytes,0).unwrap();
+            assert_eq!(code["stop_reason"],expected);
+            assert_eq!(code["decoded_code_units"],reached);
+            assert_eq!(code["decoded_all"],expected == "end");
+        }
     }
 
     #[test]

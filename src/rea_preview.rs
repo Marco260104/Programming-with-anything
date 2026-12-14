@@ -445,6 +445,12 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         }
         text.push_str(&line);
     }
+    if !pseudo {
+        if let (Some(done),Some(total),Some(reason)) = (body["decoded_code_units"].as_u64(),
+            body["instruction_code_units"].as_u64(),body["stop_reason"].as_str()) {
+            text.push_str(&format!("\nDEX · {done} / {total} · {reason}"));
+        }
+    }
     if text.is_empty() {
         return None;
     }
