@@ -590,6 +590,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
             0x9b..=0xa5 => long::decode(bytes, start, pc, count, registers, op, a)?,
+            0xa6..=0xaf | 0xc6..=0xcf => {
+                let operands = if op < 0xc6 {
+                    if pc + 1 >= count { return Err("Truncated DEX floating arithmetic".into()); }
+                    u16_at(bytes, start + (pc + 1) * 2)?
+                } else { 0 };
+                floating::arithmetic(registers, op, a, operands)?
+            }
             0x98..=0x9a | 0xb8..=0xba => {
                 let two_address = op >= 0xb8;
                 let (dest, left, distance, width) = if two_address {
@@ -1216,6 +1223,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn floating_arithmetic_covers_all_twenty_forms_and_register_widths() {
+        for opcode in (0xa6u16..=0xaf).chain(0xc6..=0xcf) {
+            let two = opcode >= 0xc6;
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&6u16.to_le_bytes());
+            let words = if two {vec![opcode | 0x2000,0x000e]} else {vec![opcode,0x0402,0x000e]};
+            bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words {bytes.extend(word.to_le_bytes());}
+            let code = instructions(&bytes,0).unwrap();
+            assert_eq!(code["complete"],true);
+            let double = if two {opcode >= 0xcb} else {opcode >= 0xab};
+            assert!(code["pseudocode"][0].as_str().unwrap().contains(if double {"f64::from_bits"} else {"f32::from_bits"}));
+            bytes[if two {17} else {19}] = if two {0x60} else {6};
+            assert!(instructions(&bytes,0).is_err());
+        }
     }
 
     #[test]

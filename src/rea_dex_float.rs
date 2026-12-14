@@ -141,3 +141,56 @@ pub(super) fn decode(
         _ => return Err("Unsupported DEX floating conversion".into()),
     })
 }
+
+pub(super) fn arithmetic(
+    registers: u16,
+    op: u8,
+    a: u8,
+    operands: u16,
+) -> Result<(usize, String, Option<String>), String> {
+    let two = op >= 0xc6;
+    let kind = if two { op - 0xc6 } else { op - 0xa6 };
+    let double = kind >= 5;
+    let (dest, left, right, width) = if two {
+        (u16::from(a & 15), u16::from(a & 15), u16::from(a >> 4), 1)
+    } else {
+        (u16::from(a), operands & 255, operands >> 8, 2)
+    };
+    if [dest, left, right]
+        .iter()
+        .any(|r| *r >= registers || (double && u32::from(*r) + 1 >= u32::from(registers)))
+    {
+        return Err("DEX floating arithmetic register out of bounds".into());
+    }
+    let value = |r: u16| {
+        if double {
+            format!("f64::from_bits(wide(v{r}, v{}) as u64)", r + 1)
+        } else {
+            format!("f32::from_bits(v{r} as u32)")
+        }
+    };
+    let operation = usize::from(kind % 5);
+    let operator = ["+", "-", "*", "/", "%"][operation];
+    let name = ["add", "sub", "mul", "div", "rem"][operation];
+    let ty = if double { "double" } else { "float" };
+    let suffix = if two { "/2addr" } else { "" };
+    let instruction = if two {
+        format!("{name}-{ty}{suffix} v{dest}, v{right}")
+    } else {
+        format!("{name}-{ty} v{dest}, v{left}, v{right}")
+    };
+    let result = if double {
+        format!("wide(v{dest}, v{})", dest + 1)
+    } else {
+        format!("v{dest}")
+    };
+    Ok((
+        width,
+        instruction,
+        Some(format!(
+            "{result} = ({} {operator} {}).to_bits();",
+            value(left),
+            value(right)
+        )),
+    ))
+}
