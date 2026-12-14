@@ -993,6 +993,38 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn long_arithmetic_survives_apk_selection_and_stored_chat_results() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("Long Notes.apk");
+        for opcode in (0x9bu16..=0xa5).chain(0xbb..=0xc5) {
+            let two_address = opcode >= 0xbb;
+            let words = if two_address { vec![opcode | 0x2000, 0x0010] }
+                else { vec![opcode, 0x0402, 0x0010] };
+            let mut dex = sample_dex();
+            dex.truncate(188);
+            dex[32..36].copy_from_slice(&((188 + words.len()*2) as u32).to_le_bytes());
+            dex[172..174].copy_from_slice(&6u16.to_le_bytes());
+            dex[184..188].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words { dex.extend(word.to_le_bytes()); }
+            std::fs::write(&file, sample_zip(&[("classes.dex", dex)])).unwrap();
+            let search = crate::actions::rea_initial_action(r#"@rea "/workspace/Long Notes.apk" /method test"#).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &search);
+            assert!(ok, "{output}");
+            let choices = crate::actions::method_choices("inspect_binary", &output);
+            let action = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+            let (ok, output) = crate::flow::run_step(project.path(), &action);
+            assert!(ok, "{output}");
+            let block = crate::actions::format_result("inspect_binary", &output);
+            let (name, content) = crate::flow::stored_result(&block).unwrap();
+            let card = crate::rea::method_view::preview(&name, &content).unwrap();
+            assert_eq!(card.kind, crate::rea::method_view::PreviewKind::Pseudo);
+            assert!(!card.partial, "opcode {opcode:x}");
+            assert!(card.text.starts_with("wide(v0, v1) = "));
+            assert!(card.text.ends_with("return wide(v0, v1);"));
+        }
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
