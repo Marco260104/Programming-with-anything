@@ -227,6 +227,9 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             0x7b | 0x7c => {
                 let dest = a & 0xf;
                 let src = a >> 4;
+                if [dest, src].iter().any(|register| u16::from(*register) >= registers) {
+                    return Err("DEX unary register out of bounds".into());
+                }
                 let (name, expr) = if op == 0x7b {
                     ("neg-int", format!("i32::wrapping_neg(v{src})"))
                 } else {
@@ -1052,6 +1055,23 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn unary_integer_operations_reject_registers_outside_the_method() {
+        let mut bytes = vec![0u8;20];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x000fu16.to_le_bytes());
+        for (opcode, expected) in [(0x7bu16, "v0 = i32::wrapping_neg(v1);"), (0x7c, "v0 = !v1;")] {
+            bytes[16..18].copy_from_slice(&(opcode | 0x1000).to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["pseudocode"][0], expected);
+            for invalid in [opcode | 0x2000, opcode | 0x1200] {
+                bytes[16..18].copy_from_slice(&invalid.to_le_bytes());
+                assert!(instructions(&bytes, 0).unwrap_err().contains("unary register"));
+            }
+        }
     }
 
     #[test]
