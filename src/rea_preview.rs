@@ -434,7 +434,10 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         .collect();
     let body = &method["code"];
     let pseudo = body["complete"] == true && body["pseudocode"].is_array();
-    let mut partial = body["decoded_all"] != true;
+    let mut partial = body["decoded_all"] != true
+        || body["instructions"].as_array().is_some_and(|instructions| {
+            instructions.iter().any(|row| row["switch"]["cases_truncated"] == true)
+        });
     let rows = body[if pseudo { "pseudocode" } else { "instructions" }].as_array()?;
     let mut text = String::new();
     for row in rows {
