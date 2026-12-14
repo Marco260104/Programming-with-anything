@@ -369,7 +369,6 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 (2, format!("{name} v{left}, v{right}, type@{index}"), expression)
             }
             0x24 if pc + 2 < count => {
-                complete = false;
                 let count = usize::from(a >> 4);
                 if count > 5 { return Err("Invalid DEX array argument count".into()); }
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
@@ -377,14 +376,19 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let args = [(packed & 15) as u8, ((packed >> 4) & 15) as u8, ((packed >> 8) & 15) as u8, ((packed >> 12) & 15) as u8, a & 15];
                 if args[..count].iter().any(|&r| u16::from(r) >= registers) { return Err("DEX array register out of bounds".into()); }
                 let operands = args[..count].iter().map(|r| format!("v{r}")).collect::<Vec<_>>().join(", ");
-                (3, format!("filled-new-array {{{operands}}}, type@{index}"), None)
+                pending_result = Some(0x0c);
+                (3, format!("filled-new-array {{{operands}}}, type@{index}"),
+                    Some(format!("result = dex::filled_new_array(type@{index}, [{operands}]);")))
             }
             0x25 if pc + 2 < count => {
-                complete = false;
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 let first = u16_at(bytes, start + (pc + 2) * 2)?;
                 if u32::from(first) + u32::from(a) > u32::from(registers) { return Err("DEX array range out of bounds".into()); }
-                (3, format!("filled-new-array/range first=v{first}, count={a}, type@{index}"), None)
+                pending_result = Some(0x0c);
+                let operands = (u32::from(first)..u32::from(first)+u32::from(a))
+                    .map(|r| format!("v{r}")).collect::<Vec<_>>().join(", ");
+                (3, format!("filled-new-array/range first=v{first}, count={a}, type@{index}"),
+                    Some(format!("result = dex::filled_new_array(type@{index}, [{operands}]);")))
             }
             0x21 => {
                 let left = a & 15; let right = a >> 4;
@@ -1256,6 +1260,26 @@ mod tests {
     }
 
     #[test]
+    fn filled_arrays_produce_an_object_result_in_both_encodings() {
+        for words in [
+            vec![0x2024u16,7,0x0010,0x000c,0x0011],
+            vec![0x0225u16,7,0,0x000c,0x0011],
+        ] {
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words {bytes.extend(word.to_le_bytes());}
+            let code = instructions(&bytes,0).unwrap();
+            assert_eq!(code["complete"],true);
+            assert_eq!(code["pseudocode"],json!([
+                "result = dex::filled_new_array(type@7, [v0, v1]);","v0 = result;","return v0;"
+            ]));
+            bytes[22] = 0x0a;
+            assert_eq!(instructions(&bytes,0).unwrap()["complete"],false);
+        }
+    }
+
+    #[test]
     fn new_instances_keep_allocation_separate_from_constructor_calls() {
         let mut bytes = vec![0u8;22];
         bytes[..2].copy_from_slice(&1u16.to_le_bytes());
@@ -1985,7 +2009,7 @@ mod tests {
     }
 
     #[test]
-    fn decodes_object_and_array_operations_without_claiming_pseudocode() {
+    fn reconstructs_object_and_array_operations_with_symbolic_types() {
         let words = [0x0022u16, 3, 0x1023, 4, 0x2024, 4, 0x0010, 0x000c, 0x000e];
         let mut bytes = vec![0u8; 16 + words.len() * 2];
         bytes[..2].copy_from_slice(&2u16.to_le_bytes());
@@ -1996,7 +2020,8 @@ mod tests {
         assert_eq!(result["instructions"][1]["instruction"], "new-array v0, v1, type@4");
         assert_eq!(result["instructions"][2]["instruction"], "filled-new-array {v0, v1}, type@4");
         assert_eq!(result["instructions"][2]["reference"]["kind"], "type");
-        assert!(result["pseudocode"].is_null());
+        assert_eq!(result["complete"],true);
+        assert_eq!(result["pseudocode"].as_array().unwrap().len(),5);
         bytes[17] = 2;
         assert!(instructions(&bytes, 0).unwrap_err().contains("register"));
     }
