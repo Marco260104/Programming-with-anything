@@ -147,8 +147,20 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         if matches!(word,0x0100 | 0x0200 | 0x0300) {
             let (width, payload) = if word == 0x0300 {
                 let (width, element_width, element_count) = array_payload(&bytes[start..end], pc)?;
+                let sample_count = element_count.min(16);
+                let element_bytes = usize::from(element_width);
+                let data_start = start + pc * 2 + 8;
+                let sample_end = data_start + sample_count as usize * element_bytes;
+                let sample: Vec<_> = bytes[data_start..sample_end].chunks_exact(element_bytes)
+                    .map(|chunk| {
+                        let mut bits = [0; 8];
+                        bits[..element_bytes].copy_from_slice(chunk);
+                        format!("0x{:0digits$x}", u64::from_le_bytes(bits), digits = element_bytes * 2)
+                    })
+                    .collect();
                 (width, json!({"offset_code_units":pc,"width_code_units":width,
-                    "kind":"array-data","element_width":element_width,"element_count":element_count}))
+                    "kind":"array-data","element_width":element_width,"element_count":element_count,
+                    "sample_raw_bits":sample,"sample_truncated":sample_count < element_count}))
             } else {
                 let table = switches::table(bytes,start,pc,count,0)?;
                 (table.width, json!({"offset_code_units":pc,"width_code_units":table.width,
@@ -2434,6 +2446,15 @@ mod switch_tests {
         let report = instructions(&body(&words), 0).unwrap();
         assert_eq!(report["complete"], true);
         assert_eq!(report["data_payloads"][0]["element_count"], 3);
+        assert_eq!(report["data_payloads"][0]["sample_raw_bits"], json!(["0x01","0x02","0x03"]));
+        assert_eq!(report["data_payloads"][0]["sample_truncated"], false);
+        let mut words = vec![0x0026, 4, 0, 0x000e, 0x0300, 2, 17, 0];
+        words.extend(0xff00..0xff11);
+        let report = instructions(&body(&words), 0).unwrap();
+        let payload = &report["data_payloads"][0];
+        assert_eq!(payload["sample_raw_bits"].as_array().unwrap().len(), 16);
+        assert_eq!(payload["sample_raw_bits"][0], "0xff00");
+        assert_eq!(payload["sample_truncated"], true);
         assert_eq!(report["pseudocode"][0], "dex::fill_array_data(v0, payload@4);");
         assert!(instructions(&body(&words[..9]), 0).is_err());
     }
