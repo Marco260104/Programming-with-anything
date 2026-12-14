@@ -286,6 +286,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (1, format!("{name} v{dest}, v{source}"),
                     Some(format!("v{dest} = (v{source} as {cast}) as i32;")))
             }
+            0x7d | 0x7e => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                if dest + 1 >= registers || source + 1 >= registers {
+                    return Err("DEX long unary register pair out of bounds".into());
+                }
+                let value = format!("wide(v{source}, v{})", source + 1);
+                let (name, expression) = if op == 0x7d {
+                    ("neg-long", format!("i64::wrapping_neg({value})"))
+                } else {
+                    ("not-long", format!("!{value}"))
+                };
+                (1, format!("{name} v{dest}, v{source}"),
+                    Some(format!("wide(v{dest}, v{}) = {expression};", dest + 1)))
+            }
             0x7b | 0x7c => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -1127,6 +1142,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_unary_operations_validate_both_register_pairs() {
+        for (opcode, expression) in [
+            (0x207du16, "wide(v0, v1) = i64::wrapping_neg(wide(v2, v3));"),
+            (0x207e, "wide(v0, v1) = !wide(v2, v3);"),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["pseudocode"][0], expression);
+            assert_eq!(code["complete"], true);
+            for operand in [0x30u8, 0x23] {
+                bytes[17] = operand;
+                assert!(instructions(&bytes, 0).is_err());
+            }
+        }
     }
 
     #[test]
