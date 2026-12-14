@@ -256,6 +256,22 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x81 | 0x84 => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let wide_dest = op == 0x81;
+                if dest >= registers || source >= registers
+                    || (wide_dest && dest + 1 >= registers)
+                    || (!wide_dest && source + 1 >= registers) {
+                    return Err("DEX integer width conversion register out of bounds".into());
+                }
+                let (name, expression) = if wide_dest {
+                    ("int-to-long", format!("wide(v{dest}, v{}) = (v{source} as i32) as i64;", dest + 1))
+                } else {
+                    ("long-to-int", format!("v{dest} = wide(v{source}, v{}) as i32;", source + 1))
+                };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x8d..=0x8f => {
                 let dest = a & 15;
                 let source = a >> 4;
@@ -1111,6 +1127,25 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn integer_width_conversions_validate_the_wide_side() {
+        for (opcode, expected, invalid_registers) in [
+            (0x2181u16, "wide(v1, v2) = (v2 as i32) as i64;", 2u16),
+            (0x1084, "v0 = wide(v1, v2) as i32;", 2),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["pseudocode"][0], expected);
+            assert_eq!(code["complete"], true);
+            bytes[..2].copy_from_slice(&invalid_registers.to_le_bytes());
+            assert!(instructions(&bytes, 0).is_err());
+        }
     }
 
     #[test]
