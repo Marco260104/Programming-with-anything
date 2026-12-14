@@ -958,6 +958,41 @@ pub(crate) mod tests {
     use super::*;
     use std::io::Write;
 
+    #[test]
+    fn chat_method_selection_displays_all_array_variants_as_pseudocode() {
+        let project = tempfile::tempdir().unwrap();
+        let apk = project.path().join("Array Notes.apk");
+        for opcode in 0x44u16..=0x51 {
+            let mut dex = sample_dex();
+            dex.resize(194, 0);
+            dex[32..36].copy_from_slice(&194u32.to_le_bytes());
+            dex[172..174].copy_from_slice(&4u16.to_le_bytes());
+            dex[184..188].copy_from_slice(&3u32.to_le_bytes());
+            dex[188..190].copy_from_slice(&opcode.to_le_bytes());
+            dex[190..192].copy_from_slice(&0x0302u16.to_le_bytes());
+            dex[192..194].copy_from_slice(&0x000eu16.to_le_bytes());
+            std::fs::write(&apk, sample_zip(&[("classes.dex",dex.clone())])).unwrap();
+            std::fs::write(project.path().join("arrays.dex"),dex).unwrap();
+            for request in [r#"@rea "/workspace/Array Notes.apk" /method test"#, "@rea /workspace/arrays.dex /method test"] {
+                let search = crate::actions::rea_initial_action(request).unwrap();
+                let (ok, report) = crate::flow::run_step(project.path(), &search);
+                assert!(ok, "{report}");
+                let choices = crate::actions::method_choices("inspect_binary", &report);
+                let selected = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+                let (ok, result) = crate::flow::run_step(project.path(), &selected);
+                assert!(ok, "{result}");
+                let card = crate::rea::method_view::preview("inspect_binary", &result).unwrap();
+                assert_eq!(card.kind, crate::rea::method_view::PreviewKind::Pseudo);
+                assert!(!card.partial, "opcode {opcode:x}");
+                assert!(card.text.contains("v2") && card.text.contains("v3"));
+                assert!(card.text.ends_with("return;"));
+                let stored = crate::actions::format_result("inspect_binary", &result);
+                let (name, content) = crate::flow::stored_result(&stored).unwrap();
+                assert_eq!(crate::rea::method_view::preview(&name, &content).unwrap().text, card.text);
+            }
+        }
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
