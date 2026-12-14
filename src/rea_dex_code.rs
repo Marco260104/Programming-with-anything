@@ -139,11 +139,23 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     let mut payload_references = std::collections::BTreeSet::new();
     let mut data_payloads = Vec::new();
     let mut previous_data_end = None;
+    let mut payload_padding = std::collections::BTreeSet::new();
     let mut switch_case_budget = 512usize;
     while pc < count && decoded.len() + data_payloads.len() < limit {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
+        let follows_terminal = decoded.last().and_then(|row: &Value| row["instruction"].as_str())
+            .is_some_and(|line| line.starts_with("return") || line.starts_with("throw ") || line.starts_with("goto "));
+        if word == 0 && pc % 2 == 1 && pc + 1 < count
+            && (follows_terminal || previous_data_end == Some(pc))
+            && matches!(u16_at(bytes, start + (pc + 1) * 2)?, 0x0100 | 0x0200 | 0x0300)
+        {
+            payload_padding.insert(pc);
+            pc += 1;
+            previous_data_end = Some(pc);
+            continue;
+        }
         if matches!(word,0x0100 | 0x0200 | 0x0300) {
             let (width, payload) = if word == 0x0300 {
                 let (width, element_width, element_count) = array_payload(&bytes[start..end], pc)?;
@@ -167,8 +179,6 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                     "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},
                     "case_count":table.case_count}))
             };
-            let follows_terminal = decoded.last().and_then(|row: &Value| row["instruction"].as_str())
-                .is_some_and(|line| line.starts_with("return") || line.starts_with("throw ") || line.starts_with("goto "));
             complete &= follows_terminal || previous_data_end == Some(pc);
             payloads.insert(pc);
             data_payloads.push(payload);
@@ -911,7 +921,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         }
         return Ok(body);
     }
-    if after_terminal.iter().any(|offset| !targets.contains(offset) && !payloads.contains(offset)) {
+    if after_terminal.iter().any(|offset| !targets.contains(offset) && !payloads.contains(offset) && !payload_padding.contains(offset)) {
         complete = false;
     }
     let mut lines = Vec::new();
@@ -2457,6 +2467,18 @@ mod switch_tests {
         assert_eq!(payload["sample_truncated"], true);
         assert_eq!(report["pseudocode"][0], "dex::fill_array_data(v0, payload@4);");
         assert!(instructions(&body(&words[..9]), 0).is_err());
+    }
+
+    #[test]
+    fn payload_alignment_padding_does_not_break_pseudocode() {
+        let words = [0x0012, 0x0026, 5, 0, 0x000e, 0, 0x0300, 1, 1, 0, 0x0042];
+        let report = instructions(&body(&words), 0).unwrap();
+        assert_eq!(report["complete"], true);
+        assert_eq!(report["instructions"].as_array().unwrap().len(), 3);
+        assert_eq!(report["data_payloads"][0]["offset_code_units"], 6);
+        let mut invalid = words;
+        invalid[4] = 0x0128;
+        assert!(instructions(&body(&invalid), 0).is_err());
     }
 
     #[test]
