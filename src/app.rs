@@ -1333,8 +1333,28 @@ impl App {
                 .corner_radius(CornerRadius::same(theme::R_SM))
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(truncate(content, 20_000)).font(theme::mono(px(11.0))).color(p.soft)).wrap());
+                    let inspection = matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings");
+                    let page_id = Id::new(("rea-report-page", name, content));
+                    let pages = content.len().div_ceil(6000).max(1);
+                    let mut page = ui.data_mut(|data| data.get_temp::<usize>(page_id)).unwrap_or(0).min(pages - 1);
+                    if inspection {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add_enabled(page > 0, egui::Button::new(self.t("Anterior", "Previous"))).clicked() { page -= 1; }
+                            ui.label(format!("{} / {pages}", page + 1));
+                            if ui.add_enabled(page + 1 < pages, egui::Button::new(self.t("Siguiente", "Next"))).clicked() { page += 1; }
+                            if ui.button(self.t("Copiar informe completo", "Copy full report")).clicked() {
+                                ui.ctx().copy_text(content.to_owned());
+                            }
+                        });
+                        ui.data_mut(|data| data.insert_temp(page_id, page));
+                    }
+                    let displayed = if inspection {
+                        let start = content.floor_char_boundary(page * 6000);
+                        let end = content.floor_char_boundary(((page + 1) * 6000).min(content.len()));
+                        content[start..end].to_owned()
+                    } else { truncate(content, 20_000) };
+                    egui::ScrollArea::vertical().id_salt(page_id.with(page)).max_height(260.0).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(displayed).font(theme::mono(px(11.0))).color(p.soft)).wrap());
                     });
                 });
         });
