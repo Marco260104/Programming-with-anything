@@ -571,6 +571,29 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
             0x9b..=0xa5 => long::decode(bytes, start, pc, count, registers, op, a)?,
+            0x98..=0x9a | 0xb8..=0xba => {
+                let two_address = op >= 0xb8;
+                let (dest, left, distance, width) = if two_address {
+                    (u16::from(a & 15), u16::from(a & 15), u16::from(a >> 4), 1)
+                } else {
+                    if pc + 1 >= count { return Err("Truncated DEX integer shift".into()); }
+                    let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                    (u16::from(a), operands & 255, operands >> 8, 2)
+                };
+                if [dest, left, distance].iter().any(|r| *r >= registers) {
+                    return Err("DEX integer shift register out of bounds".into());
+                }
+                let kind = if two_address { op - 0xb8 } else { op - 0x98 };
+                let (name, expression) = match kind {
+                    0 => ("shl-int", format!("i32::wrapping_shl(v{left}, (v{distance} as u32) & 31)")),
+                    1 => ("shr-int", format!("(v{left} as i32) >> ((v{distance} as u32) & 31)")),
+                    _ => ("ushr-int", format!("((v{left} as u32) >> ((v{distance} as u32) & 31)) as i32")),
+                };
+                let suffix = if two_address { "/2addr" } else { "" };
+                let instruction = if two_address { format!("{name}{suffix} v{dest}, v{distance}") }
+                    else { format!("{name} v{dest}, v{left}, v{distance}") };
+                (width, instruction, Some(format!("v{dest} = {expression};")))
+            }
             0x90..=0x97 if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = args as u8;
@@ -1146,6 +1169,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn integer_shifts_cover_both_encodings_and_mask_distance() {
+        for opcode in (0x98u16..=0x9a).chain(0xb8..=0xba) {
+            let two_address = opcode >= 0xb8;
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+            let words = if two_address { vec![opcode | 0x2000, 0x000f] }
+                else { vec![opcode, 0x0201, 0x000f] };
+            bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words { bytes.extend(word.to_le_bytes()); }
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert!(code["pseudocode"][0].as_str().unwrap().contains("(v2 as u32) & 31"));
+            bytes[if two_address {17} else {19}] = if two_address {0x30} else {3};
+            assert!(instructions(&bytes, 0).is_err());
+        }
     }
 
     #[test]
