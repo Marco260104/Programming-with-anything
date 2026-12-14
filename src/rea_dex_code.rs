@@ -89,6 +89,23 @@ fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
     }
 }
 
+fn array_payload(code: &[u8], pc: usize) -> Result<(usize, u16, u32), String> {
+    let at = pc * 2;
+    if pc % 2 != 0 || u16_at(code, at)? != 0x0300 {
+        return Err("Invalid DEX array payload alignment or kind".into());
+    }
+    let element_width = u16_at(code, at + 2)?;
+    if !matches!(element_width, 1 | 2 | 4 | 8) {
+        return Err("Invalid DEX array element width".into());
+    }
+    let elements = u32_at(code, at + 4)?;
+    let width = 4 + (u64::from(elements) * u64::from(element_width)).div_ceil(2);
+    if width > (code.len() / 2 - pc) as u64 {
+        return Err("Truncated DEX array payload".into());
+    }
+    Ok((width as usize, element_width, elements))
+}
+
 #[cfg(test)]
 fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     instructions_bounded(bytes, offset, 64)
@@ -127,15 +144,23 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
-        if matches!(word,0x0100 | 0x0200) {
-            let table = switches::table(bytes,start,pc,count,0)?;
+        if matches!(word,0x0100 | 0x0200 | 0x0300) {
+            let (width, payload) = if word == 0x0300 {
+                let (width, element_width, element_count) = array_payload(&bytes[start..end], pc)?;
+                (width, json!({"offset_code_units":pc,"width_code_units":width,
+                    "kind":"array-data","element_width":element_width,"element_count":element_count}))
+            } else {
+                let table = switches::table(bytes,start,pc,count,0)?;
+                (table.width, json!({"offset_code_units":pc,"width_code_units":table.width,
+                    "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},
+                    "case_count":table.case_count}))
+            };
             let follows_terminal = decoded.last().and_then(|row: &Value| row["instruction"].as_str())
                 .is_some_and(|line| line.starts_with("return") || line.starts_with("throw ") || line.starts_with("goto "));
             complete &= follows_terminal || previous_data_end == Some(pc);
             payloads.insert(pc);
-            data_payloads.push(json!({"offset_code_units":pc,"width_code_units":table.width,
-                "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},"case_count":table.case_count}));
-            pc += table.width;
+            data_payloads.push(payload);
+            pc += width;
             previous_data_end = Some(pc);
             continue;
         }
@@ -381,6 +406,20 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let left = a & 15; let right = a >> 4;
                 if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX array register out of bounds".into()); }
                 (1, format!("array-length v{left}, v{right}"), Some(format!("v{left} = v{right}.length;")))
+            }
+            0x26 if pc + 2 < count => {
+                if u16::from(a) >= registers {
+                    return Err("DEX fill-array-data register out of bounds".into());
+                }
+                let displacement = u32_at(bytes, start + (pc + 1) * 2)? as i32;
+                let target = pc as i64 + i64::from(displacement);
+                if target < 0 || target >= count as i64 {
+                    return Err("Invalid DEX array payload offset".into());
+                }
+                let (_, element_width, elements) = array_payload(&bytes[start..end], target as usize)?;
+                payload_references.insert(target as usize);
+                (3, format!("fill-array-data v{a}, payload@{target} ({elements} × {element_width} bytes)"),
+                    Some(format!("dex::fill_array_data(v{a}, payload@{target});")))
             }
             0x27 if u16::from(a) < registers => (1, format!("throw v{a}"), Some(format!("throw v{a};"))),
             0x1d | 0x1e => {
@@ -812,7 +851,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     }
     complete &= targets.is_disjoint(&result_offsets);
     if pc == count && !payload_references.is_subset(&payloads) {
-        return Err("DEX switch payload points inside an instruction or data".into());
+        return Err("DEX payload reference points inside an instruction or data".into());
     }
     complete &= payloads == payload_references;
     if pc == count && !targets.is_subset(&starts) {
@@ -2387,6 +2426,16 @@ mod switch_tests {
         assert_eq!(report["instructions"][0]["switch"]["cases"][0]["key"],i32::MIN);
         assert_eq!(report["instructions"][0]["switch"]["cases"][1]["key"],i32::MAX);
         assert!(report["pseudocode"][0].as_str().unwrap().starts_with("L0:"));
+    }
+
+    #[test]
+    fn fills_array_from_aligned_payload_without_decoding_data_as_instructions() {
+        let words = [0x0026, 4, 0, 0x000e, 0x0300, 1, 3, 0, 0x0201, 3];
+        let report = instructions(&body(&words), 0).unwrap();
+        assert_eq!(report["complete"], true);
+        assert_eq!(report["data_payloads"][0]["element_count"], 3);
+        assert_eq!(report["pseudocode"][0], "dex::fill_array_data(v0, payload@4);");
+        assert!(instructions(&body(&words[..9]), 0).is_err());
     }
 
     #[test]
