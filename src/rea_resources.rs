@@ -550,16 +550,16 @@ pub fn resolve_tables_mapped(
                         if truncated_variants.contains(&id) {
                             reference["variants_truncated"] = json!(true);
                         }
-                        if let Ok(value) = resolve_value(id, &values, &mut HashSet::new()) {
-                            if value["requires_theme"] == true {
-                                reference["requires_theme"] = json!(true);
-                                theme_dependent_count += 1;
+                        match resolve_value(id, &values, &mut HashSet::new()) {
+                            Ok(value) => {
+                                if value["requires_theme"] == true {
+                                    reference["requires_theme"] = json!(true);
+                                    theme_dependent_count += 1;
+                                }
+                                reference["resolved_default"] = value;
+                                resolved_count += 1;
                             }
-                            reference["resolved_default"] = value;
-                            resolved_count += 1;
-                        } else {
-                            reference["unresolved"] =
-                                json!(resolve_value(id, &values, &mut HashSet::new()).unwrap_err());
+                            Err(error) => reference["unresolved"] = json!(error),
                         }
                         if resource_config_hex.is_some() {
                             if regional.contains(&id) {
