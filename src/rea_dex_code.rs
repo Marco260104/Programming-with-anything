@@ -79,7 +79,12 @@ fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
     }
 }
 
+#[cfg(test)]
 fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
+    instructions_bounded(bytes, offset, 64)
+}
+
+fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Value, String> {
     let start = offset.checked_add(16).filter(|end| *end <= bytes.len()).ok_or("Truncated DEX code header")?;
     let header = &bytes[offset..start];
     let registers = u16_at(header, 0)?;
@@ -103,7 +108,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
     let mut targets = std::collections::BTreeSet::new();
     let mut starts = std::collections::BTreeSet::new();
     let mut after_terminal = Vec::new();
-    while pc < count && decoded.len() < 64 {
+    while pc < count && decoded.len() < limit {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
@@ -778,7 +783,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         else { "instruction_limit" };
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
-            "decoded_all":pc == count,"decoded_code_units":pc,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":null,"complete":false,
+            "decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":null,"complete":false,
             "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
@@ -827,7 +832,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
     )
 }
 
@@ -927,7 +932,7 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 let body = if code == 0 {
                     Value::Null
                 } else {
-                    instructions(&bytes, code)?
+                    instructions_bounded(&bytes, code, if selected.is_some() { 1024 } else { 64 })?
                 };
                 if code != 0 && body["decoded_all"] != true {
                     all_decoded = false;
@@ -1229,6 +1234,23 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn selected_method_budget_reads_past_overview_without_removing_bounds() {
+        for count in [100usize,1025] {
+            let mut bytes = vec![0u8;16 + count*2];
+            bytes[12..16].copy_from_slice(&(count as u32).to_le_bytes());
+            let end = bytes.len();
+            bytes[end-2..].copy_from_slice(&0x000eu16.to_le_bytes());
+            let overview = instructions(&bytes,0).unwrap();
+            assert_eq!(overview["decoded_code_units"],64);
+            let selected = instructions_bounded(&bytes,0,1024).unwrap();
+            assert_eq!(selected["instruction_limit"],1024);
+            assert_eq!(selected["decoded_all"],count <= 1024);
+            assert_eq!(selected["decoded_code_units"],count.min(1024));
+            if count <= 1024 { assert_eq!(selected["complete"],true); }
+        }
     }
 
     #[test]
