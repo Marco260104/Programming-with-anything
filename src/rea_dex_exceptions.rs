@@ -278,6 +278,16 @@ pub(super) fn labeled(
             labels.insert(target);
             edges[i].push(index(target)?);
         }
+        if let Some(cases) = item["switch"]["cases"].as_array() {
+            let default = item["switch"]["default_code_units"].as_u64()?;
+            for target in cases.iter().map(|case| case["target_code_units"].as_u64())
+                .chain(std::iter::once(Some(default))) {
+                let target = usize::try_from(target?).ok()?;
+                if catches.contains(&target) {return None;}
+                labels.insert(target);
+                edges[i].push(index(target)?);
+            }
+        }
         if !op.starts_with("return") && !matches!(op, "throw" | "goto") {
             if catches.contains(&code.get(i + 1)?.0) {
                 return None;
@@ -305,4 +315,23 @@ pub(super) fn labeled(
         lines.push(format!("L{units}:"));
     }
     Some(lines)
+}
+
+#[test]
+fn labeled_exception_flow_includes_switch_case_edges() {
+    let table = json!({"ranges":[{"start_code_units":0,"end_exclusive_code_units":3,"handler_offset_bytes":1}],
+        "handlers":[{"offset_bytes":1,"clauses":[{"catch_all":true,"target_code_units":5}]}]});
+    let body = json!({"instruction_code_units":7,"instructions":[
+        {"instruction":"packed-switch v0, payload@8","switch":{"default_code_units":3,"cases":[{"key":1,"target_code_units":4}]}},
+        {"instruction":"return-void"},{"instruction":"return-void"},
+        {"instruction":"move-exception v0"},{"instruction":"return-void"}
+    ]});
+    let code = vec![(0,"switch (v0) { case 1: goto L4; default: goto L3; }".into()),
+        (3,"return;".into()),(4,"return;".into()),(5,"v0 = exception;".into()),(6,"return;".into())];
+    let lines = labeled(&table,&body,&code).unwrap();
+    assert!(lines.iter().any(|line| line == "L4:"));
+    assert!(lines.iter().any(|line| line == "L3:"));
+    let mut invalid = body;
+    invalid["instructions"][0]["switch"]["cases"][0]["target_code_units"] = json!(5);
+    assert!(labeled(&table,&invalid,&code).is_none());
 }

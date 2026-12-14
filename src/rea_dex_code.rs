@@ -1,3 +1,5 @@
+#[path = "rea_dex_switch.rs"]
+mod switches;
 #[path = "rea_dex_objects.rs"]
 mod objects;
 #[path = "rea_dex_float.rs"]
@@ -116,10 +118,27 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     let mut targets = std::collections::BTreeSet::new();
     let mut starts = std::collections::BTreeSet::new();
     let mut after_terminal = Vec::new();
-    while pc < count && decoded.len() < limit {
+    let mut payloads = std::collections::BTreeSet::new();
+    let mut payload_references = std::collections::BTreeSet::new();
+    let mut data_payloads = Vec::new();
+    let mut previous_data_end = None;
+    let mut switch_case_budget = 512usize;
+    while pc < count && decoded.len() + data_payloads.len() < limit {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
         let a = (word >> 8) as u8;
+        if matches!(word,0x0100 | 0x0200) {
+            let table = switches::table(bytes,start,pc,count)?;
+            let follows_terminal = decoded.last().and_then(|row: &Value| row["instruction"].as_str())
+                .is_some_and(|line| line.starts_with("return") || line.starts_with("throw ") || line.starts_with("goto "));
+            complete &= follows_terminal || previous_data_end == Some(pc);
+            payloads.insert(pc);
+            data_payloads.push(json!({"offset_code_units":pc,"width_code_units":table.width,
+                "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},"case_count":table.cases.len()}));
+            pc += table.width;
+            previous_data_end = Some(pc);
+            continue;
+        }
         if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x97)
             && u16::from(a) >= registers)
             || (matches!(op, 0x12 | 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb7)
@@ -132,6 +151,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         }
         let previous_result = pending_result.take();
         let mut branch = None;
+        let mut switch_details = None;
         let (width, text, pseudo) = match op {
             0x00 if word == 0 => (1, "nop".to_owned(), Some("nop;".to_owned())),
             0x0d if tries != 0 && u16::from(a) < registers => {
@@ -525,6 +545,38 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 branch = Some(target as usize);
                 (width, format!("goto {target}"), Some(format!("goto L{target};")))
             }
+            0x2b | 0x2c if pc + 2 < count => {
+                if u16::from(a) >= registers {return Err("DEX switch register out of bounds".into());}
+                let displacement = u32_at(bytes,start + (pc + 1) * 2)? as i32;
+                let payload = pc as i64 + i64::from(displacement);
+                if payload < 0 || payload >= count as i64 {return Err("Invalid DEX switch payload offset".into());}
+                let payload = payload as usize;
+                let expected = if op == 0x2b {0x0100} else {0x0200};
+                if u16_at(bytes,start + payload * 2)? != expected {return Err("DEX switch payload kind mismatch".into());}
+                let table = switches::table(bytes,start,payload,count)?;
+                switch_case_budget = switch_case_budget.checked_sub(table.cases.len())
+                    .ok_or("DEX switch cases exceed method inspection budget")?;
+                let default = pc + 3;
+                if default >= count {return Err("DEX switch default is outside method".into());}
+                targets.insert(default);
+                payload_references.insert(payload);
+                let mut cases = Vec::with_capacity(table.cases.len());
+                let mut line = format!("switch (v{a} as i32) {{");
+                for (key,relative) in table.cases {
+                    let target = pc as i64 + i64::from(relative);
+                    if target < 0 || target >= count as i64 {return Err("Invalid DEX switch case target".into());}
+                    targets.insert(target as usize);
+                    cases.push(json!({"key":key,"target_code_units":target}));
+                    line.push_str(&format!(" case {key}: goto L{target};"));
+                }
+                line.push_str(&format!(" default: goto L{default}; }}"));
+                let pseudo = if line.len() <= literal_budget {
+                    literal_budget -= line.len(); Some(line)
+                } else {complete = false; None};
+                switch_details = Some(json!({"payload_code_units":payload,"default_code_units":default,"cases":cases}));
+                let name = if op == 0x2b {"packed-switch"} else {"sparse-switch"};
+                (3,format!("{name} v{a}, payload@{payload}"),pseudo)
+            }
             0x2d..=0x30 if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = operands & 255;
@@ -726,6 +778,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         };
         let mut item = json!({"offset_code_units":pc,"instruction":text});
         starts.insert(pc);
+        if let Some(details) = switch_details {item["switch"] = details;}
         if let Some(target) = branch {
             targets.insert(target);
             item["target_code_units"] = json!(target);
@@ -757,6 +810,10 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         pc += width;
     }
     complete &= targets.is_disjoint(&result_offsets);
+    if pc == count && !payload_references.is_subset(&payloads) {
+        return Err("DEX switch payload points inside an instruction or data".into());
+    }
+    complete &= payloads == payload_references;
     if pc == count && !targets.is_subset(&starts) {
         return Err("DEX branch points inside an instruction".into());
     }
@@ -773,7 +830,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         else { "instruction_limit" };
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
-            "decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"instructions":decoded,"pseudocode":null,"complete":false,
+            "decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"data_payloads":data_payloads,"instructions":decoded,"pseudocode":null,"complete":false,
             "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
@@ -802,7 +859,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         }
         return Ok(body);
     }
-    if after_terminal.iter().any(|offset| !targets.contains(offset)) {
+    if after_terminal.iter().any(|offset| !targets.contains(offset) && !payloads.contains(offset)) {
         complete = false;
     }
     let mut lines = Vec::new();
@@ -822,7 +879,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"data_payloads":data_payloads,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
     )
 }
 
@@ -2293,5 +2350,55 @@ mod wide_field_tests {
             bytes[225] = if op <= 0x5f {0x22} else {2};
             assert!(instructions(&bytes,208).unwrap_err().contains("pair out of bounds"));
         }
+    }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+
+    fn body(words: &[u16]) -> Vec<u8> {
+        let mut bytes = vec![0u8;16];
+        bytes[0..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+        for word in words {bytes.extend_from_slice(&word.to_le_bytes());}
+        bytes
+    }
+
+    #[test]
+    fn packed_switch_preserves_negative_keys_defaults_and_labels() {
+        let bytes = body(&[0x002b,6,0,0x1012,0x000f,0x000f,0x0100,1,0xffff,0xffff,5,0]);
+        let report = instructions(&bytes,0).unwrap();
+        assert_eq!(report["complete"],true,"{report}");
+        assert_eq!(report["decoded_code_units"],12);
+        assert_eq!(report["instructions"].as_array().unwrap().len(),4);
+        assert_eq!(report["data_payloads"][0]["offset_code_units"],6);
+        assert_eq!(report["instructions"][0]["switch"]["cases"][0],json!({"key":-1,"target_code_units":5}));
+        assert!(report["pseudocode"].as_array().unwrap().iter().any(|line| line == "L3:"));
+        assert!(report["pseudocode"][0].as_str().unwrap().contains("case -1: goto L5; default: goto L3;"));
+    }
+
+    #[test]
+    fn sparse_switch_preserves_extreme_sorted_keys_and_backward_targets() {
+        let bytes = body(&[0x002c,6,0,0x1012,0x000f,0x000f,0x0200,2,0,0x8000,0xffff,0x7fff,5,0,0,0]);
+        let report = instructions(&bytes,0).unwrap();
+        assert_eq!(report["complete"],true,"{report}");
+        assert_eq!(report["instructions"][0]["switch"]["cases"][0]["key"],i32::MIN);
+        assert_eq!(report["instructions"][0]["switch"]["cases"][1]["key"],i32::MAX);
+        assert!(report["pseudocode"][0].as_str().unwrap().starts_with("L0:"));
+    }
+
+    #[test]
+    fn switch_rejects_malformed_tables_and_noninstruction_case_targets() {
+        let valid = [0x002b,6,0,0x1012,0x000f,0x000f,0x0100,1,0,0,5,0];
+        for (index,value) in [(1,7),(1,0xffff),(6,0x0200),(7,129),(10,1),(10,6),(10,12)] {
+            let mut words = valid;
+            words[index] = value;
+            assert!(instructions(&body(&words),0).is_err(),"index={index} value={value}");
+        }
+        let unsorted = body(&[0x002c,6,0,0x1012,0x000f,0x000f,0x0200,2,1,0,0,0,5,0,5,0]);
+        assert!(instructions(&unsorted,0).unwrap_err().contains("strictly increasing"));
+        let short = body(&valid[..11]);
+        assert!(instructions(&short,0).unwrap_err().contains("Truncated"));
     }
 }

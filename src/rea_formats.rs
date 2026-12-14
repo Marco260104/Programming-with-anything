@@ -994,6 +994,36 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn switch_tables_survive_apk_method_selection_and_shared_chat_cards() {
+        let project = tempfile::tempdir().unwrap();
+        for opcode in [0x002bu16,0x002c] {
+            let words = if opcode == 0x2b {
+                vec![opcode,6,0,0x1012,0x000f,0x000f,0x0100,1,7,0,5,0]
+            } else {vec![opcode,6,0,0x1012,0x000f,0x000f,0x0200,1,7,0,5,0]};
+            let mut dex = sample_dex();
+            dex.truncate(188);
+            dex[32..36].copy_from_slice(&((188 + words.len()*2) as u32).to_le_bytes());
+            dex[184..188].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words {dex.extend_from_slice(&word.to_le_bytes());}
+            std::fs::write(project.path().join("Switch Notes.apk"),sample_zip(&[("classes.dex",dex)])).unwrap();
+            let search = crate::actions::rea_initial_action(r#"@rea "/workspace/Switch Notes.apk" /method test"#).unwrap();
+            let (ok,output) = crate::flow::run_step(project.path(),&search);
+            assert!(ok,"{output}");
+            let choices = crate::actions::method_choices("inspect_binary",&output);
+            let select = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+            let (ok,output) = crate::flow::run_step(project.path(),&select);
+            assert!(ok,"{output}");
+            let stored = crate::actions::format_result("inspect_binary",&output);
+            let (name,content) = crate::flow::stored_result(&stored).unwrap();
+            let card = crate::rea::method_view::preview(&name,&content).unwrap();
+            assert_eq!(card.kind,crate::rea::method_view::PreviewKind::Pseudo);
+            assert!(!card.partial,"{content}");
+            assert!(card.text.contains("case 7: goto L5; default: goto L3;"));
+            assert!(card.text.contains("L5:"));
+        }
+    }
+
+    #[test]
     fn long_arithmetic_survives_apk_selection_and_stored_chat_results() {
         let project = tempfile::tempdir().unwrap();
         let file = project.path().join("Long Notes.apk");
