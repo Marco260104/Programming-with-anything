@@ -1025,6 +1025,35 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn floating_arithmetic_preserves_pseudocode_through_apk_chat_reports() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("Float Notes.apk");
+        for opcode in (0xa6u16..=0xaf).chain(0xc6..=0xcf) {
+            let two = opcode >= 0xc6;
+            let double = if two { opcode >= 0xcb } else { opcode >= 0xab };
+            let ret = if double {0x0010} else {0x000f};
+            let words = if two { vec![opcode | 0x2000,ret] } else { vec![opcode,0x0402,ret] };
+            let mut dex = sample_dex();
+            dex.truncate(188);
+            dex[32..36].copy_from_slice(&((188 + words.len()*2) as u32).to_le_bytes());
+            dex[172..174].copy_from_slice(&6u16.to_le_bytes());
+            dex[184..188].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words { dex.extend(word.to_le_bytes()); }
+            std::fs::write(&file,sample_zip(&[("classes.dex",dex)])).unwrap();
+            let action = crate::actions::rea_initial_action(r#"@rea "/workspace/Float Notes.apk" /dex 0 classes.dex"#).unwrap();
+            let (ok,output) = crate::flow::run_step(project.path(),&action);
+            assert!(ok,"{output}");
+            let stored = crate::actions::format_result("inspect_binary",&output);
+            let (name,content) = crate::flow::stored_result(&stored).unwrap();
+            let card = crate::rea::method_view::preview(&name,&content).unwrap();
+            assert_eq!(card.kind,crate::rea::method_view::PreviewKind::Pseudo);
+            assert!(!card.partial,"opcode {opcode:x}");
+            assert!(card.text.contains(if double {"f64::from_bits"} else {"f32::from_bits"}));
+            assert!(card.text.contains(".to_bits();"));
+        }
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
