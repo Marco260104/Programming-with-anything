@@ -1109,6 +1109,35 @@ pub(crate) mod tests {
         assert!(!ok && error.contains("incoming"));
     }
 
+    #[test]
+    fn filled_array_results_survive_apk_method_navigation() {
+        let project = tempfile::tempdir().unwrap();
+        for words in [
+            vec![0x2024u16,0,0x0010,0x000c,0x0011],
+            vec![0x0225u16,0,0,0x000c,0x0011],
+        ] {
+            let mut dex = sample_dex();
+            dex.truncate(188);
+            dex[32..36].copy_from_slice(&((188 + words.len()*2) as u32).to_le_bytes());
+            dex[172..174].copy_from_slice(&2u16.to_le_bytes());
+            dex[184..188].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            for word in words {dex.extend(word.to_le_bytes());}
+            std::fs::write(project.path().join("Arrays.apk"),sample_zip(&[("classes.dex",dex)])).unwrap();
+            let action = crate::actions::rea_initial_action("@rea /workspace/Arrays.apk /method test").unwrap();
+            let (ok,search) = crate::flow::run_step(project.path(),&action);
+            assert!(ok,"{search}");
+            let choices = crate::actions::method_choices("inspect_binary",&search);
+            let action = crate::actions::rea_initial_action(&choices[0].command).unwrap();
+            let (ok,result) = crate::flow::run_step(project.path(),&action);
+            assert!(ok,"{result}");
+            let block = crate::actions::format_result("inspect_binary",&result);
+            let (name,content) = crate::flow::stored_result(&block).unwrap();
+            let card = crate::rea::method_view::preview(&name,&content).unwrap();
+            assert!(!card.partial);
+            assert_eq!(card.text,"result = dex::filled_new_array(type@0, [v0, v1]);\nv0 = result;\nreturn v0;");
+        }
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
