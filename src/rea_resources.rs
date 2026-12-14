@@ -143,6 +143,12 @@ fn decode_value(
                 .get(data as usize)
                 .ok_or("Resource string index out of bounds")?
         ),
+        4 => {
+            let value = f32::from_bits(data);
+            if value.is_finite() { json!({"float":value,"bits":format!("0x{data:08x}")}) }
+            else { json!({"float":if value.is_nan() {"NaN"} else if value.is_sign_positive() {"Infinity"} else {"-Infinity"},
+                "bits":format!("0x{data:08x}")}) }
+        }
         0x10 => json!(data as i32),
         0x11 => json!(format!("0x{data:08x}")),
         0x12 => json!(data != 0),
@@ -912,4 +918,19 @@ mod tests {
         );
         assert_eq!(reference["resolved_default"], "Demo");
     }
+}
+
+#[test]
+fn resource_floats_preserve_special_values_and_original_bits() {
+    let mut wanted = HashSet::new();
+    for (bits, expected) in [(0x7fc12345u32,"NaN"),(0x7f800000,"Infinity"),(0xff800000,"-Infinity")] {
+        let value = decode_value(4,bits,&[],&mut wanted,0,&[]).unwrap();
+        assert_eq!(value["float"],expected);
+        assert_eq!(value["bits"],format!("0x{bits:08x}"));
+        assert!(value["unsupported"].is_null());
+    }
+    let value = decode_value(4,1.5f32.to_bits(),&[],&mut wanted,0,&[]).unwrap();
+    assert_eq!(value["float"],1.5);
+    let zero = decode_value(4,(-0.0f32).to_bits(),&[],&mut wanted,0,&[]).unwrap();
+    assert_eq!(zero["bits"],"0x80000000");
 }
