@@ -250,12 +250,22 @@ fn resolve_bounded(
         let mut items: Vec<Value> = merged.into_values().collect();
         for item in &mut items {
             let Some(target) = item["value"]["reference"].as_str().and_then(resource_id) else {continue};
+            if let Some(fields) = item.as_object_mut() {
+                fields.remove("resolved_value");
+                fields.remove("resolution_error");
+            }
             match resolve_bounded(target,values,&mut visited.clone(),remaining) {
                 Ok(value) => item["resolved_value"] = value,
                 Err(error) => item["resolution_error"] = json!(error),
             }
         }
         let mut expanded = value.clone();
+        let unresolved_items = items.iter().filter(|item| {
+            item.get("resolution_error").is_some()
+                || item["resolved_value"]["resolution_partial"] == true
+        }).count();
+        expanded["resolution_partial"] = json!(unresolved_items != 0);
+        expanded["unresolved_item_count"] = json!(unresolved_items);
         expanded["merged_items"] = json!(items);
         expanded
     } else {
@@ -1147,6 +1157,8 @@ fn style_items_resolve_references_without_discarding_cycles_or_raw_values() {
     ]}));
     values.insert(2,json!(24));
     let result = resolve_value(1,&values,&mut HashSet::new()).unwrap();
+    assert_eq!(result["resolution_partial"], true);
+    assert_eq!(result["unresolved_item_count"], 2);
     let rows = result["merged_items"].as_array().unwrap();
     assert_eq!(rows[0]["resolved_value"],24);
     assert_eq!(rows[0]["value"]["reference"],"0x00000002");
@@ -1169,4 +1181,20 @@ fn repeated_style_references_share_one_expansion_budget() {
     assert_eq!(items[1]["resolution_error"],"Resource expansion limit exceeded");
     assert_eq!(remaining,0);
     assert!(resolve_bounded(1,&values,&mut HashSet::new(),&mut remaining).is_err());
+}
+
+#[test]
+fn nested_partial_styles_propagate_to_containing_styles() {
+    let values = HashMap::from([
+        (1,json!({"kind":"complex","parent":"0x00000000","items":[
+            {"name_id":"0x01010000","value":{"reference":"0x00000002"}}
+        ]})),
+        (2,json!({"kind":"complex","parent":"0x00000000","items":[
+            {"name_id":"0x01010001","value":{"reference":"0x00000003"}}
+        ]})),
+    ]);
+    let result = resolve_value(1,&values,&mut HashSet::new()).unwrap();
+    assert_eq!(result["resolution_partial"], true);
+    assert_eq!(result["unresolved_item_count"], 1);
+    assert_eq!(result["merged_items"][0]["resolved_value"]["resolution_partial"], true);
 }
