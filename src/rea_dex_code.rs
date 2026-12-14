@@ -185,7 +185,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = v{source};")),
                 )
             }
-            0x44..=0x46 | 0x4b..=0x4d if pc + 1 < count => {
+            0x44..=0x51 if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let array = args as u8;
                 let index = (args >> 8) as u8;
@@ -197,18 +197,16 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     return Err("DEX wide array register pair out of bounds".into());
                 }
                 let value = if wide { format!("wide(v{a}, v{})", u16::from(a) + 1) } else { format!("v{a}") };
-                let name = match op {
-                    0x44 => "aget",
-                    0x45 => "aget-wide",
-                    0x46 => "aget-object",
-                    0x4b => "aput",
-                    0x4c => "aput-wide",
-                    _ => "aput-object",
-                };
-                let expression = if matches!(op, 0x44..=0x46) {
-                    format!("{value} = v{array}[v{index}];")
-                } else {
-                    format!("v{array}[v{index}] = {value};")
+                let names = ["aget", "aget-wide", "aget-object", "aget-boolean", "aget-byte", "aget-char", "aget-short",
+                    "aput", "aput-wide", "aput-object", "aput-boolean", "aput-byte", "aput-char", "aput-short"];
+                let name = names[usize::from(op - 0x44)];
+                let kind = (op - 0x44) % 7;
+                let typed = match kind { 3 => Some("boolean"), 4 => Some("byte"), 5 => Some("char"), 6 => Some("short"), _ => None };
+                let expression = match (op <= 0x4a, typed) {
+                    (true, Some(kind)) => format!("{value} = array_get_{kind}(v{array}, v{index});"),
+                    (false, Some(kind)) => format!("array_put_{kind}(v{array}, v{index}, {value});"),
+                    (true, None) => format!("{value} = v{array}[v{index}];"),
+                    (false, None) => format!("v{array}[v{index}] = {value};"),
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
@@ -1040,6 +1038,31 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn reconstructs_typed_array_operations_without_losing_opcode_type() {
+        let mut bytes = vec![0u8; 22];
+        bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x0201u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x000eu16.to_le_bytes());
+        for (index, kind) in ["boolean", "byte", "char", "short"].iter().enumerate() {
+            for store in [false, true] {
+                let opcode = 0x47 + index as u16 + if store { 7 } else { 0 };
+                bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+                let code = instructions(&bytes, 0).unwrap();
+                let expected = if store { format!("array_put_{kind}(v1, v2, v0);") }
+                    else { format!("v0 = array_get_{kind}(v1, v2);") };
+                assert_eq!(code["pseudocode"][0], expected);
+                assert_eq!(code["complete"], true);
+                for offset in [17, 18, 19] {
+                    let mut invalid = bytes.clone();
+                    invalid[offset] = 3;
+                    assert!(instructions(&invalid, 0).is_err());
+                }
+            }
+        }
     }
 
     #[test]
