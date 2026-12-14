@@ -33,7 +33,7 @@ A pair such as `wide(v0, v1)` represents one 64-bit value. Floating point operat
 
 A reference such as `type@7` is an index in the current DEX type table. Instruction references provide the corresponding descriptor when resolution succeeds. Object allocation and constructor calls remain separate operations. A filled array produces an object result that can be captured by the immediately following `move-result-object`.
 
-Wide instance and static field reads and writes preserve the register pair and require a matching `long` or `double` field descriptor.
+Wide instance and static field reads and writes preserve the register pair and require a matching `long` or `double` field descriptor. Method cards on desktop and mobile also list bounded field read/write sites with owner, type and bytecode offset. Unresolved references and truncated lists are marked partial.
 
 Typed array helpers retain the original opcode kind. Monitor helpers identify lock operations. A complete pseudocode body indicates that its supported instructions were reconstructed. It does not establish valid object initialization, balanced locks or runtime behavior.
 

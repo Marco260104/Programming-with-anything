@@ -2271,6 +2271,15 @@ mod wide_field_tests {
                 assert!(line.contains("wide(v0, v1)"),"{report}");
                 assert!(line.contains("value"),"{report}");
                 assert_eq!(line.starts_with("wide"),matches!(op,0x53|0x61));
+                let target = super::super::dex_refs::resolve(&bytes,&bytes,"field",0).unwrap();
+                let selected = json!({"dex":"classes.dex","dex_method_index":0,"code":{
+                    "methods":[{"method_index":0,"name":"save","code":report}],
+                    "references":[{"kind":"field","caller_method_index":0,"target_index":0,
+                        "offset_code_units":0,"instruction":report["instructions"][0]["instruction"],"target":target}]
+                }});
+                let card = super::super::method_view::preview("inspect_binary",&selected.to_string()).unwrap();
+                assert!(!card.partial);
+                assert!(card.references.unwrap().contains("LTest;.value"));
                 let incompatible = fixture(op,b'I');
                 assert!(instructions(&incompatible,208).unwrap()["pseudocode"].is_null());
             }

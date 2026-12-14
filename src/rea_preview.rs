@@ -468,7 +468,8 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
     }
     let mut calls = Vec::new();
     for row in report["code"]["references"].as_array().into_iter().flatten() {
-        if row["kind"] != "method" || row["caller_method_index"].as_u64() != Some(index) {
+        if !matches!(row["kind"].as_str(),Some("method" | "field"))
+            || row["caller_method_index"].as_u64() != Some(index) {
             continue;
         }
         if calls.len() == 12 {
@@ -479,7 +480,20 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         let Some(target) = row["target_index"].as_u64() else { continue };
         let name: String = row["target"]["name"].as_str().unwrap_or("?").chars()
             .filter(|c| !c.is_control()).take(48).collect();
-        calls.push(format!("+0x{offset:04x} → {name} · DEX #{target}"));
+        if row["kind"] == "field" {
+            let clean = |value: &Value| value.as_str().unwrap_or("?").chars()
+                .filter(|c| !c.is_control()).take(80).collect::<String>();
+            let owner = clean(&row["target"]["class"]);
+            let ty = clean(&row["target"]["type"]);
+            let opcode = row["instruction"].as_str().unwrap_or("").split_whitespace().next().unwrap_or("");
+            let access = if opcode.starts_with("iget") || opcode.starts_with("sget") {"read"}
+                else if opcode.starts_with("iput") || opcode.starts_with("sput") {"write"}
+                else {partial = true; "access"};
+            partial |= row["resolution_error"].is_string();
+            calls.push(format!("+0x{offset:04x} · {access} {owner}.{name} : {ty} · field #{target}"));
+        } else {
+            calls.push(format!("+0x{offset:04x} → {name} · DEX #{target}"));
+        }
     }
     let monitors = body["synchronization"]["operations"].as_array();
     if let Some(monitors) = monitors {
@@ -723,6 +737,27 @@ mod tests {
         let truncated = preview("inspect_binary", &report.to_string()).unwrap();
         assert!(truncated.partial);
         assert_eq!(truncated.references.unwrap().lines().count(), 12);
+    }
+
+    #[test]
+    fn method_cards_show_bounded_field_reads_writes_and_resolution_failures() {
+        let field = |offset, instruction| json!({"kind":"field","caller_method_index":4,
+            "target_index":9,"target":{"name":"notes\n","class":"LNotes;","type":"J"},
+            "instruction":instruction,"offset_code_units":offset});
+        let mut report = json!({"dex":"classes.dex","dex_method_index":4,"code":{"methods":[
+            {"method_index":4,"name":"save","code":{"complete":true,"decoded_all":true,
+            "pseudocode":["return;"]}}
+        ],"references":[field(2,"iget-wide v0, v2, field@9"),field(4,"sput-wide v0, field@9")]}});
+        let card = preview("inspect_binary",&report.to_string()).unwrap();
+        assert!(!card.partial);
+        assert_eq!(card.references.unwrap(),"+0x0002 · read LNotes;.notes : J · field #9\n+0x0004 · write LNotes;.notes : J · field #9");
+        report["code"]["references"][0]["target"] = Value::Null;
+        report["code"]["references"][0]["resolution_error"] = json!("Invalid field index");
+        assert!(preview("inspect_binary",&report.to_string()).unwrap().partial);
+        report["code"]["references"] = json!((0..13).map(|n| field(n,"iget v0, v1, field@9")).collect::<Vec<_>>());
+        let card = preview("inspect_binary",&report.to_string()).unwrap();
+        assert!(card.partial);
+        assert_eq!(card.references.unwrap().lines().count(),12);
     }
 
     #[test]
