@@ -12,6 +12,7 @@ struct Native {
     libraries: Vec<Library>,
     #[serde(default)]
     slices: Vec<Slice>,
+    architecture_count: Option<usize>,
     pe_details: Option<Pe>,
     elf_details: Option<Elf>,
     pe_details_error: Option<String>,
@@ -63,7 +64,10 @@ struct Needed {
 pub(crate) fn summarize(content: &str, path: &str) -> Result<String, String> {
     let report: Native = serde_json::from_str(content).map_err(|e| e.to_string())?;
     let mut groups = Vec::new();
-    let mut partial = report.truncated;
+    let mut partial = report.truncated
+        || (report.format == "Universal Mach-O"
+            && (report.slices.is_empty()
+                || report.architecture_count != Some(report.slices.len())));
     let mut version = None;
     let mut group =
         |machine: Option<String>, names: Vec<String>, truncated: bool, error: Option<String>| {
@@ -229,4 +233,22 @@ fn missing_dependencies_are_not_an_empty_list() {
     let value: Value = serde_json::from_str(&empty).unwrap();
     assert_eq!(value["groups"][0]["libraries"], json!([]));
     assert_eq!(value["partial"], false);
+}
+
+#[test]
+fn universal_dependencies_preserve_incomplete_architecture_coverage() {
+    let mut source = json!({"format":"Universal Mach-O","architecture_count":2,"slices":[
+        {"analysis":{"format":"Mach-O","machine":"ARM64","libraries":[{"path":"libA"}]}},
+        {"analysis":{"format":"Mach-O","machine":"x86_64","libraries":[{"path":"libB"}]}}
+    ]});
+    let inspect = |source: &Value| -> Value {
+        serde_json::from_str(&summarize(&source.to_string(), "/workspace/app").unwrap()).unwrap()
+    };
+    assert_eq!(inspect(&source)["partial"], false);
+    source["architecture_count"] = json!(3);
+    let partial = inspect(&source);
+    assert_eq!(partial["partial"], true);
+    assert_eq!(partial["groups"][1]["libraries"], json!(["libB"]));
+    source["slices"] = json!([]);
+    assert_eq!(inspect(&source)["partial"], true);
 }
