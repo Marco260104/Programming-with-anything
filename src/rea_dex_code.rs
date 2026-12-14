@@ -185,23 +185,30 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = v{source};")),
                 )
             }
-            0x44 | 0x46 | 0x4b | 0x4d if pc + 1 < count => {
+            0x44..=0x46 | 0x4b..=0x4d if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let array = args as u8;
                 let index = (args >> 8) as u8;
                 if [a, array, index].iter().any(|r| u16::from(*r) >= registers) {
                     return Err("DEX array register out of bounds".into());
                 }
+                let wide = matches!(op, 0x45 | 0x4c);
+                if wide && u16::from(a) + 1 >= registers {
+                    return Err("DEX wide array register pair out of bounds".into());
+                }
+                let value = if wide { format!("wide(v{a}, v{})", u16::from(a) + 1) } else { format!("v{a}") };
                 let name = match op {
                     0x44 => "aget",
+                    0x45 => "aget-wide",
                     0x46 => "aget-object",
                     0x4b => "aput",
+                    0x4c => "aput-wide",
                     _ => "aput-object",
                 };
-                let expression = if matches!(op, 0x44 | 0x46) {
-                    format!("v{a} = v{array}[v{index}];")
+                let expression = if matches!(op, 0x44..=0x46) {
+                    format!("{value} = v{array}[v{index}];")
                 } else {
-                    format!("v{array}[v{index}] = v{a};")
+                    format!("v{array}[v{index}] = {value};")
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
@@ -1033,6 +1040,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn reconstructs_wide_array_values_and_rejects_incomplete_pairs() {
+        let mut bytes = vec![0u8; 22];
+        bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x0302u16.to_le_bytes());
+        bytes[20..22].copy_from_slice(&0x000eu16.to_le_bytes());
+        for (opcode, expected) in [
+            (0x45u16, "wide(v0, v1) = v2[v3];"),
+            (0x4c, "v2[v3] = wide(v0, v1);"),
+        ] {
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            let result = instructions(&bytes, 0).unwrap();
+            assert_eq!(result["pseudocode"][0], expected);
+            assert_eq!(result["complete"], true);
+            bytes[16..18].copy_from_slice(&(opcode | 0x0300).to_le_bytes());
+            assert!(instructions(&bytes, 0).unwrap_err().contains("pair"));
+        }
     }
 
     #[test]
