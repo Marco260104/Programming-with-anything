@@ -181,6 +181,20 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {literal};")),
                 )
             }
+            0x04..=0x06 => {
+                let width = usize::from(op - 3);
+                if pc + width > count { return Err("Truncated DEX wide move".into()); }
+                let (dest, source, name) = match op {
+                    0x04 => (u16::from(a & 15), u16::from(a >> 4), "move-wide"),
+                    0x05 => (u16::from(a), u16_at(bytes, start + (pc + 1) * 2)?, "move-wide/from16"),
+                    _ => (u16_at(bytes, start + (pc + 1) * 2)?, u16_at(bytes, start + (pc + 2) * 2)?, "move-wide/16"),
+                };
+                if u32::from(dest) + 1 >= u32::from(registers) || u32::from(source) + 1 >= u32::from(registers) {
+                    return Err("DEX wide move register pair out of bounds".into());
+                }
+                (width, format!("{name} v{dest}, v{source}"),
+                    Some(format!("wide(v{dest}, v{}) = wide(v{source}, v{});", dest + 1, source + 1)))
+            }
             0x01 | 0x07 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -1077,6 +1091,22 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn wide_moves_support_all_encodings_and_overlapping_pairs() {
+        for words in [vec![0x1004u16], vec![0x0005, 1], vec![0x0006, 0, 1]] {
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&((words.len() + 1) as u32).to_le_bytes());
+            for word in &words { bytes.extend(word.to_le_bytes()); }
+            bytes.extend(0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], "wide(v0, v1) = wide(v1, v2);");
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            assert!(instructions(&bytes, 0).unwrap_err().contains("pair"));
+        }
     }
 
     #[test]
