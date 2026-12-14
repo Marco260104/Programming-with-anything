@@ -104,9 +104,9 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         let a = (word >> 8) as u8;
         if (matches!(op, 0x0f | 0x11 | 0x13 | 0x14 | 0x15 | 0x90..=0x97)
             && u16::from(a) >= registers)
-            || (matches!(op, 0x12 | 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
+            || (matches!(op, 0x12 | 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb7)
                 && u16::from(a & 0xf) >= registers)
-            || (matches!(op, 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb2 | 0xb5..=0xb7)
+            || (matches!(op, 0x01 | 0x07 | 0x7b | 0x7c | 0xb0..=0xb7)
                 && u16::from(a >> 4) >= registers)
             || (op == 0x0e && a != 0)
         {
@@ -651,18 +651,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 )
             }
             0xbb..=0xc5 => long::decode(bytes, start, pc, count, registers, op, a)?,
-            0xb0..=0xb2 | 0xb5..=0xb7 => {
+            0xb0..=0xb7 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
                 let (name, operation) = match op {
                     0xb0 => ("add-int/2addr", "wrapping_add"),
                     0xb1 => ("sub-int/2addr", "wrapping_sub"),
                     0xb2 => ("mul-int/2addr", "wrapping_mul"),
+                    0xb3 => ("div-int/2addr", "div_int"),
+                    0xb4 => ("rem-int/2addr", "rem_int"),
                     0xb5 => ("and-int/2addr", "bitand"),
                     0xb6 => ("or-int/2addr", "bitor"),
                     _ => ("xor-int/2addr", "bitxor"),
                 };
                 let expr = match operation {
+                    "div_int" | "rem_int" => format!("dex::{operation}(v{dest}, v{src})"),
                     "bitand" => format!("v{dest} & v{src}"),
                     "bitor" => format!("v{dest} | v{src}"),
                     "bitxor" => format!("v{dest} ^ v{src}"),
@@ -1169,6 +1172,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn integer_two_address_division_and_remainder_use_dex_semantics() {
+        for (opcode, operation) in [(0x10b3u16,"div_int"),(0x10b4,"rem_int")] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000fu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], format!("v0 = dex::{operation}(v0, v1);"));
+            for operands in [0x20u8,0x12] {
+                bytes[17] = operands;
+                let invalid = instructions(&bytes, 0).unwrap();
+                assert_eq!(invalid["complete"], false);
+                assert!(invalid["pseudocode"].is_null());
+            }
+        }
     }
 
     #[test]
