@@ -137,6 +137,18 @@ fn apk_preview(report: &Value) -> Option<Preview> {
         }
         for entry in entries.iter().take(4) {
             let code = &entry["analysis"]["code"];
+            let errors: Vec<_> = code["methods"].as_array().into_iter().flatten()
+                .filter(|method| method["code"]["error"].is_string()).collect();
+            let name: String = entry["name"].as_str().unwrap_or(label).chars()
+                .filter(|c| !c.is_control()).take(64).collect();
+            for method in errors.iter().take(4) {
+                let index = method["method_index"].as_u64().unwrap_or(0);
+                let reason: String = method["code"]["error"].as_str().unwrap_or("?").chars()
+                    .filter(|c| !c.is_control()).take(96).collect();
+                lines.push(format!("× {name} · #{index} · {reason}"));
+            }
+            partial |= !errors.is_empty() || code["reference_scan_complete"] == false;
+            if errors.len() > 4 { lines.push(format!("… {name} · +{}", errors.len()-4)); }
             let error = entry["error"].as_str().or_else(|| code["skipped"].as_str());
             if error.is_none() && code["truncated"] != true { continue; }
             partial = true;
@@ -613,6 +625,18 @@ mod tests {
         assert!(view.kind == PreviewKind::Windows);
         assert_eq!(view.title, "Notas · 2.0.0.0");
         assert!(view.text.contains("CompanyName · Example"));
+    }
+
+    #[test]
+    fn apk_overview_exposes_individual_method_errors() {
+        let report = json!({"format":"APK (ZIP directory)","dex_entry_count":1,
+            "manifest":{"elements":[{"element":"manifest","attributes":{"package":"org.notes"}}]},
+            "dex":[{"name":"classes.dex","analysis":{"code":{"reference_scan_complete":false,"methods":[
+                {"method_index":12,"code":{"error":"Invalid register pair"}}
+            ]}}}]});
+        let card = preview("inspect_binary",&report.to_string()).unwrap();
+        assert!(card.partial);
+        assert!(card.text.contains("classes.dex · #12 · Invalid register pair"));
     }
 
     #[test]
