@@ -624,6 +624,25 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {expr};")),
                 )
             }
+            0xd0..=0xd7 if pc + 1 < count => {
+                let dest = a & 15;
+                let source = a >> 4;
+                if [dest, source].iter().any(|r| u16::from(*r) >= registers) {
+                    return Err("DEX literal arithmetic register out of bounds".into());
+                }
+                let literal = u16_at(bytes, start + (pc + 1) * 2)? as i16;
+                let (name, expression) = match op {
+                    0xd0 => ("add-int/lit16", format!("i32::wrapping_add(v{source}, {literal})")),
+                    0xd1 => ("rsub-int", format!("i32::wrapping_sub({literal}, v{source})")),
+                    0xd2 => ("mul-int/lit16", format!("i32::wrapping_mul(v{source}, {literal})")),
+                    0xd3 => ("div-int/lit16", format!("dex::div_int(v{source}, {literal})")),
+                    0xd4 => ("rem-int/lit16", format!("dex::rem_int(v{source}, {literal})")),
+                    0xd5 => ("and-int/lit16", format!("v{source} & {literal}")),
+                    0xd6 => ("or-int/lit16", format!("v{source} | {literal}")),
+                    _ => ("xor-int/lit16", format!("v{source} ^ {literal}")),
+                };
+                (2, format!("{name} v{dest}, v{source}, {literal}"), Some(format!("v{dest} = {expression};")))
+            }
             0xd8..=0xe2 if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let source = operands as u8;
@@ -1178,6 +1197,30 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn literal_short_arithmetic_preserves_signed_boundaries_and_checks_registers() {
+        for opcode in 0xd0u16..=0xd7 {
+            for literal in [i16::MIN, -1, 0, i16::MAX] {
+                let mut bytes = vec![0u8;22];
+                bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+                bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+                bytes[16..18].copy_from_slice(&(opcode | 0x1000).to_le_bytes());
+                bytes[18..20].copy_from_slice(&literal.to_le_bytes());
+                bytes[20..22].copy_from_slice(&0x000fu16.to_le_bytes());
+                let code = instructions(&bytes, 0).unwrap();
+                assert_eq!(code["complete"], true);
+                assert!(code["pseudocode"][0].as_str().unwrap().contains(&literal.to_string()));
+                if opcode == 0xd1 {
+                    assert_eq!(code["pseudocode"][0], format!("v0 = i32::wrapping_sub({literal}, v1);"));
+                }
+                for registers in [0x20u8,0x12] {
+                    bytes[17] = registers;
+                    assert!(instructions(&bytes, 0).is_err());
+                }
+            }
+        }
     }
 
     #[test]
