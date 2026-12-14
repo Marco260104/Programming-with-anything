@@ -347,20 +347,26 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 (width, format!("{name} v{a}, string@{index}"), line)
             }
             0x1c | 0x1f | 0x22 if pc + 1 < count => {
-                complete = false;
                 if u16::from(a) >= registers { return Err("DEX type register out of bounds".into()); }
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 let name = match op { 0x1c => "const-class", 0x1f => "check-cast", _ => "new-instance" };
-                (2, format!("{name} v{a}, type@{index}"), None)
+                let expression = match op {
+                    0x1c => Some(format!("v{a} = dex::const_class(type@{index});")),
+                    0x1f => Some(format!("dex::check_cast(v{a}, type@{index});")),
+                    _ => {complete = false;None},
+                };
+                (2, format!("{name} v{a}, type@{index}"), expression)
             }
             0x20 | 0x23 if pc + 1 < count => {
-                complete = false;
                 let left = a & 15;
                 let right = a >> 4;
                 if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX type register out of bounds".into()); }
                 let index = u16_at(bytes, start + (pc + 1) * 2)?;
                 let name = if op == 0x20 { "instance-of" } else { "new-array" };
-                (2, format!("{name} v{left}, v{right}, type@{index}"), None)
+                let expression = if op == 0x20 {
+                    Some(format!("v{left} = dex::instance_of(v{right}, type@{index});"))
+                } else {complete = false;None};
+                (2, format!("{name} v{left}, v{right}, type@{index}"), expression)
             }
             0x24 if pc + 2 < count => {
                 complete = false;
@@ -1247,6 +1253,28 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn type_checks_preserve_symbolic_type_indices() {
+        for (word, expected) in [
+            (0x001cu16,"v0 = dex::const_class(type@7);"),
+            (0x001f,"dex::check_cast(v0, type@7);"),
+            (0x1020,"v0 = dex::instance_of(v1, type@7);"),
+        ] {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            for (at,value) in [(16,word),(18,7),(20,0x000e)] {
+                bytes[at..at+2].copy_from_slice(&value.to_le_bytes());
+            }
+            let code = instructions(&bytes,0).unwrap();
+            assert_eq!(code["complete"],true);
+            assert_eq!(code["pseudocode"][0],expected);
+            assert_eq!(code["instructions"][0]["reference"]["index"],7);
+            bytes[17] = if word == 0x1020 {0x20} else {2};
+            assert!(instructions(&bytes,0).is_err());
+        }
     }
 
     #[test]
