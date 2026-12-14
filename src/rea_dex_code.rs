@@ -499,6 +499,16 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 branch = Some(target as usize);
                 (width, format!("goto {target}"), Some(format!("goto L{target};")))
             }
+            0x31 if pc + 1 < count => {
+                let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                let left = operands & 255;
+                let right = operands >> 8;
+                if u16::from(a) >= registers || left + 1 >= registers || right + 1 >= registers {
+                    return Err("DEX long comparison register out of bounds".into());
+                }
+                (2, format!("cmp-long v{a}, v{left}, v{right}"),
+                    Some(format!("v{a} = compare_i64(wide(v{left}, v{}), wide(v{right}, v{}));", left + 1, right + 1)))
+            }
             0x32..=0x3d if pc + 1 < count => {
                 let displacement = u16_at(bytes, start + (pc + 1) * 2)? as i16;
                 let target = pc as i64 + i64::from(displacement);
@@ -1101,6 +1111,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_comparison_validates_both_wide_operands_and_scalar_result() {
+        let mut bytes = vec![0u8;22];
+        bytes[..2].copy_from_slice(&5u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        for (offset, word) in [(16,0x0031u16),(18,0x0301),(20,0x000f)] {
+            bytes[offset..offset+2].copy_from_slice(&word.to_le_bytes());
+        }
+        let code = instructions(&bytes, 0).unwrap();
+        assert_eq!(code["complete"], true);
+        assert_eq!(code["pseudocode"][0], "v0 = compare_i64(wide(v1, v2), wide(v3, v4));");
+        for (offset, value) in [(17,5u8),(18,4),(19,4)] {
+            let mut invalid = bytes.clone();
+            invalid[offset] = value;
+            assert!(instructions(&invalid, 0).is_err());
+        }
     }
 
     #[test]
