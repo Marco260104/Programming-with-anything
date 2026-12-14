@@ -186,12 +186,19 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 )
             }
             0x44 | 0x4b if pc + 1 < count => {
-                complete = false;
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let array = args as u8;
                 let index = (args >> 8) as u8;
+                if [a, array, index].iter().any(|r| u16::from(*r) >= registers) {
+                    return Err("DEX array register out of bounds".into());
+                }
                 let name = if op == 0x44 { "aget" } else { "aput" };
-                (2, format!("{name} v{a}, v{array}, v{index}"), None)
+                let expression = if op == 0x44 {
+                    format!("v{a} = v{array}[v{index}];")
+                } else {
+                    format!("v{array}[v{index}] = v{a};")
+                };
+                (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
             0x7b | 0x7c => {
                 let dest = a & 0xf;
@@ -1240,7 +1247,15 @@ mod tests {
             "move/from16 v0, v1"
         );
         assert_eq!(result["instructions"][1]["instruction"], "aget v0, v0, v1");
-        assert!(result["pseudocode"].is_null());
+        assert_eq!(result["pseudocode"][1], "v0 = v0[v1];");
+        bytes[20] = 0x4b;
+        let stored = instructions(&bytes, 0).unwrap();
+        assert_eq!(stored["pseudocode"][1], "v0[v1] = v0;");
+        for (offset, value) in [(21, 2u8), (22, 2), (23, 2)] {
+            let mut invalid = bytes.clone();
+            invalid[offset] = value;
+            assert!(instructions(&invalid, 0).is_err());
+        }
     }
     #[test]
     fn disassembles_invokes_and_rejects_bad_registers() {
