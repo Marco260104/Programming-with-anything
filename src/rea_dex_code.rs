@@ -568,6 +568,23 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (2, format!("if-{condition} v{left}, {rhs}, {target}"),
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
+            0xa0..=0xa2 if pc + 1 < count => {
+                let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                let left = operands & 255;
+                let right = operands >> 8;
+                let dest = u16::from(a);
+                if [dest, left, right].iter().any(|r| u32::from(*r) + 1 >= u32::from(registers)) {
+                    return Err("DEX long bitwise register pair out of bounds".into());
+                }
+                let (name, operator) = match op {
+                    0xa0 => ("and-long", "&"),
+                    0xa1 => ("or-long", "|"),
+                    _ => ("xor-long", "^"),
+                };
+                (2, format!("{name} v{a}, v{left}, v{right}"),
+                    Some(format!("wide(v{a}, v{}) = wide(v{left}, v{}) {operator} wide(v{right}, v{});",
+                        dest + 1, left + 1, right + 1)))
+            }
             0x9b..=0x9d if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = operands & 255;
@@ -1159,6 +1176,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_bitwise_operations_validate_all_pairs() {
+        for (opcode, operator) in [(0xa0u16,"&"),(0xa1,"|"),(0xa2,"^")] {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&6u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0402u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], format!("wide(v0, v1) = wide(v2, v3) {operator} wide(v4, v5);"));
+            for offset in [17,18,19] {
+                let mut invalid = bytes.clone();
+                invalid[offset] = 5;
+                assert!(instructions(&invalid, 0).is_err());
+            }
+        }
     }
 
     #[test]
