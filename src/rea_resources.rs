@@ -235,8 +235,16 @@ fn resolve_value(
             let name = item["name_id"].as_str().ok_or("Invalid style item")?;
             merged.insert(name.to_owned(), item.clone());
         }
+        let mut items: Vec<Value> = merged.into_values().collect();
+        for item in &mut items {
+            let Some(target) = item["value"]["reference"].as_str().and_then(resource_id) else {continue};
+            match resolve_value(target,values,&mut visited.clone()) {
+                Ok(value) => item["resolved_value"] = value,
+                Err(error) => item["resolution_error"] = json!(error),
+            }
+        }
         let mut expanded = value.clone();
-        expanded["merged_items"] = json!(merged.into_values().collect::<Vec<_>>());
+        expanded["merged_items"] = json!(items);
         expanded
     } else {
         value.clone()
@@ -1115,4 +1123,21 @@ fn theme_attributes_remain_symbolic_and_are_not_resource_aliases() {
     let missing = decode_value(8,0x02010000,&[],&mut wanted,0,&[]).unwrap();
     assert_eq!(missing["package_mapping_unavailable"],true);
     assert!(wanted.is_empty());
+}
+
+#[test]
+fn style_items_resolve_references_without_discarding_cycles_or_raw_values() {
+    let mut values = HashMap::new();
+    values.insert(1,json!({"kind":"complex","parent":"0x00000000","items":[
+        {"name_id":"0x01010000","value":{"reference":"0x00000002"}},
+        {"name_id":"0x01010001","value":{"reference":"0x00000001"}},
+        {"name_id":"0x01010002","value":{"reference":"0x00000003"}}
+    ]}));
+    values.insert(2,json!(24));
+    let result = resolve_value(1,&values,&mut HashSet::new()).unwrap();
+    let rows = result["merged_items"].as_array().unwrap();
+    assert_eq!(rows[0]["resolved_value"],24);
+    assert_eq!(rows[0]["value"]["reference"],"0x00000002");
+    assert!(rows[1]["resolution_error"].as_str().unwrap().contains("cycle"));
+    assert!(rows[2]["resolution_error"].as_str().unwrap().contains("unavailable"));
 }
