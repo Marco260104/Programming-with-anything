@@ -535,6 +535,36 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         partial |= monitors.len() > 8;
     }
     partial |= report["code"]["references_truncated"] == true;
+    if let Some(payloads) = body["data_payloads"].as_array() {
+        let arrays = payloads.iter().filter(|payload| payload["kind"] == "array-data");
+        for (index, payload) in arrays.enumerate() {
+            if index == 4 {
+                partial = true;
+                break;
+            }
+            let (Some(offset), Some(count), Some(width)) = (
+                payload["offset_code_units"].as_u64(),
+                payload["element_count"].as_u64(),
+                payload["element_width"].as_u64(),
+            ) else { continue };
+            let sample: Vec<_> = payload["sample_raw_bits"].as_array().into_iter().flatten()
+                .take(16).filter_map(Value::as_str)
+                .filter(|value| value.strip_prefix("0x").is_some_and(|digits| {
+                    (1..=16).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+                }))
+                .collect();
+            let omitted = count.saturating_sub(sample.len() as u64);
+            let mut line = format!("payload@{offset} · {count} × {width} B");
+            if !sample.is_empty() {
+                line.push_str(" · ");
+                line.push_str(&sample.join(" "));
+            }
+            if omitted > 0 {
+                line.push_str(&format!(" … (+{omitted})"));
+            }
+            calls.push(line);
+        }
+    }
     let references = (!calls.is_empty()).then(|| calls.join("\n"));
     Some(Preview {
         title,
