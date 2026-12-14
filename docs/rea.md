@@ -27,6 +27,14 @@ The overview reads up to 40 method bodies, with 64 instructions per body. Select
 
 Supported register pseudocode includes integer arithmetic, 64-bit arithmetic, array access, numeric conversions, floating point arithmetic, comparisons, branches and explicit monitor operations. Types are partly represented through bit conversions and register pairs. Pseudocode completeness describes reconstruction of supported instructions. It does not certify runtime correctness, lock balance or source recovery.
 
+## Register pseudocode
+
+A pair such as `wide(v0, v1)` represents one 64-bit value. Floating point operations use `from_bits` and `to_bits` to preserve the distinction between the value and its register representation.
+
+A reference such as `type@7` is an index in the current DEX type table. Instruction references provide the corresponding descriptor when resolution succeeds. Object allocation and constructor calls remain separate operations. A filled array produces an object result that can be captured by the immediately following `move-result-object`.
+
+Typed array helpers retain the original opcode kind. Monitor helpers identify lock operations. A complete pseudocode body indicates that its supported instructions were reconstructed. It does not establish valid object initialization, balanced locks or runtime behavior.
+
 ## Native applications
 
 Choose Dependencies for PE, ELF and Mach-O files.
