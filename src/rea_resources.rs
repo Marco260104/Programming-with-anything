@@ -103,11 +103,13 @@ fn resource_value(
     table: usize,
     remaps: &[PackageRemap],
 ) -> Result<Value, String> {
-    if u16_at(bytes, at)? != 8 {
-        return Err("Invalid resource value".into());
+    let end = at.checked_add(8).ok_or("Resource value offset overflow")?;
+    let value = bytes.get(at..end).ok_or("Truncated resource value")?;
+    if u16_at(value, 0)? != 8 || value[2] != 0 {
+        return Err("Invalid resource value header".into());
     }
-    let kind = *bytes.get(at + 3).ok_or("Truncated resource value")?;
-    let data = u32_at(bytes, at + 4)?;
+    let kind = value[3];
+    let data = u32_at(value, 4)?;
     decode_value(kind, data, strings, wanted, table, remaps)
 }
 
@@ -1025,4 +1027,20 @@ fn complex_resources_preserve_units_sign_and_radix() {
         assert_eq!(value["unit"],unit);
     }
     assert_eq!(decode_value(5,15,&[],&mut wanted,0,&[]).unwrap()["unsupported"],true);
+}
+
+#[test]
+fn resource_value_headers_reject_reserved_bytes_and_invalid_ranges() {
+    let valid = [8u8,0,0,0x10,42,0,0,0];
+    let mut wanted = HashSet::new();
+    assert_eq!(resource_value(&valid,0,&[],&mut wanted,0,&[]).unwrap(),42);
+    for index in [0usize,1,2] {
+        let mut bad = valid;
+        bad[index] = 1;
+        assert!(resource_value(&bad,0,&[],&mut wanted,0,&[]).is_err());
+    }
+    for length in 0..8 {
+        assert!(resource_value(&valid[..length],0,&[],&mut wanted,0,&[]).is_err());
+    }
+    assert!(resource_value(&valid,usize::MAX,&[],&mut wanted,0,&[]).is_err());
 }
