@@ -678,6 +678,33 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {expression};")),
                 )
             }
+            0xbb..=0xc5 => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let shift = op >= 0xc3;
+                if dest + 1 >= registers || source >= registers || (!shift && source + 1 >= registers) {
+                    return Err("DEX long two-address register out of bounds".into());
+                }
+                let names = ["add-long", "sub-long", "mul-long", "div-long", "rem-long",
+                    "and-long", "or-long", "xor-long", "shl-long", "shr-long", "ushr-long"];
+                let name = names[usize::from(op - 0xbb)];
+                let left = format!("wide(v{dest}, v{})", dest + 1);
+                let right = format!("wide(v{source}, v{})", source + 1);
+                let expression = match op {
+                    0xbb => format!("i64::wrapping_add({left}, {right})"),
+                    0xbc => format!("i64::wrapping_sub({left}, {right})"),
+                    0xbd => format!("i64::wrapping_mul({left}, {right})"),
+                    0xbe => format!("dex::div_long({left}, {right})"),
+                    0xbf => format!("dex::rem_long({left}, {right})"),
+                    0xc0 => format!("{left} & {right}"),
+                    0xc1 => format!("{left} | {right}"),
+                    0xc2 => format!("{left} ^ {right}"),
+                    0xc3 => format!("i64::wrapping_shl({left}, (v{source} as u32) & 63)"),
+                    0xc4 => format!("({left} as i64) >> ((v{source} as u32) & 63)"),
+                    _ => format!("(({left} as u64) >> ((v{source} as u32) & 63)) as i64"),
+                };
+                (1, format!("{name}/2addr v{dest}, v{source}"), Some(format!("{left} = {expression};")))
+            }
             0xb0..=0xb2 | 0xb5..=0xb7 => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -1196,6 +1223,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_two_address_variants_preserve_destination_and_operand_widths() {
+        for opcode in 0xbbu16..=0xc5 {
+            let mut bytes = vec![0u8;20];
+            let count = if opcode >= 0xc3 { 3u16 } else { 4 };
+            bytes[..2].copy_from_slice(&count.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&(opcode | 0x2000).to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert!(code["pseudocode"][0].as_str().unwrap().starts_with("wide(v0, v1) = "));
+            assert!(code["instructions"][0]["instruction"].as_str().unwrap().contains("/2addr"));
+            for operand in [0x01u8 | ((count as u8) << 4), 0x20 | (count as u8 - 1)] {
+                bytes[17] = operand;
+                assert!(instructions(&bytes, 0).is_err());
+            }
+        }
     }
 
     #[test]
