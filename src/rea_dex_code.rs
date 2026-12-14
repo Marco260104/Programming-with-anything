@@ -257,10 +257,9 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (3, format!("filled-new-array/range first=v{first}, count={a}, type@{index}"), None)
             }
             0x21 => {
-                complete = false;
                 let left = a & 15; let right = a >> 4;
                 if u16::from(left) >= registers || u16::from(right) >= registers { return Err("DEX array register out of bounds".into()); }
-                (1, format!("array-length v{left}, v{right}"), None)
+                (1, format!("array-length v{left}, v{right}"), Some(format!("v{left} = v{right}.length;")))
             }
             0x27 if u16::from(a) < registers => (1, format!("throw v{a}"), Some(format!("throw v{a};"))),
             0x1d | 0x1e | 0x27 => {
@@ -1022,6 +1021,22 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn reconstructs_array_length_and_checks_both_registers() {
+        let mut bytes = vec![0u8; 20];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x1021u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x000fu16.to_le_bytes());
+        let code = instructions(&bytes, 0).unwrap();
+        assert_eq!(code["complete"], true);
+        assert_eq!(code["pseudocode"], json!(["v0 = v1.length;", "return v0;"]));
+        for bad in [0x2021u16, 0x1221] {
+            bytes[16..18].copy_from_slice(&bad.to_le_bytes());
+            assert!(instructions(&bytes, 0).is_err());
+        }
     }
 
     #[test]
