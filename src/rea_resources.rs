@@ -194,6 +194,17 @@ fn resolve_value(
     values: &HashMap<u32, Value>,
     visited: &mut HashSet<u32>,
 ) -> Result<Value, &'static str> {
+    resolve_bounded(id,values,visited,&mut 256)
+}
+
+fn resolve_bounded(
+    id: u32,
+    values: &HashMap<u32, Value>,
+    visited: &mut HashSet<u32>,
+    remaining: &mut usize,
+) -> Result<Value, &'static str> {
+    *remaining = remaining.checked_sub(1).ok_or("Resource expansion limit exceeded")?;
+
     if visited.len() >= 16 {
         return Err("Resource depth limit exceeded");
     }
@@ -207,10 +218,11 @@ fn resolve_value(
         return Err("Unsupported resource value type");
     }
     let result = if let Some(reference) = value.get("reference").and_then(Value::as_str) {
-        resolve_value(
+        resolve_bounded(
             resource_id(reference).ok_or("Invalid alias")?,
             values,
             visited,
+            remaining,
         )?
     } else if value["kind"] == "complex" {
         let mut merged = std::collections::BTreeMap::new();
@@ -219,7 +231,7 @@ fn resolve_value(
             .and_then(resource_id)
             .ok_or("Invalid style parent")?;
         if parent != 0 {
-            let inherited = resolve_value(parent, values, visited)?;
+            let inherited = resolve_bounded(parent, values, visited, remaining)?;
             let items = inherited["merged_items"]
                 .as_array()
                 .ok_or("Style parent is not a complex resource")?;
@@ -238,7 +250,7 @@ fn resolve_value(
         let mut items: Vec<Value> = merged.into_values().collect();
         for item in &mut items {
             let Some(target) = item["value"]["reference"].as_str().and_then(resource_id) else {continue};
-            match resolve_value(target,values,&mut visited.clone()) {
+            match resolve_bounded(target,values,&mut visited.clone(),remaining) {
                 Ok(value) => item["resolved_value"] = value,
                 Err(error) => item["resolution_error"] = json!(error),
             }
@@ -1140,4 +1152,21 @@ fn style_items_resolve_references_without_discarding_cycles_or_raw_values() {
     assert_eq!(rows[0]["value"]["reference"],"0x00000002");
     assert!(rows[1]["resolution_error"].as_str().unwrap().contains("cycle"));
     assert!(rows[2]["resolution_error"].as_str().unwrap().contains("unavailable"));
+}
+
+#[test]
+fn repeated_style_references_share_one_expansion_budget() {
+    let mut values = HashMap::new();
+    values.insert(1,json!({"kind":"complex","parent":"0x00000000","items":[
+        {"name_id":"0x01010000","value":{"reference":"0x00000002"}},
+        {"name_id":"0x01010001","value":{"reference":"0x00000002"}}
+    ]}));
+    values.insert(2,json!(24));
+    let mut remaining = 2;
+    let result = resolve_bounded(1,&values,&mut HashSet::new(),&mut remaining).unwrap();
+    let items = result["merged_items"].as_array().unwrap();
+    assert_eq!(items[0]["resolved_value"],24);
+    assert_eq!(items[1]["resolution_error"],"Resource expansion limit exceeded");
+    assert_eq!(remaining,0);
+    assert!(resolve_bounded(1,&values,&mut HashSet::new(),&mut remaining).is_err());
 }
