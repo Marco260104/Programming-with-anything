@@ -624,7 +624,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {expr};")),
                 )
             }
-            0xd8 | 0xda | 0xdd..=0xdf if pc + 1 < count => {
+            0xd8..=0xe2 if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let source = operands as u8;
                 let literal = ((operands >> 8) as u8) as i8;
@@ -640,6 +640,12 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                         "mul-int/lit8",
                         format!("i32::wrapping_mul(v{source}, {literal})"),
                     ),
+                    0xd9 => ("rsub-int/lit8", format!("i32::wrapping_sub({literal}, v{source})")),
+                    0xdb => ("div-int/lit8", format!("dex::div_int(v{source}, {literal})")),
+                    0xdc => ("rem-int/lit8", format!("dex::rem_int(v{source}, {literal})")),
+                    0xe0 => ("shl-int/lit8", format!("i32::wrapping_shl(v{source}, ({} as u32) & 31)", i32::from(literal))),
+                    0xe1 => ("shr-int/lit8", format!("(v{source} as i32) >> (({} as u32) & 31)", i32::from(literal))),
+                    0xe2 => ("ushr-int/lit8", format!("((v{source} as u32) >> (({} as u32) & 31)) as i32", i32::from(literal))),
                     0xdd => ("and-int/lit8", format!("v{source} & {literal}")),
                     0xde => ("or-int/lit8", format!("v{source} | {literal}")),
                     _ => ("xor-int/lit8", format!("v{source} ^ {literal}")),
@@ -1172,6 +1178,25 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn literal_byte_arithmetic_covers_all_variants_and_signed_literals() {
+        for opcode in 0xd8u16..=0xe2 {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0xff01u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x000fu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert!(code["pseudocode"][0].as_str().unwrap().contains("-1"));
+            if opcode == 0xd9 { assert_eq!(code["pseudocode"][0], "v0 = i32::wrapping_sub(-1, v1);"); }
+            if opcode >= 0xe0 { assert!(code["pseudocode"][0].as_str().unwrap().contains("& 31")); }
+            bytes[18] = 2;
+            assert_eq!(instructions(&bytes, 0).unwrap()["complete"], false);
+        }
     }
 
     #[test]
