@@ -1346,6 +1346,9 @@
         if (command) toast(option.title);
         autosize();
         input.focus();
+        if (command === '/method *') {
+          input.setSelectionRange(input.value.length - 1, input.value.length);
+        }
       });
       row.append(option);
     }

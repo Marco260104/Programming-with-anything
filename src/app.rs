@@ -1634,7 +1634,7 @@ impl App {
                                     };
                                     if ui.button(label).on_hover_text(hint).clicked() {
                                         self.composer = format!("{} {command}", self.composer.trim_end());
-                                        self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                        self.focus_composer_tail(ui.ctx(), Id::new("composer-input"), usize::from(command == "/method *"));
                                     }
                                 }
                                 for (label, prompt) in suggestions {
@@ -1902,10 +1902,16 @@ impl App {
     }
 
     fn focus_composer_end(&self, ctx: &egui::Context, input: Id) {
+        self.focus_composer_tail(ctx, input, 0);
+    }
+
+    fn focus_composer_tail(&self, ctx: &egui::Context, input: Id, selection_len: usize) {
         ctx.memory_mut(|m| m.request_focus(input));
         if let Some(mut state) = TextEdit::load_state(ctx, input) {
-            let end = egui::text::CCursor::new(self.composer.chars().count());
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            let len = self.composer.chars().count();
+            let end = egui::text::CCursor::new(len);
+            let start = egui::text::CCursor::new(len.saturating_sub(selection_len));
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(start, end)));
             state.store(ctx, input);
         }
     }
