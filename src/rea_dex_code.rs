@@ -353,7 +353,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let expression = match op {
                     0x1c => Some(format!("v{a} = dex::const_class(type@{index});")),
                     0x1f => Some(format!("dex::check_cast(v{a}, type@{index});")),
-                    _ => {complete = false;None},
+                    _ => Some(format!("v{a} = dex::new_instance(type@{index});")),
                 };
                 (2, format!("{name} v{a}, type@{index}"), expression)
             }
@@ -1253,6 +1253,22 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn new_instances_keep_allocation_separate_from_constructor_calls() {
+        let mut bytes = vec![0u8;22];
+        bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        for (at,word) in [(16,0x0022u16),(18,7),(20,0x0011)] {
+            bytes[at..at+2].copy_from_slice(&word.to_le_bytes());
+        }
+        let code = instructions(&bytes,0).unwrap();
+        assert_eq!(code["complete"],true);
+        assert_eq!(code["pseudocode"],json!(["v0 = dex::new_instance(type@7);","return v0;"]));
+        assert_eq!(code["instructions"][0]["reference"]["index"],7);
+        bytes[17] = 1;
+        assert!(instructions(&bytes,0).is_err());
     }
 
     #[test]
