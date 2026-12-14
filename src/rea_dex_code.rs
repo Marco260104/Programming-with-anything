@@ -386,12 +386,13 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 (1, format!("array-length v{left}, v{right}"), Some(format!("v{left} = v{right}.length;")))
             }
             0x27 if u16::from(a) < registers => (1, format!("throw v{a}"), Some(format!("throw v{a};"))),
-            0x1d | 0x1e | 0x27 => {
-                complete = false;
-                if u16::from(a) >= registers { return Err("DEX object register out of bounds".into()); }
-                let name = match op { 0x1d => "monitor-enter", 0x1e => "monitor-exit", _ => "throw" };
-                (1, format!("{name} v{a}"), None)
+            0x1d | 0x1e => {
+                if u16::from(a) >= registers { return Err("DEX monitor register out of bounds".into()); }
+                let (name, operation) = if op == 0x1d { ("monitor-enter", "monitor_enter") }
+                    else { ("monitor-exit", "monitor_exit") };
+                (1, format!("{name} v{a}"), Some(format!("dex::{operation}(v{a});")))
             }
+            0x27 => return Err("DEX throw register out of bounds".into()),
             0x0a..=0x0c => {
                 result_offsets.insert(pc);
                 complete &= previous_result == Some(op) && (op != 0x0b || u16::from(a) + 1 < registers);
@@ -1234,6 +1235,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn monitor_operations_preserve_explicit_lock_actions() {
+        let mut bytes = vec![0u8;22];
+        bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        for (at, word) in [(16,0x001du16),(18,0x001e),(20,0x000e)] {
+            bytes[at..at+2].copy_from_slice(&word.to_le_bytes());
+        }
+        let code = instructions(&bytes,0).unwrap();
+        assert_eq!(code["complete"],true);
+        assert_eq!(code["pseudocode"],json!(["dex::monitor_enter(v0);","dex::monitor_exit(v0);","return;"]));
+        for at in [17,19] {
+            let mut invalid = bytes.clone();
+            invalid[at] = 1;
+            assert!(instructions(&invalid,0).is_err());
+        }
     }
 
     #[test]
