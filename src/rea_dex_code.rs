@@ -118,6 +118,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (1, format!("move-exception v{a}"), Some(format!("v{a} = caught_exception;")))
             }
             0x0e => (1, "return-void".to_owned(), Some("return;".to_owned())),
+            0x10 => {
+                if u16::from(a) + 1 >= registers {
+                    return Err("DEX wide return register pair out of bounds".into());
+                }
+                (1, format!("return-wide v{a}"),
+                    Some(format!("return wide(v{a}, v{});", u16::from(a) + 1)))
+            }
             0x0f => (1, format!("return v{a}"), Some(format!("return v{a};"))),
             0x11 => (
                 1,
@@ -587,7 +594,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             targets.insert(target);
             item["target_code_units"] = json!(target);
         }
-        if matches!(op, 0x0e | 0x0f | 0x11 | 0x28..=0x2a) && pc + width < count {
+        if matches!(op, 0x0e..=0x11 | 0x27 | 0x28..=0x2a) && pc + width < count {
             after_terminal.push(pc + width);
         }
         let reference = match op {
@@ -1073,6 +1080,21 @@ mod tests {
     }
 
     #[test]
+    fn wide_return_requires_a_complete_pair_and_terminal_control_flow() {
+        let mut bytes = vec![0u8;18];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x0010u16.to_le_bytes());
+        assert_eq!(instructions(&bytes, 0).unwrap()["pseudocode"], json!(["return wide(v0, v1);"]));
+        bytes[17] = 1;
+        assert!(instructions(&bytes, 0).unwrap_err().contains("pair"));
+        bytes[17] = 0;
+        bytes.extend(0x000eu16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(instructions(&bytes, 0).unwrap()["complete"], false);
+    }
+
+    #[test]
     fn wide_constants_preserve_bits_and_reject_missing_register_pairs() {
         for (opcode, words, expected) in [
             (0x16u16, vec![0xffffu16], "ffffffffffffffff"),
@@ -1085,9 +1107,10 @@ mod tests {
             bytes[12..16].copy_from_slice(&((words.len()+2) as u32).to_le_bytes());
             bytes.extend(opcode.to_le_bytes());
             for word in words { bytes.extend(word.to_le_bytes()); }
-            bytes.extend(0x000eu16.to_le_bytes());
+            bytes.extend(0x0010u16.to_le_bytes());
             let code = instructions(&bytes, 0).unwrap();
             assert_eq!(code["pseudocode"][0], format!("wide(v0, v1) = 0x{expected};"));
+            assert_eq!(code["pseudocode"][1], "return wide(v0, v1);");
             bytes[17] = 1;
             assert!(instructions(&bytes, 0).unwrap_err().contains("pair"));
         }
