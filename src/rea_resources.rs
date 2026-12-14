@@ -514,6 +514,7 @@ pub fn resolve_tables_mapped(
                             "unresolved",
                             "variants",
                             "variants_truncated",
+                            "requires_theme",
                         ] {
                             object.remove(field);
                         }
@@ -707,6 +708,14 @@ mod tests {
         let reference = &manifest["elements"][0]["resource_references"][0];
         assert_eq!(reference["requires_theme"],true);
         assert_eq!(reference["resolved_default"]["theme_attribute"],"0x01010000");
+        let concrete = table_with_types(&[type_chunk(&[],&[
+            scalar(1,0x7f010001),scalar(0x10,42)
+        ])]);
+        resolve(&concrete,&mut manifest).unwrap();
+        assert_eq!(manifest["resource_resolution"]["theme_dependent_count"],0);
+        let reference = &manifest["elements"][0]["resource_references"][0];
+        assert!(reference["requires_theme"].is_null());
+        assert_eq!(reference["resolved_default"],42);
     }
 
     #[test]
