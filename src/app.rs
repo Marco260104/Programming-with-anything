@@ -1158,7 +1158,18 @@ impl App {
                     ui.add_space(18.0);
                 }
                 Role::Tool => {
-                    if let Some((name, content)) = flow::stored_result(&message.content) {
+                    let result_id = Id::new(("decoded-tool-result", &message.content));
+                    let result = ui.data_mut(|data| {
+                        data.get_temp::<std::sync::Arc<Option<(String, String)>>>(result_id)
+                            .unwrap_or_else(|| {
+                                let result = std::sync::Arc::new(flow::stored_result(&message.content));
+                                if message.content.len() <= 64 * 1024 {
+                                    data.insert_temp(result_id, result.clone());
+                                }
+                                result
+                            })
+                    });
+                    if let Some((name, content)) = result.as_ref() {
                         let preview_id = Id::new(("rea-preview", &name, &content));
                         let preview = ui.data_mut(|data| data.get_temp::<Option<crate::rea::method_view::Preview>>(preview_id))
                             .unwrap_or_else(|| {
