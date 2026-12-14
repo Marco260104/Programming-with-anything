@@ -1054,6 +1054,40 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn selecting_a_long_apk_method_expands_the_overview_budget() {
+        let project = tempfile::tempdir().unwrap();
+        let mut dex = sample_dex();
+        dex.resize(388,0);
+        dex[32..36].copy_from_slice(&388u32.to_le_bytes());
+        dex[184..188].copy_from_slice(&100u32.to_le_bytes());
+        dex[188..].fill(0);
+        dex[386..388].copy_from_slice(&0x000eu16.to_le_bytes());
+        std::fs::write(project.path().join("Long Method.apk"),sample_zip(&[("classes.dex",dex)])).unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            let (ok,output) = crate::flow::run_step(project.path(),&action);
+            assert!(ok,"{output}");
+            output
+        };
+        let overview = run(r#"@rea "/workspace/Long Method.apk""#);
+        let report: Value = serde_json::from_str(&overview).unwrap();
+        let body = &report["dex"][0]["analysis"]["code"]["methods"][0]["code"];
+        assert_eq!(body["stop_reason"],"instruction_limit");
+        assert_eq!(body["decoded_code_units"],64);
+        let choices = crate::actions::method_choices("inspect_binary",&overview);
+        let method = choices.iter().find(|item| item.kind == "method").unwrap();
+        let output = run(&method.command);
+        let report: Value = serde_json::from_str(&output).unwrap();
+        let body = &report["code"]["methods"][0]["code"];
+        assert_eq!(body["decoded_code_units"],100);
+        assert_eq!(body["stop_reason"],"end");
+        assert_eq!(body["complete"],true);
+        let card = crate::rea::method_view::preview("inspect_binary",&output).unwrap();
+        assert!(!card.partial && card.text.ends_with("return;"));
+        assert_eq!(card.text.lines().count(),100);
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
