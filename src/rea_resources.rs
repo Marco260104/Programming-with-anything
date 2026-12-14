@@ -648,6 +648,25 @@ mod tests {
         assert!(resolve(&table[..table.len() - 1], &mut manifest).is_err());
     }
     #[test]
+    fn typed_colors_and_floats_resolve_through_aliases_and_configured_selection() {
+        for (kind,bits,key,expected) in [
+            (0x1cu8,0x80123456u32,"color_argb",json!("#80123456")),
+            (4,1.5f32.to_bits(),"float",json!(1.5)),
+        ] {
+            let default = type_chunk(&[],&[scalar(1,0x7f010001),scalar(kind,bits)]);
+            let regional = type_chunk(b"en\0\0",&[scalar(1,0x7f010001),scalar(kind,bits)]);
+            let table = table_with_types(&[default,regional]);
+            let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+            resolve_with_config(&table,&mut manifest,Some("00000000656e0000")).unwrap();
+            let reference = &manifest["elements"][0]["resource_references"][0];
+            assert_eq!(reference["resolved_default"][key],expected);
+            assert_eq!(reference["selected_value"][key],expected);
+            assert_eq!(reference["resolved_default"]["bits"],format!("0x{bits:08x}"));
+            assert!(reference["unresolved"].is_null());
+        }
+    }
+
+    #[test]
     fn reports_variants_resolves_aliases_and_detects_cycles() {
         let default = type_chunk(&[], &[scalar(1, 0x7f010001), scalar(3, 0)]);
         let variant = type_chunk(b"en\0\0", &[scalar(0x10, 42), scalar(3, 0)]);
