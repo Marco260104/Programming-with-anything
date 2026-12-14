@@ -941,7 +941,11 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 let body = if code == 0 {
                     Value::Null
                 } else {
-                    instructions_bounded(&bytes, code, if selected.is_some() { 1024 } else { 64 })?
+                    match instructions_bounded(&bytes, code, if selected.is_some() { 1024 } else { 64 }) {
+                        Ok(body) => body,
+                        Err(error) if selected.is_some() => return Err(error),
+                        Err(error) => json!({"error":error,"decoded_all":false,"complete":false}),
+                    }
                 };
                 if code != 0 && body["decoded_all"] != true {
                     all_decoded = false;

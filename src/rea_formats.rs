@@ -1088,6 +1088,27 @@ pub(crate) mod tests {
         assert_eq!(card.text.lines().count(),100);
     }
 
+    #[test]
+    fn damaged_method_is_reported_without_discarding_dex_metadata() {
+        let project = tempfile::tempdir().unwrap();
+        let mut dex = sample_dex();
+        dex[174..176].copy_from_slice(&2u16.to_le_bytes());
+        std::fs::write(project.path().join("damaged.dex"),dex).unwrap();
+        let run = |request: &str| {
+            let action = crate::actions::rea_initial_action(request).unwrap();
+            crate::flow::run_step(project.path(),&action)
+        };
+        let (ok, output) = run("@rea /workspace/damaged.dex");
+        assert!(ok,"{output}");
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["format"],"Android DEX");
+        let code = &report["code"];
+        assert_eq!(code["reference_scan_complete"],false);
+        assert!(code["methods"][0]["code"]["error"].as_str().unwrap().contains("incoming"));
+        let (ok, error) = run("@rea /workspace/damaged.dex /dex 0");
+        assert!(!ok && error.contains("incoming"));
+    }
+
     fn sample_dex() -> Vec<u8> {
         let mut bytes = vec![0u8; 192];
         bytes[..8].copy_from_slice(b"dex\n035\0");
