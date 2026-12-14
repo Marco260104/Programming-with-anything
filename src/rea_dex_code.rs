@@ -602,7 +602,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("wide(v{a}, v{}) = wide(v{left}, v{}) {operator} wide(v{right}, v{});",
                         dest + 1, left + 1, right + 1)))
             }
-            0x9b..=0x9d if pc + 1 < count => {
+            0x9b..=0x9f if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = operands & 255;
                 let right = operands >> 8;
@@ -613,10 +613,13 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 let (name, operation) = match op {
                     0x9b => ("add-long", "wrapping_add"),
                     0x9c => ("sub-long", "wrapping_sub"),
-                    _ => ("mul-long", "wrapping_mul"),
+                    0x9d => ("mul-long", "wrapping_mul"),
+                    0x9e => ("div-long", "div_long"),
+                    _ => ("rem-long", "rem_long"),
                 };
+                let namespace = if op >= 0x9e { "dex" } else { "i64" };
                 (2, format!("{name} v{a}, v{left}, v{right}"),
-                    Some(format!("wide(v{a}, v{}) = i64::{operation}(wide(v{left}, v{}), wide(v{right}, v{}));",
+                    Some(format!("wide(v{a}, v{}) = {namespace}::{operation}(wide(v{left}, v{}), wide(v{right}, v{}));",
                         dest + 1, left + 1, right + 1)))
             }
             0x90..=0x97 if pc + 1 < count => {
@@ -1193,6 +1196,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_division_and_remainder_preserve_dex_operation_identity() {
+        for (opcode, operation) in [(0x9eu16, "div_long"), (0x9f, "rem_long")] {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&6u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0402u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], format!("wide(v0, v1) = dex::{operation}(wide(v2, v3), wide(v4, v5));"));
+            for offset in [17,18,19] {
+                let mut invalid = bytes.clone();
+                invalid[offset] = 5;
+                assert!(instructions(&invalid, 0).is_err());
+            }
+        }
     }
 
     #[test]
