@@ -365,7 +365,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let name = if op == 0x20 { "instance-of" } else { "new-array" };
                 let expression = if op == 0x20 {
                     Some(format!("v{left} = dex::instance_of(v{right}, type@{index});"))
-                } else {complete = false;None};
+                } else {Some(format!("v{left} = dex::new_array(type@{index}, v{right});"))};
                 (2, format!("{name} v{left}, v{right}, type@{index}"), expression)
             }
             0x24 if pc + 2 < count => {
@@ -1253,6 +1253,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn new_arrays_preserve_length_register_and_type_reference() {
+        let mut bytes = vec![0u8;22];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        for (at,word) in [(16,0x1023u16),(18,7),(20,0x0011)] {
+            bytes[at..at+2].copy_from_slice(&word.to_le_bytes());
+        }
+        let code = instructions(&bytes,0).unwrap();
+        assert_eq!(code["complete"],true);
+        assert_eq!(code["pseudocode"],json!(["v0 = dex::new_array(type@7, v1);","return v0;"]));
+        assert_eq!(code["instructions"][0]["reference"]["kind"],"type");
+        for invalid in [0x20u8,0x12] {
+            bytes[17] = invalid;
+            assert!(instructions(&bytes,0).is_err());
+        }
     }
 
     #[test]
