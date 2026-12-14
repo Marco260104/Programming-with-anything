@@ -59,6 +59,7 @@ fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
     let variant = (op - 0x52) % 7;
     let compatible = match variant {
         0 => matches!(ty, "I" | "F"),
+        1 => matches!(ty, "J" | "D"),
         2 => ty.starts_with('[') || (ty.starts_with('L') && ty.ends_with(';')),
         3 => ty == "Z",
         4 => ty == "B",
@@ -74,10 +75,15 @@ fn field_statement(bytes: &[u8], op: u8, a: u8, index: u16) -> Option<String> {
     } else {
         (a, format!("static[{owner}, {name}]"))
     };
-    if matches!(op, 0x52..=0x58 | 0x60..=0x66) {
-        Some(format!("v{reg} = {place};"))
+    let operand = if variant == 1 {
+        format!("wide(v{reg}, v{})", u16::from(reg) + 1)
     } else {
-        Some(format!("{place} = v{reg};"))
+        format!("v{reg}")
+    };
+    if matches!(op, 0x52..=0x58 | 0x60..=0x66) {
+        Some(format!("{operand} = {place};"))
+    } else {
+        Some(format!("{place} = {operand};"))
     }
 }
 
@@ -426,6 +432,10 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                     }
                     format!("v{a}")
                 };
+                let value_register = if op <= 0x5f {a & 15} else {a};
+                if (op - 0x52) % 7 == 1 && u16::from(value_register) + 1 >= registers {
+                    return Err("DEX wide field register pair out of bounds".into());
+                }
                 let line = field_statement(bytes, op, a, index);
                 let line = line.filter(|value| value.len() <= literal_budget);
                 literal_budget -= line.as_ref().map_or(0, String::len);
@@ -2225,5 +2235,54 @@ mod tests {
         bytes[22..24].copy_from_slice(&0x000fu16.to_le_bytes());
         let result = instructions(&bytes, 0).unwrap();
         assert_eq!(result["pseudocode"][1], "v0 = i32::wrapping_add(v0, -1);");
+    }
+}
+
+#[cfg(test)]
+mod wide_field_tests {
+    use super::*;
+
+    fn fixture(op: u8, ty: u8) -> Vec<u8> {
+        let mut bytes = vec![0u8; 256];
+        for (at, value) in [(56,3u32),(60,112),(64,2),(68,124),(80,1),(84,132),
+            (112,160),(116,180),(120,184),(124,0),(128,1)] {
+            bytes[at..at+4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[134..136].copy_from_slice(&1u16.to_le_bytes());
+        bytes[136..140].copy_from_slice(&2u32.to_le_bytes());
+        bytes[160..168].copy_from_slice(b"\x06LTest;\0");
+        bytes[180..183].copy_from_slice(&[1,ty,0]);
+        bytes[184..191].copy_from_slice(b"\x05value\0");
+        bytes[208..210].copy_from_slice(&3u16.to_le_bytes());
+        bytes[220..224].copy_from_slice(&3u32.to_le_bytes());
+        bytes[224] = op;
+        bytes[225] = if op <= 0x5f {0x20} else {0};
+        bytes[228] = 0x0e;
+        bytes
+    }
+
+    #[test]
+    fn reconstructs_instance_and_static_wide_fields_and_checks_types() {
+        for ty in [b'J',b'D'] {
+            for op in [0x53,0x5a,0x61,0x68] {
+                let bytes = fixture(op,ty);
+                let report = instructions(&bytes,208).unwrap();
+                let line = report["pseudocode"][0].as_str().unwrap();
+                assert!(line.contains("wide(v0, v1)"),"{report}");
+                assert!(line.contains("value"),"{report}");
+                assert_eq!(line.starts_with("wide"),matches!(op,0x53|0x61));
+                let incompatible = fixture(op,b'I');
+                assert!(instructions(&incompatible,208).unwrap()["pseudocode"].is_null());
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_wide_fields_without_second_register() {
+        for op in [0x53,0x5a,0x61,0x68] {
+            let mut bytes = fixture(op,b'J');
+            bytes[225] = if op <= 0x5f {0x22} else {2};
+            assert!(instructions(&bytes,208).unwrap_err().contains("pair out of bounds"));
+        }
     }
 }
