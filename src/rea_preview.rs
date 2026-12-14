@@ -469,6 +469,21 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             .filter(|c| !c.is_control()).take(48).collect();
         calls.push(format!("+0x{offset:04x} → {name} · DEX #{target}"));
     }
+    let monitors = body["synchronization"]["operations"].as_array();
+    if let Some(monitors) = monitors {
+        for operation in monitors.iter().take(8) {
+            let (Some(offset),Some(kind),Some(register)) = (
+                operation["offset_code_units"].as_u64(), operation["operation"].as_str(), operation["register"].as_str()
+            ) else {partial = true;continue};
+            if !matches!(kind,"monitor-enter"|"monitor-exit") || register.len() > 8
+                || !register.strip_prefix('v').is_some_and(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())) {
+                partial = true;
+                continue;
+            }
+            calls.push(format!("+0x{offset:04x} · {kind} {register}"));
+        }
+        partial |= monitors.len() > 8;
+    }
     partial |= report["code"]["references_truncated"] == true;
     let references = (!calls.is_empty()).then(|| calls.join("\n"));
     Some(Preview {
@@ -651,6 +666,21 @@ mod tests {
         report["manifest"]["elements"][2]["resource_references"][0]["selected_value"] = Value::Null;
         assert_eq!(card(&report).title, "APK · org.notes");
         assert!(card(&report).partial);
+    }
+
+    #[test]
+    fn method_cards_display_bounded_monitor_positions() {
+        let operation = json!({"operation":"monitor-enter","register":"v1","offset_code_units":31});
+        let mut report = json!({"dex":"classes.dex","dex_method_index":0,"code":{"methods":[
+            {"method_index":0,"name":"save","code":{"complete":true,"decoded_all":true,
+            "pseudocode":["dex::monitor_enter(v1);","return;"],"synchronization":{"operations":[operation]}}}
+        ]}});
+        let card = preview("inspect_binary",&report.to_string()).unwrap();
+        assert_eq!(card.references.as_deref(),Some("+0x001f · monitor-enter v1"));
+        report["code"]["methods"][0]["code"]["synchronization"]["operations"] = json!(vec![operation;9]);
+        let card = preview("inspect_binary",&report.to_string()).unwrap();
+        assert!(card.partial);
+        assert_eq!(card.references.unwrap().lines().count(),8);
     }
 
     #[test]
