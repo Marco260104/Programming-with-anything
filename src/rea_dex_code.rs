@@ -185,15 +185,20 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = v{source};")),
                 )
             }
-            0x44 | 0x4b if pc + 1 < count => {
+            0x44 | 0x46 | 0x4b | 0x4d if pc + 1 < count => {
                 let args = u16_at(bytes, start + (pc + 1) * 2)?;
                 let array = args as u8;
                 let index = (args >> 8) as u8;
                 if [a, array, index].iter().any(|r| u16::from(*r) >= registers) {
                     return Err("DEX array register out of bounds".into());
                 }
-                let name = if op == 0x44 { "aget" } else { "aput" };
-                let expression = if op == 0x44 {
+                let name = match op {
+                    0x44 => "aget",
+                    0x46 => "aget-object",
+                    0x4b => "aput",
+                    _ => "aput-object",
+                };
+                let expression = if matches!(op, 0x44 | 0x46) {
                     format!("v{a} = v{array}[v{index}];")
                 } else {
                     format!("v{array}[v{index}] = v{a};")
@@ -1251,6 +1256,20 @@ mod tests {
         bytes[20] = 0x4b;
         let stored = instructions(&bytes, 0).unwrap();
         assert_eq!(stored["pseudocode"][1], "v0[v1] = v0;");
+        for (op, instruction, expression) in [
+            (0x46u8, "aget-object v0, v0, v1", "v0 = v0[v1];"),
+            (0x4d, "aput-object v0, v0, v1", "v0[v1] = v0;"),
+        ] {
+            bytes[20] = op;
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["instructions"][1]["instruction"], instruction);
+            assert_eq!(code["pseudocode"][1], expression);
+            for offset in [21, 22, 23] {
+                let mut invalid = bytes.clone();
+                invalid[offset] = 2;
+                assert!(instructions(&invalid, 0).is_err());
+            }
+        }
         for (offset, value) in [(21, 2u8), (22, 2), (23, 2)] {
             let mut invalid = bytes.clone();
             invalid[offset] = value;
