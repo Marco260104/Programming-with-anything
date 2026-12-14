@@ -210,6 +210,20 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x8d..=0x8f => {
+                let dest = a & 15;
+                let source = a >> 4;
+                if [dest, source].iter().any(|r| u16::from(*r) >= registers) {
+                    return Err("DEX conversion register out of bounds".into());
+                }
+                let (name, cast) = match op {
+                    0x8d => ("int-to-byte", "i8"),
+                    0x8e => ("int-to-char", "u16"),
+                    _ => ("int-to-short", "i16"),
+                };
+                (1, format!("{name} v{dest}, v{source}"),
+                    Some(format!("v{dest} = (v{source} as {cast}) as i32;")))
+            }
             0x7b | 0x7c => {
                 let dest = a & 0xf;
                 let src = a >> 4;
@@ -1038,6 +1052,24 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn reconstructs_narrow_integer_conversions_with_signed_and_unsigned_casts() {
+        let mut bytes = vec![0u8;20];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x000fu16.to_le_bytes());
+        for (opcode, cast) in [(0x8du16, "i8"), (0x8e, "u16"), (0x8f, "i16")] {
+            bytes[16..18].copy_from_slice(&(opcode | 0x1000).to_le_bytes());
+            let result = instructions(&bytes, 0).unwrap();
+            assert_eq!(result["pseudocode"][0], format!("v0 = (v1 as {cast}) as i32;"));
+            assert_eq!(result["complete"], true);
+            for invalid in [opcode | 0x2000, opcode | 0x1200] {
+                bytes[16..18].copy_from_slice(&invalid.to_le_bytes());
+                assert!(instructions(&bytes, 0).is_err());
+            }
+        }
     }
 
     #[test]
