@@ -205,6 +205,16 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{dest} = v{src};")),
                 )
             }
+            0x03 | 0x09 if pc + 2 < count => {
+                if a != 0 { return Err("Invalid DEX move/16 reserved bits".into()); }
+                let dest = u16_at(bytes, start + (pc + 1) * 2)?;
+                let source = u16_at(bytes, start + (pc + 2) * 2)?;
+                if dest >= registers || source >= registers {
+                    return Err("DEX move/16 register out of bounds".into());
+                }
+                let name = if op == 0x03 { "move/16" } else { "move-object/16" };
+                (3, format!("{name} v{dest}, v{source}"), Some(format!("v{dest} = v{source};")))
+            }
             0x02 | 0x08 if pc + 1 < count => {
                 let source = u16_at(bytes, start + (pc + 1) * 2)?;
                 if u16::from(a) >= registers || source >= registers {
@@ -1091,6 +1101,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn full_width_moves_preserve_large_indices_and_validate_reserved_bits() {
+        for opcode in [0x03u16, 0x09] {
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&514u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+            for word in [opcode, 512, 513, 0x000e] { bytes.extend(word.to_le_bytes()); }
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["pseudocode"][0], "v512 = v513;");
+            assert_eq!(code["complete"], true);
+            for at in [18, 20] {
+                let mut invalid = bytes.clone();
+                invalid[at..at+2].copy_from_slice(&514u16.to_le_bytes());
+                assert!(instructions(&invalid, 0).is_err());
+            }
+            bytes[17] = 1;
+            assert!(instructions(&bytes, 0).unwrap_err().contains("reserved"));
+        }
     }
 
     #[test]
