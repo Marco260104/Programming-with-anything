@@ -1335,7 +1335,7 @@ impl App {
                 .show(ui, |ui| {
                     let inspection = matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings");
                     let page_id = Id::new(("rea-report-page", name, content));
-                    let pages = content.len().div_ceil(6000).max(1);
+                    let pages = crate::rea::report_pages::count(content);
                     let mut page = ui.data_mut(|data| data.get_temp::<usize>(page_id)).unwrap_or(0).min(pages - 1);
                     if inspection {
                         ui.horizontal_wrapped(|ui| {
@@ -1349,9 +1349,7 @@ impl App {
                         ui.data_mut(|data| data.insert_temp(page_id, page));
                     }
                     let displayed = if inspection {
-                        let start = content.floor_char_boundary(page * 6000);
-                        let end = content.floor_char_boundary(((page + 1) * 6000).min(content.len()));
-                        content[start..end].to_owned()
+                        crate::rea::report_pages::page(content, page).unwrap_or_default().to_owned()
                     } else { truncate(content, 20_000) };
                     egui::ScrollArea::vertical().id_salt(page_id.with(page)).max_height(260.0).show(ui, |ui| {
                         ui.add(egui::Label::new(RichText::new(displayed).font(theme::mono(px(11.0))).color(p.soft)).wrap());

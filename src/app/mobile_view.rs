@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
 const HISTORY_PAGE: usize = 24;
-const REPORT_PAGE: usize = 6000;
+use crate::rea::report_pages;
+const REPORT_PAGE: usize = report_pages::PAGE_BYTES;
 
 fn rea_result(name: &str) -> bool {
     matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings")
@@ -27,16 +28,14 @@ fn report_version(block: &str) -> String {
 }
 
 fn report_page(text: &str, page: usize) -> Result<&str, String> {
-    let start = page.checked_mul(REPORT_PAGE).filter(|start| *start < text.len()).ok_or("Invalid report page")?;
-    let end = start.saturating_add(REPORT_PAGE).min(text.len());
-    Ok(&text[text.floor_char_boundary(start)..text.floor_char_boundary(end)])
+    report_pages::page(text, page).ok_or_else(|| "Invalid report page".to_owned())
 }
 
 fn read_report(block: &str, version: &str, page: usize) -> Result<Value, String> {
     if report_version(block) != version { return Err("Report changed. Refresh the chat.".into()); }
     let (name, content) = flow::stored_result(block).ok_or("Invalid report")?;
     if !rea_result(&name) { return Err("Expected an REA result".into()); }
-    Ok(json!({"content":report_page(&content, page)?, "page":page, "pages":content.len().div_ceil(REPORT_PAGE)}))
+    Ok(json!({"content":report_page(&content, page)?, "page":page, "pages":report_pages::count(&content)}))
 }
 
 #[test]
@@ -317,7 +316,7 @@ impl App {
                 Role::Tool => flow::stored_result(&m.content).map(|(name, content)| {
                     let paged = rea_result(&name) && content.len() > REPORT_PAGE;
                     let page = paged.then(|| json!({"index":window.start + index,"version":report_version(&m.content),
-                        "pages":content.len().div_ceil(REPORT_PAGE)}));
+                        "pages":report_pages::count(&content)}));
                     let failed = content.starts_with("SKIPPED") || content.starts_with("READ_ONLY") || content.contains("Exit code: 1");
                     json!({
                         "role": "tool",

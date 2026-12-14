@@ -22,6 +22,8 @@ mod dynamic;
 mod elf;
 #[path = "rea_formats.rs"]
 mod formats;
+#[path = "rea_report_pages.rs"]
+pub(crate) mod report_pages;
 #[path = "rea_dependencies.rs"]
 pub(crate) mod dependencies;
 pub(crate) use formats::ipa_component;
