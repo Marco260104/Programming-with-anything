@@ -149,6 +149,18 @@ fn decode_value(
             else { json!({"float":if value.is_nan() {"NaN"} else if value.is_sign_positive() {"Infinity"} else {"-Infinity"},
                 "bits":format!("0x{data:08x}")}) }
         }
+        5 | 6 => {
+            let units: &[&str] = if kind == 5 { &["px","dp","sp","pt","in","mm"] } else { &["fraction","parent_fraction"] };
+            let unit = (data & 15) as usize;
+            if let Some(unit) = units.get(unit) {
+                let radix = ((data >> 4) & 3) as usize;
+                let mantissa = (data as i32) >> 8;
+                let value = mantissa as f64 / [1.0,128.0,32768.0,8388608.0][radix];
+                json!({"value":value,"unit":unit,"bits":format!("0x{data:08x}")})
+            } else {
+                json!({"type":kind,"data":data,"unsupported":true})
+            }
+        }
         0x1c..=0x1f => {
             let encoding = match kind { 0x1c => "ARGB8", 0x1d => "RGB8", 0x1e => "ARGB4", _ => "RGB4" };
             json!({"color_argb":format!("#{data:08x}"),"encoding":encoding,"bits":format!("0x{data:08x}")})
@@ -972,4 +984,20 @@ fn resource_colors_preserve_compiled_argb_values_and_source_encoding() {
         assert!(value["unsupported"].is_null());
     }
     assert!(wanted.is_empty());
+}
+
+#[test]
+fn complex_resources_preserve_units_sign_and_radix() {
+    let mut wanted = HashSet::new();
+    for (kind,bits,number,unit) in [
+        (5u8,0x00001001u32,16.0,"dp"),
+        (5,0xfffff002,-16.0,"sp"),
+        (6,0x00004010,0.5,"fraction"),
+        (6,0x40000031,0.5,"parent_fraction"),
+    ] {
+        let value = decode_value(kind,bits,&[],&mut wanted,0,&[]).unwrap();
+        assert_eq!(value["value"],number);
+        assert_eq!(value["unit"],unit);
+    }
+    assert_eq!(decode_value(5,15,&[],&mut wanted,0,&[]).unwrap()["unsupported"],true);
 }
