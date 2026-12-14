@@ -122,6 +122,7 @@ fn decode_value(
     remaps: &[PackageRemap],
 ) -> Result<Value, String> {
     Ok(match kind {
+        0 if data <= 1 => json!({"null_kind":if data == 0 {"undefined"} else {"empty"}}),
         1 => {
             if wanted.len() < 512 {
                 wanted.insert(data);
@@ -688,6 +689,25 @@ mod tests {
             assert_eq!(reference["resolved_default"]["bits"],format!("0x{bits:08x}"));
             assert!(reference["unresolved"].is_null());
         }
+    }
+
+    #[test]
+    fn explicit_null_resources_remain_distinct_from_missing_references() {
+        for (data,expected) in [(0u32,"undefined"),(1,"empty")] {
+            let table = table_with_types(&[type_chunk(&[],&[
+                scalar(1,0x7f010001),scalar(0,data)
+            ])]);
+            let mut manifest = json!({"elements":[{"resource_references":[
+                {"id":"0x7f010000"},{"id":"0x7f010002"}
+            ]}]});
+            resolve(&table,&mut manifest).unwrap();
+            let refs = manifest["elements"][0]["resource_references"].as_array().unwrap();
+            assert_eq!(refs[0]["resolved_default"]["null_kind"],expected);
+            assert!(refs[0]["unresolved"].is_null());
+            assert!(refs[1]["unresolved"].is_string());
+        }
+        let mut wanted = HashSet::new();
+        assert_eq!(decode_value(0,2,&[],&mut wanted,0,&[]).unwrap()["unsupported"],true);
     }
 
     #[test]
