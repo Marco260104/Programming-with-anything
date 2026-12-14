@@ -225,7 +225,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
             0x02 | 0x08 if pc + 1 < count => {
                 let source = u16_at(bytes, start + (pc + 1) * 2)?;
                 if u16::from(a) >= registers || source >= registers {
-                    complete = false;
+                    return Err("DEX move/from16 register out of bounds".into());
                 }
                 let name = if op == 0x02 {
                     "move/from16"
@@ -1226,6 +1226,26 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn from16_moves_report_invalid_registers_explicitly() {
+        for opcode in [0x02u16,0x08] {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&514u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&513u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes,0).unwrap();
+            assert_eq!(code["complete"],true);
+            assert_eq!(code["pseudocode"][0],"v0 = v513;");
+            bytes[18..20].copy_from_slice(&514u16.to_le_bytes());
+            assert!(instructions(&bytes,0).unwrap_err().contains("move/from16"));
+            bytes[18..20].copy_from_slice(&1u16.to_le_bytes());
+            bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+            assert!(instructions(&bytes,0).is_err());
+        }
     }
 
     #[test]
