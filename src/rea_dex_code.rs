@@ -151,6 +151,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                     Some(format!("v{a} = {literal};")),
                 )
             }
+            0x16..=0x19 => {
+                let width = match op { 0x17 => 3, 0x18 => 5, _ => 2 };
+                if pc + width > count { return Err("Truncated DEX wide constant".into()); }
+                if u16::from(a) + 1 >= registers { return Err("DEX wide constant register pair out of bounds".into()); }
+                let at = start + (pc + 1) * 2;
+                let bits = match op {
+                    0x16 => u16_at(bytes, at)? as i16 as i64 as u64,
+                    0x17 => u32_at(bytes, at)? as i32 as i64 as u64,
+                    0x18 => u64::from(u32_at(bytes, at)?) | (u64::from(u32_at(bytes, at + 4)?) << 32),
+                    _ => u64::from(u16_at(bytes, at)?) << 48,
+                };
+                let name = match op { 0x16 => "const-wide/16", 0x17 => "const-wide/32", 0x18 => "const-wide", _ => "const-wide/high16" };
+                (width, format!("{name} v{a}, 0x{bits:016x}"),
+                    Some(format!("wide(v{a}, v{}) = 0x{bits:016x};", u16::from(a) + 1)))
+            }
             0x15 if pc + 1 < count => {
                 let literal = (u32::from(u16_at(bytes, start + (pc + 1) * 2)?) << 16) as i32;
                 (
@@ -1055,6 +1070,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn wide_constants_preserve_bits_and_reject_missing_register_pairs() {
+        for (opcode, words, expected) in [
+            (0x16u16, vec![0xffffu16], "ffffffffffffffff"),
+            (0x17, vec![0, 0x8000], "ffffffff80000000"),
+            (0x18, vec![0x3210, 0x7654, 0xba98, 0xfedc], "fedcba9876543210"),
+            (0x19, vec![0x8000], "8000000000000000"),
+        ] {
+            let mut bytes = vec![0u8;16];
+            bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&((words.len()+2) as u32).to_le_bytes());
+            bytes.extend(opcode.to_le_bytes());
+            for word in words { bytes.extend(word.to_le_bytes()); }
+            bytes.extend(0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["pseudocode"][0], format!("wide(v0, v1) = 0x{expected};"));
+            bytes[17] = 1;
+            assert!(instructions(&bytes, 0).unwrap_err().contains("pair"));
+        }
     }
 
     #[test]
