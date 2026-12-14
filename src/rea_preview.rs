@@ -445,7 +445,26 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             let instruction = row["instruction"]
                 .as_str()
                 .or_else(|| row["status"].as_str())?;
-            format!("{offset:04x}  {instruction}")
+            let mut line = format!("{offset:04x}  {instruction}");
+            if let (Some(default), Some(cases)) = (
+                row["switch"]["default_code_units"].as_u64(),
+                row["switch"]["cases"].as_array(),
+            ) {
+                use std::fmt::Write as _;
+                let _ = write!(line, "\n      default → {default:04x}");
+                for case in cases.iter().take(16) {
+                    if let (Some(key), Some(target)) =
+                        (case["key"].as_i64(), case["target_code_units"].as_u64())
+                    {
+                        let _ = write!(line, "\n      {key} → {target:04x}");
+                    }
+                }
+                if cases.len() > 16 {
+                    partial = true;
+                    let _ = write!(line, "\n      … (+{})", cases.len() - 16);
+                }
+            }
+            line
         };
         if text.len() + line.len() + 1 > 8192 {
             partial = true;
@@ -769,6 +788,13 @@ mod tests {
         let view = preview("inspect_binary", &report.to_string()).unwrap();
         assert!(view.kind == PreviewKind::Instructions && view.partial);
         assert_eq!(view.text, "000a  return v0");
+        report["code"]["methods"][0]["code"]["instructions"][0] = json!({
+            "offset_code_units":10,"instruction":"packed-switch v0, payload@20",
+            "switch":{"default_code_units":13,"cases":[{"key":-3,"target_code_units":15}]}
+        });
+        let view = preview("inspect_binary",&report.to_string()).unwrap();
+        assert!(view.text.contains("default → 000d"));
+        assert!(view.text.contains("-3 → 000f"));
         report["dex_method_index"] = json!(3);
         assert!(preview("inspect_binary", &report.to_string()).is_none());
     }
