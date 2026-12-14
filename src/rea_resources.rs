@@ -500,6 +500,7 @@ pub fn resolve_tables_mapped(
         }
     }
     let mut resolved_count = 0usize;
+    let mut theme_dependent_count = 0usize;
     if let Some(elements) = manifest["elements"].as_array_mut() {
         for element in elements {
             if let Some(refs) = element["resource_references"].as_array_mut() {
@@ -529,6 +530,10 @@ pub fn resolve_tables_mapped(
                             reference["variants_truncated"] = json!(true);
                         }
                         if let Ok(value) = resolve_value(id, &values, &mut HashSet::new()) {
+                            if value["requires_theme"] == true {
+                                reference["requires_theme"] = json!(true);
+                                theme_dependent_count += 1;
+                            }
                             reference["resolved_default"] = value;
                             resolved_count += 1;
                         } else {
@@ -574,7 +579,7 @@ pub fn resolve_tables_mapped(
             }
         }
     }
-    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language with optional exact two-letter region (no cross-region fallback), grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; Sparse and 16-bit indices and compact scalar entries are supported. Overlay policy is not applied."});
+    manifest["resource_resolution"] = json!({"resolved_count":resolved_count,"theme_dependent_count":theme_dependent_count,"requested_configuration_hex":resource_config_hex,"table_count":tables.len(),"package_mappings":remaps.iter().map(|m| json!({"table":m.table,"from":m.from,"to":m.to})).collect::<Vec<_>>(),"package_mapping_issues":auto_remap_issues,"scope":"Selection supports MCC, MNC, two-letter language with optional exact two-letter region (no cross-region fallback), grammatical gender, layout direction, screen size and aspect, smallest width dp, width and height dp, round screen, color mode, orientation, UI mode, density, touch, keyboard and navigation visibility and type, pixel dimensions and SDK version only; unsupported qualifiers prevent selected_value. Package mappings may be inferred by library name from supplied table IDs or supplied explicitly; runtime assignments are not discovered. Later supplied tables break ties, not Android RRO precedence; Sparse and 16-bit indices and compact scalar entries are supported. Overlay policy is not applied."});
     Ok(())
 }
 
@@ -689,6 +694,19 @@ mod tests {
             assert_eq!(reference["resolved_default"]["bits"],format!("0x{bits:08x}"));
             assert!(reference["unresolved"].is_null());
         }
+    }
+
+    #[test]
+    fn resolved_theme_attribute_aliases_are_counted_as_theme_dependent() {
+        let table = table_with_types(&[type_chunk(&[],&[
+            scalar(1,0x7f010001),scalar(2,0x01010000)
+        ])]);
+        let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
+        resolve(&table,&mut manifest).unwrap();
+        assert_eq!(manifest["resource_resolution"]["theme_dependent_count"],1);
+        let reference = &manifest["elements"][0]["resource_references"][0];
+        assert_eq!(reference["requires_theme"],true);
+        assert_eq!(reference["resolved_default"]["theme_attribute"],"0x01010000");
     }
 
     #[test]
