@@ -666,7 +666,7 @@ mod tests {
             (4,1.5f32.to_bits(),"float",json!(1.5)),
         ] {
             let default = type_chunk(&[],&[scalar(1,0x7f010001),scalar(kind,bits)]);
-            let regional = type_chunk(b"en\0\0",&[scalar(1,0x7f010001),scalar(kind,bits)]);
+            let regional = type_chunk(b"\0\0\0\0en\0\0",&[scalar(1,0x7f010001),scalar(kind,bits)]);
             let table = table_with_types(&[default,regional]);
             let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
             resolve_with_config(&table,&mut manifest,Some("00000000656e0000")).unwrap();
@@ -679,23 +679,25 @@ mod tests {
     }
 
     #[test]
-    fn dimensions_and_fractions_resolve_default_aliases_and_direct_values() {
-        for (kind,default_bits,regional_bits,unit,default_value,_regional_value) in [
+    fn dimensions_and_fractions_select_regional_values_through_aliases() {
+        for (kind,default_bits,regional_bits,unit,default_value,regional_value) in [
             (5u8,0x00001001u32,0x00001801u32,"dp",16.0,24.0),
             (6,0x00004010,0x00006010,"fraction",0.5,0.75),
         ] {
             let table = table_with_types(&[
                 type_chunk(&[],&[scalar(1,0x7f010001),scalar(kind,default_bits)]),
-                type_chunk(b"en\0\0",&[scalar(1,0x7f010001),scalar(kind,regional_bits)]),
+                type_chunk(b"\0\0\0\0en\0\0",&[scalar(1,0x7f010001),scalar(kind,regional_bits)]),
             ]);
             let mut manifest = json!({"elements":[{"resource_references":[{"id":"0x7f010000"}]}]});
             resolve_with_config(&table,&mut manifest,Some("00000000656e0000")).unwrap();
             let resource = &manifest["elements"][0]["resource_references"][0];
             assert_eq!(resource["resolved_default"]["value"],default_value);
+            assert_eq!(resource["selected_value"]["value"],regional_value);
             manifest["elements"][0]["resource_references"][0]["id"] = json!("0x7f010001");
             resolve_with_config(&table,&mut manifest,Some("00000000656e0000")).unwrap();
             let direct = &manifest["elements"][0]["resource_references"][0];
             assert_eq!(direct["resolved_default"]["value"],default_value);
+            assert_eq!(direct["selected_value"]["value"],regional_value);
             assert_eq!(direct["resolved_default"]["unit"],unit);
             assert_eq!(direct["resolved_default"]["bits"],format!("0x{default_bits:08x}"));
         }

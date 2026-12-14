@@ -35,8 +35,6 @@ A reference such as `type@7` is an index in the current DEX type table. Instruct
 
 Typed array helpers retain the original opcode kind. Monitor helpers identify lock operations. A complete pseudocode body indicates that its supported instructions were reconstructed. It does not establish valid object initialization, balanced locks or runtime behavior.
 
-Regional selection through resource aliases can retain the target default. Inspect the referenced target directly when checking regional values.
-
 ## Native applications
 
 Choose Dependencies for PE, ELF and Mach-O files.
