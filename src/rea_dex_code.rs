@@ -779,12 +779,20 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     if pc == count && !targets.is_subset(&starts) {
         return Err("DEX branch points inside an instruction".into());
     }
+    let monitor_operations: Vec<Value> = decoded.iter().filter_map(|row| {
+        let instruction = row["instruction"].as_str()?;
+        let (kind, register) = instruction.split_once(' ')?;
+        if !matches!(kind,"monitor-enter"|"monitor-exit") {return None;}
+        Some(json!({"operation":kind,"register":register,"offset_code_units":row["offset_code_units"]}))
+    }).collect();
+    let synchronization = if monitor_operations.is_empty() {Value::Null}
+        else {json!({"operations":monitor_operations,"scope":"Decoded monitor operations only. Object aliases, lock balance and exceptional runtime paths are unverified."})};
     let stop_reason = if pc == count { "end" }
         else if decoded.last().is_some_and(|row| row["status"].is_string()) { "unsupported_instruction" }
         else { "instruction_limit" };
     if tries != 0 {
         let mut body = json!({"registers":registers,"instruction_code_units":count,
-            "decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":null,"complete":false,
+            "decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"instructions":decoded,"pseudocode":null,"complete":false,
             "limitations":"Structured pseudocode requires disjoint protected ranges, no jumps and terminating catch blocks with acyclic nesting up to four levels. Labeled pseudocode lists ordered catch clauses over half-open protected ranges. DEX integer division and remainder throw on zero."});
         match exceptions::parse(bytes, bytes, offset, &body) {
             Ok(table) => {
@@ -833,7 +841,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         complete = false;
     }
     Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
+        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
     )
 }
 
@@ -1248,6 +1256,11 @@ mod tests {
         let code = instructions(&bytes,0).unwrap();
         assert_eq!(code["complete"],true);
         assert_eq!(code["pseudocode"],json!(["dex::monitor_enter(v0);","dex::monitor_exit(v0);","return;"]));
+        assert_eq!(code["synchronization"]["operations"],json!([
+            {"operation":"monitor-enter","register":"v0","offset_code_units":0},
+            {"operation":"monitor-exit","register":"v0","offset_code_units":1}
+        ]));
+        assert!(code["synchronization"]["scope"].as_str().unwrap().contains("unverified"));
         for at in [17,19] {
             let mut invalid = bytes.clone();
             invalid[at] = 1;
