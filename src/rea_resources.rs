@@ -128,6 +128,16 @@ fn decode_value(
             }
             json!({"reference":format!("0x{data:08x}")})
         }
+        2 => json!({"theme_attribute":format!("0x{data:08x}"),"requires_theme":true}),
+        8 => {
+            let source = (data >> 24) as u8;
+            if let Some(map) = remaps.iter().find(|m| m.table == table && m.from == source) {
+                let mapped = (data & 0x00ff_ffff) | (u32::from(map.to) << 24);
+                json!({"theme_attribute":format!("0x{mapped:08x}"),"dynamic_original":format!("0x{data:08x}"),"requires_theme":true})
+            } else {
+                json!({"dynamic_attribute":format!("0x{data:08x}"),"requires_theme":true,"package_mapping_unavailable":true})
+            }
+        }
         7 => {
             let source = (data >> 24) as u8;
             if let Some(map) = remaps.iter().find(|m| m.table == table && m.from == source) {
@@ -1043,4 +1053,19 @@ fn resource_value_headers_reject_reserved_bytes_and_invalid_ranges() {
         assert!(resource_value(&valid[..length],0,&[],&mut wanted,0,&[]).is_err());
     }
     assert!(resource_value(&valid,usize::MAX,&[],&mut wanted,0,&[]).is_err());
+}
+
+#[test]
+fn theme_attributes_remain_symbolic_and_are_not_resource_aliases() {
+    let mut wanted = HashSet::new();
+    let plain = decode_value(2,0x01010000,&[],&mut wanted,0,&[]).unwrap();
+    assert_eq!(plain["theme_attribute"],"0x01010000");
+    assert_eq!(plain["requires_theme"],true);
+    let mapping = PackageRemap {table:0,from:2,to:127};
+    let mapped = decode_value(8,0x02010000,&[],&mut wanted,0,&[mapping]).unwrap();
+    assert_eq!(mapped["theme_attribute"],"0x7f010000");
+    assert_eq!(mapped["dynamic_original"],"0x02010000");
+    let missing = decode_value(8,0x02010000,&[],&mut wanted,0,&[]).unwrap();
+    assert_eq!(missing["package_mapping_unavailable"],true);
+    assert!(wanted.is_empty());
 }
