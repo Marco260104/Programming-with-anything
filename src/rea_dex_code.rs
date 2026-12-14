@@ -535,6 +535,22 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 branch = Some(target as usize);
                 (width, format!("goto {target}"), Some(format!("goto L{target};")))
             }
+            0x2d..=0x30 if pc + 1 < count => {
+                let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                let left = operands & 255;
+                let right = operands >> 8;
+                let double = op >= 0x2f;
+                if u16::from(a) >= registers || left >= registers || right >= registers
+                    || (double && (left + 1 >= registers || right + 1 >= registers)) {
+                    return Err("DEX floating comparison register out of bounds".into());
+                }
+                let name = match op { 0x2d => "cmpl-float", 0x2e => "cmpg-float", 0x2f => "cmpl-double", _ => "cmpg-double" };
+                let nan_result = if matches!(op,0x2d|0x2f) { -1 } else { 1 };
+                let value = |reg: u16| if double { format!("f64::from_bits(wide(v{reg}, v{}) as u64)", reg + 1) }
+                    else { format!("f32::from_bits(v{reg} as u32)") };
+                (2, format!("{name} v{a}, v{left}, v{right}"),
+                    Some(format!("v{a} = dex::compare_float({}, {}, nan_result = {nan_result});", value(left), value(right))))
+            }
             0x31 if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = operands & 255;
@@ -1200,6 +1216,25 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn floating_comparisons_preserve_nan_bias_and_wide_operands() {
+        for opcode in 0x2du16..=0x30 {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&5u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0301u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x000fu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            let line = code["pseudocode"][0].as_str().unwrap();
+            assert!(line.contains(if matches!(opcode,0x2d|0x2f) { "nan_result = -1" } else { "nan_result = 1" }));
+            assert!(line.contains(if opcode >= 0x2f { "f64::from_bits" } else { "f32::from_bits" }));
+            bytes[19] = if opcode >= 0x2f {4} else {5};
+            assert!(instructions(&bytes, 0).is_err());
+        }
     }
 
     #[test]
