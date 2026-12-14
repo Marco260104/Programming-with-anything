@@ -149,6 +149,10 @@ fn decode_value(
             else { json!({"float":if value.is_nan() {"NaN"} else if value.is_sign_positive() {"Infinity"} else {"-Infinity"},
                 "bits":format!("0x{data:08x}")}) }
         }
+        0x1c..=0x1f => {
+            let encoding = match kind { 0x1c => "ARGB8", 0x1d => "RGB8", 0x1e => "ARGB4", _ => "RGB4" };
+            json!({"color_argb":format!("#{data:08x}"),"encoding":encoding,"bits":format!("0x{data:08x}")})
+        }
         0x10 => json!(data as i32),
         0x11 => json!(format!("0x{data:08x}")),
         0x12 => json!(data != 0),
@@ -933,4 +937,20 @@ fn resource_floats_preserve_special_values_and_original_bits() {
     assert_eq!(value["float"],1.5);
     let zero = decode_value(4,(-0.0f32).to_bits(),&[],&mut wanted,0,&[]).unwrap();
     assert_eq!(zero["bits"],"0x80000000");
+}
+
+#[test]
+fn resource_colors_preserve_compiled_argb_values_and_source_encoding() {
+    let mut wanted = HashSet::new();
+    for (kind,bits,encoding) in [
+        (0x1cu8,0x80123456u32,"ARGB8"),(0x1d,0xff123456,"RGB8"),
+        (0x1e,0x88aabbcc,"ARGB4"),(0x1f,0xffaabbcc,"RGB4"),
+    ] {
+        let value = decode_value(kind,bits,&[],&mut wanted,0,&[]).unwrap();
+        assert_eq!(value["color_argb"],format!("#{bits:08x}"));
+        assert_eq!(value["encoding"],encoding);
+        assert_eq!(value["bits"],format!("0x{bits:08x}"));
+        assert!(value["unsupported"].is_null());
+    }
+    assert!(wanted.is_empty());
 }
