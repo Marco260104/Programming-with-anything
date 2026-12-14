@@ -258,6 +258,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x7f | 0x80 => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let double = op == 0x80;
+                if dest >= registers || source >= registers
+                    || (double && (dest + 1 >= registers || source + 1 >= registers)) {
+                    return Err("DEX floating negation register out of bounds".into());
+                }
+                let (name, expression) = if double {
+                    ("neg-double", format!("wide(v{dest}, v{}) = (wide(v{source}, v{}) as u64) ^ 0x8000000000000000;", dest + 1, source + 1))
+                } else {
+                    ("neg-float", format!("v{dest} = (v{source} as u32) ^ 0x80000000;"))
+                };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x87 | 0x88 | 0x8a | 0x8b => {
                 let dest = u16::from(a & 15);
                 let source = u16::from(a >> 4);
@@ -1257,6 +1272,28 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn floating_negation_preserves_bit_patterns_and_operand_widths() {
+        for (opcode, expected) in [
+            (0x207fu16, "v0 = (v2 as u32) ^ 0x80000000;"),
+            (0x2080, "wide(v0, v1) = (wide(v2, v3) as u64) ^ 0x8000000000000000;"),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], expected);
+            bytes[17] = if opcode == 0x2080 { 0x30 } else { 0x40 };
+            assert!(instructions(&bytes, 0).is_err());
+        }
+        for bits in [0u32,0x80000000,0x7f800000,0x7fc12345] {
+            assert_eq!((bits ^ 0x80000000) ^ 0x80000000, bits);
+        }
     }
 
     #[test]
