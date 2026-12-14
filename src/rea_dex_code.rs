@@ -630,7 +630,7 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
         || !decoded.last().is_some_and(|v| {
             v["instruction"]
                 .as_str()
-                .is_some_and(|s| s.starts_with("return"))
+                .is_some_and(|s| s.starts_with("return") || s.starts_with("throw "))
         })
     {
         complete = false;
@@ -1038,6 +1038,20 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn reconstructs_methods_ending_in_throw_and_preserves_invalid_register_checks() {
+        let mut bytes = vec![0u8;18];
+        bytes[..2].copy_from_slice(&1u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
+        bytes[16..18].copy_from_slice(&0x0027u16.to_le_bytes());
+        let code = instructions(&bytes, 0).unwrap();
+        assert_eq!(code["complete"], true);
+        assert_eq!(code["pseudocode"], json!(["throw v0;"]));
+        assert!(instructions(&bytes[..17], 0).is_err());
+        bytes[16..18].copy_from_slice(&0x0127u16.to_le_bytes());
+        assert!(instructions(&bytes, 0).is_err());
     }
 
     #[test]
