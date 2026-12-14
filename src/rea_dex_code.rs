@@ -258,6 +258,22 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x87 | 0x88 | 0x8a | 0x8b => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let double = op >= 0x8a;
+                let long = matches!(op, 0x88 | 0x8b);
+                if dest >= registers || source >= registers
+                    || (double && source + 1 >= registers) || (long && dest + 1 >= registers) {
+                    return Err("DEX floating to integer conversion register out of bounds".into());
+                }
+                let value = if double { format!("f64::from_bits(wide(v{source}, v{}) as u64)", source + 1) }
+                    else { format!("f32::from_bits(v{source} as u32)") };
+                let name = match op { 0x87 => "float-to-int", 0x88 => "float-to-long", 0x8a => "double-to-int", _ => "double-to-long" };
+                let expression = if long { format!("wide(v{dest}, v{}) = ({value}) as i64;", dest + 1) }
+                    else { format!("v{dest} = ({value}) as i32;") };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x89 | 0x8c => {
                 let dest = u16::from(a & 15);
                 let source = u16::from(a >> 4);
@@ -1241,6 +1257,28 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn floating_to_integer_conversions_keep_source_bit_interpretation() {
+        for opcode in [0x87u16,0x88,0x8a,0x8b] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&(opcode | 0x2000).to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            let line = code["pseudocode"][0].as_str().unwrap();
+            assert!(line.contains(if opcode >= 0x8a { "f64::from_bits" } else { "f32::from_bits" }));
+            assert!(line.ends_with(if matches!(opcode,0x88|0x8b) { "as i64;" } else { "as i32;" }));
+            bytes[17] = 0x40;
+            assert!(instructions(&bytes, 0).is_err());
+        }
+        assert_eq!(f64::NAN as i64, 0);
+        assert_eq!(f64::INFINITY as i64, i64::MAX);
+        assert_eq!(f64::NEG_INFINITY as i32, i32::MIN);
+        assert_eq!(-1.9f64 as i32, -1);
     }
 
     #[test]
