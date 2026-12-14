@@ -196,6 +196,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 )
             }
             0x04..=0x06 => {
+                if op == 0x06 && a != 0 { return Err("Invalid DEX move-wide/16 reserved bits".into()); }
                 let width = usize::from(op - 3);
                 if pc + width > count { return Err("Truncated DEX wide move".into()); }
                 let (dest, source, name) = match op {
@@ -1787,6 +1788,23 @@ mod tests {
             bytes[17] = 1;
             assert!(instructions(&bytes, 0).unwrap_err().contains("reserved"));
         }
+    }
+
+    #[test]
+    fn wide_move_full_encoding_rejects_reserved_bits_and_truncated_operands() {
+        let mut bytes = vec![0u8;24];
+        bytes[..2].copy_from_slice(&4u16.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        for (at,word) in [(16,0x0006u16),(18,0),(20,2),(22,0x0010)] {
+            bytes[at..at+2].copy_from_slice(&word.to_le_bytes());
+        }
+        assert_eq!(instructions(&bytes,0).unwrap()["complete"],true);
+        bytes[17] = 1;
+        assert!(instructions(&bytes,0).unwrap_err().contains("reserved"));
+        bytes[17] = 0;
+        bytes.truncate(20);
+        bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+        assert!(instructions(&bytes,0).unwrap_err().contains("Truncated"));
     }
 
     #[test]
