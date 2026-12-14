@@ -996,10 +996,11 @@ pub(crate) mod tests {
     #[test]
     fn switch_tables_survive_apk_method_selection_and_shared_chat_cards() {
         let project = tempfile::tempdir().unwrap();
-        for opcode in [0x002bu16,0x002c] {
-            let words = if opcode == 0x2b {
-                vec![opcode,6,0,0x1012,0x000f,0x000f,0x0100,1,7,0,5,0]
+        for (opcode, case_count) in [(0x002bu16,1u16),(0x002c,1),(0x002b,129)] {
+            let mut words = if opcode == 0x2b {
+                vec![opcode,6,0,0x1012,0x000f,0x000f,0x0100,case_count,7,0,5,0]
             } else {vec![opcode,6,0,0x1012,0x000f,0x000f,0x0200,1,7,0,5,0]};
+            for _ in 1..case_count { words.extend([5,0]); }
             let mut dex = sample_dex();
             dex.truncate(188);
             dex[32..36].copy_from_slice(&((188 + words.len()*2) as u32).to_le_bytes());
@@ -1016,10 +1017,17 @@ pub(crate) mod tests {
             let stored = crate::actions::format_result("inspect_binary",&output);
             let (name,content) = crate::flow::stored_result(&stored).unwrap();
             let card = crate::rea::method_view::preview(&name,&content).unwrap();
-            assert_eq!(card.kind,crate::rea::method_view::PreviewKind::Pseudo);
-            assert!(!card.partial,"{content}");
-            assert!(card.text.contains("case 7: goto L5; default: goto L3;"));
-            assert!(card.text.contains("L5:"));
+            if case_count > 128 {
+                assert_eq!(card.kind,crate::rea::method_view::PreviewKind::Instructions);
+                assert!(card.partial);
+                assert!(card.text.contains("default → 0003"));
+                assert!(card.text.contains("… (+113)"));
+            } else {
+                assert_eq!(card.kind,crate::rea::method_view::PreviewKind::Pseudo);
+                assert!(!card.partial,"{content}");
+                assert!(card.text.contains("case 7: goto L5; default: goto L3;"));
+                assert!(card.text.contains("L5:"));
+            }
         }
     }
 

@@ -37,7 +37,7 @@ Wide instance and static field reads and writes preserve the register pair and r
 
 Typed array helpers retain the original opcode kind. Monitor helpers identify lock operations. A complete pseudocode body indicates that its supported instructions were reconstructed. It does not establish valid object initialization, balanced locks or runtime behavior.
 
-Packed and sparse DEX switches produce labeled case and default destinations. Their tables are reported separately as data payloads. Inspection validates table alignment, strictly increasing sparse keys and instruction-aligned destinations. Limits are 128 cases per table, 512 cases per method and the shared instruction/payload budget. These labels represent control flow rather than recovered Java source.
+Packed and sparse DEX switches produce labeled case and default destinations. Their tables are reported separately as data payloads. Inspection validates table alignment, the order of inspected sparse keys and the destinations it decodes. It inspects up to 128 cases per table and 512 per method, subject to the shared instruction and payload budget. When cases are omitted, REA keeps the disassembly, flags the switch as partial and reports its total case count. These labels represent control flow rather than recovered Java source.
 
 ## Native applications
 
