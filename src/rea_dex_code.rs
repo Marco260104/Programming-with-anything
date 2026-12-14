@@ -568,6 +568,23 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 (2, format!("if-{condition} v{left}, {rhs}, {target}"),
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
             }
+            0xa3..=0xa5 if pc + 1 < count => {
+                let operands = u16_at(bytes, start + (pc + 1) * 2)?;
+                let left = operands & 255;
+                let distance = operands >> 8;
+                let dest = u16::from(a);
+                if dest + 1 >= registers || left + 1 >= registers || distance >= registers {
+                    return Err("DEX long shift register out of bounds".into());
+                }
+                let value = format!("wide(v{left}, v{})", left + 1);
+                let (name, expression) = match op {
+                    0xa3 => ("shl-long", format!("i64::wrapping_shl({value}, (v{distance} as u32) & 63)")),
+                    0xa4 => ("shr-long", format!("({value} as i64) >> ((v{distance} as u32) & 63)")),
+                    _ => ("ushr-long", format!("(({value} as u64) >> ((v{distance} as u32) & 63)) as i64")),
+                };
+                (2, format!("{name} v{a}, v{left}, v{distance}"),
+                    Some(format!("wide(v{a}, v{}) = {expression};", dest + 1)))
+            }
             0xa0..=0xa2 if pc + 1 < count => {
                 let operands = u16_at(bytes, start + (pc + 1) * 2)?;
                 let left = operands & 255;
@@ -1176,6 +1193,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn long_shifts_use_a_single_distance_register_and_mask_to_six_bits() {
+        for (opcode, name) in [(0xa3u16,"shl-long"),(0xa4,"shr-long"),(0xa5,"ushr-long")] {
+            let mut bytes = vec![0u8;22];
+            bytes[..2].copy_from_slice(&5u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x0402u16.to_le_bytes());
+            bytes[20..22].copy_from_slice(&0x0010u16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["instructions"][0]["instruction"], format!("{name} v0, v2, v4"));
+            assert!(code["pseudocode"][0].as_str().unwrap().contains("(v4 as u32) & 63"));
+            for (offset, value) in [(17,4u8),(18,4),(19,5)] {
+                let mut invalid = bytes.clone();
+                invalid[offset] = value;
+                assert!(instructions(&invalid, 0).is_err());
+            }
+        }
     }
 
     #[test]
