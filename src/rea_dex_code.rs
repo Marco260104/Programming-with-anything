@@ -258,6 +258,21 @@ fn instructions(bytes: &[u8], offset: usize) -> Result<Value, String> {
                 };
                 (2, format!("{name} v{a}, v{array}, v{index}"), Some(expression))
             }
+            0x89 | 0x8c => {
+                let dest = u16::from(a & 15);
+                let source = u16::from(a >> 4);
+                let widening = op == 0x89;
+                if dest >= registers || source >= registers
+                    || (widening && dest + 1 >= registers) || (!widening && source + 1 >= registers) {
+                    return Err("DEX float precision conversion register out of bounds".into());
+                }
+                let (name, expression) = if widening {
+                    ("float-to-double", format!("wide(v{dest}, v{}) = (f32::from_bits(v{source} as u32) as f64).to_bits();", dest + 1))
+                } else {
+                    ("double-to-float", format!("v{dest} = (f64::from_bits(wide(v{source}, v{}) as u64) as f32).to_bits();", source + 1))
+                };
+                (1, format!("{name} v{dest}, v{source}"), Some(expression))
+            }
             0x85 | 0x86 => {
                 let dest = u16::from(a & 15);
                 let source = u16::from(a >> 4);
@@ -1226,6 +1241,27 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("out of bounds"));
+    }
+
+    #[test]
+    fn floating_precision_conversions_reinterpret_register_bits() {
+        for (opcode, expected) in [
+            (0x2089u16, "wide(v0, v1) = (f32::from_bits(v2 as u32) as f64).to_bits();"),
+            (0x108c, "v0 = (f64::from_bits(wide(v1, v2) as u64) as f32).to_bits();"),
+        ] {
+            let mut bytes = vec![0u8;20];
+            bytes[..2].copy_from_slice(&3u16.to_le_bytes());
+            bytes[12..16].copy_from_slice(&2u32.to_le_bytes());
+            bytes[16..18].copy_from_slice(&opcode.to_le_bytes());
+            bytes[18..20].copy_from_slice(&0x000eu16.to_le_bytes());
+            let code = instructions(&bytes, 0).unwrap();
+            assert_eq!(code["complete"], true);
+            assert_eq!(code["pseudocode"][0], expected);
+            for operand in [0x30u8, if opcode == 0x2089 { 0x22 } else { 0x20 }] {
+                bytes[17] = operand;
+                assert!(instructions(&bytes, 0).is_err());
+            }
+        }
     }
 
     #[test]
