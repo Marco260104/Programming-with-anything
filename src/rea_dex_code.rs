@@ -128,13 +128,13 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         let op = word as u8;
         let a = (word >> 8) as u8;
         if matches!(word,0x0100 | 0x0200) {
-            let table = switches::table(bytes,start,pc,count)?;
+            let table = switches::table(bytes,start,pc,count,0)?;
             let follows_terminal = decoded.last().and_then(|row: &Value| row["instruction"].as_str())
                 .is_some_and(|line| line.starts_with("return") || line.starts_with("throw ") || line.starts_with("goto "));
             complete &= follows_terminal || previous_data_end == Some(pc);
             payloads.insert(pc);
             data_payloads.push(json!({"offset_code_units":pc,"width_code_units":table.width,
-                "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},"case_count":table.cases.len()}));
+                "kind":if word == 0x0100 {"packed-switch"} else {"sparse-switch"},"case_count":table.case_count}));
             pc += table.width;
             previous_data_end = Some(pc);
             continue;
@@ -553,9 +553,10 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let payload = payload as usize;
                 let expected = if op == 0x2b {0x0100} else {0x0200};
                 if u16_at(bytes,start + payload * 2)? != expected {return Err("DEX switch payload kind mismatch".into());}
-                let table = switches::table(bytes,start,payload,count)?;
-                switch_case_budget = switch_case_budget.checked_sub(table.cases.len())
-                    .ok_or("DEX switch cases exceed method inspection budget")?;
+                let table = switches::table(bytes,start,payload,count,switch_case_budget.min(128))?;
+                switch_case_budget -= table.cases.len();
+                let cases_truncated = table.cases.len() < table.case_count;
+                complete &= !cases_truncated;
                 let default = pc + 3;
                 if default >= count {return Err("DEX switch default is outside method".into());}
                 targets.insert(default);
@@ -573,7 +574,7 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 let pseudo = if line.len() <= literal_budget {
                     literal_budget -= line.len(); Some(line)
                 } else {complete = false; None};
-                switch_details = Some(json!({"payload_code_units":payload,"default_code_units":default,"cases":cases}));
+                switch_details = Some(json!({"payload_code_units":payload,"default_code_units":default,"case_count":table.case_count,"cases_truncated":cases_truncated,"cases":cases}));
                 let name = if op == 0x2b {"packed-switch"} else {"sparse-switch"};
                 (3,format!("{name} v{a}, payload@{payload}"),pseudo)
             }
@@ -2386,6 +2387,19 @@ mod switch_tests {
         assert_eq!(report["instructions"][0]["switch"]["cases"][0]["key"],i32::MIN);
         assert_eq!(report["instructions"][0]["switch"]["cases"][1]["key"],i32::MAX);
         assert!(report["pseudocode"][0].as_str().unwrap().starts_with("L0:"));
+    }
+
+    #[test]
+    fn large_switch_keeps_disassembly_and_reports_omitted_cases() {
+        let mut words = vec![0x002b,6,0,0x1012,0x000f,0x000f,0x0100,129,0,0];
+        for _ in 0..129 {words.extend([5,0]);}
+        let report = instructions(&body(&words),0).unwrap();
+        assert_eq!(report["decoded_all"],true);
+        assert_eq!(report["complete"],false);
+        let details = &report["instructions"][0]["switch"];
+        assert_eq!(details["cases_truncated"],true);
+        assert_eq!(details["case_count"],129);
+        assert_eq!(details["cases"].as_array().unwrap().len(),128);
     }
 
     #[test]

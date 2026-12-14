@@ -459,9 +459,11 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
                         let _ = write!(line, "\n      {key} → {target:04x}");
                     }
                 }
-                if cases.len() > 16 {
+                let total = row["switch"]["case_count"].as_u64().unwrap_or(cases.len() as u64);
+                let omitted = total.saturating_sub(cases.len().min(16) as u64);
+                if omitted > 0 {
                     partial = true;
-                    let _ = write!(line, "\n      … (+{})", cases.len() - 16);
+                    let _ = write!(line, "\n      … (+{omitted})");
                 }
             }
             line
