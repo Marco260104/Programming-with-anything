@@ -56,6 +56,7 @@ pub struct App {
     md: CommonMarkCache,
     collapsed: HashSet<String>,
     renaming: Option<(String, String, String)>,
+    renaming_project: Option<(String, String)>,
     prompt_open: bool,
     toast: Option<(String, Instant)>,
     search: String,
@@ -136,6 +137,7 @@ impl App {
             md: CommonMarkCache::default(),
             collapsed: HashSet::new(),
             renaming: None,
+            renaming_project: None,
             prompt_open: false,
             toast: None,
             search: String::new(),
@@ -899,9 +901,10 @@ impl App {
         for project in &self.ws.projects {
             let open = !self.collapsed.contains(&project.id);
             let selected_project = self.ws.selected_project.as_deref() == Some(project.id.as_str());
+            let is_renaming = self.renaming_project.as_ref().is_some_and(|(id, _)| id == &project.id);
             // Project row: folder, name, and hover actions.
             let width = ui.available_width();
-            let (rect, row) = ui.allocate_exact_size(egui::vec2(width, 30.0), Sense::click());
+            let (rect, row) = ui.allocate_exact_size(egui::vec2(width, 30.0), if is_renaming { Sense::hover() } else { Sense::click() });
             let hovered = ui.rect_contains_pointer(rect);
             if hovered {
                 ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), p.sidebar_hover());
@@ -913,20 +916,34 @@ impl App {
                 theme::icon(16.0),
                 if selected_project { p.ink } else { p.soft },
             );
+            let new_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - 40.0, rect.center().y), Vec2::splat(24.0));
+            let more_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - 14.0, rect.center().y), Vec2::splat(24.0));
+            let new = ui.interact(new_rect, Id::new(("new", &project.id)), Sense::click());
+            let more = ui.interact(more_rect, Id::new(("more", &project.id)), Sense::click());
             let name_width = width - 30.0 - if hovered { 56.0 } else { 0.0 };
-            let name = ui.painter().layout(
-                project.name.clone(),
-                theme::semibold(px(12.0)),
-                if selected_project { p.ink } else { p.soft },
-                f32::INFINITY,
-            );
-            let clip = egui::Rect::from_min_size(egui::pos2(rect.left() + 28.0, rect.top()), egui::vec2(name_width, rect.height()));
-            ui.painter().with_clip_rect(clip).galley(egui::pos2(rect.left() + 28.0, rect.center().y - name.size().y / 2.0), name, p.ink);
-            if hovered {
-                let new_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - 40.0, rect.center().y), Vec2::splat(24.0));
-                let more_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - 14.0, rect.center().y), Vec2::splat(24.0));
-                let new = ui.interact(new_rect, Id::new(("new", &project.id)), Sense::click());
-                let more = ui.interact(more_rect, Id::new(("more", &project.id)), Sense::click());
+            let name_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + 28.0, rect.top()), egui::vec2(name_width.max(40.0), rect.height()));
+            if let Some((id, name)) = &mut self.renaming_project
+                && id == &project.id
+            {
+                let edit_id = Id::new(("rename-project", &project.id));
+                let edit = ui.put(name_rect, TextEdit::singleline(name).id(edit_id).desired_width(name_rect.width()));
+                if !edit.has_focus() && !edit.lost_focus() {
+                    edit.request_focus();
+                }
+                let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if edit.lost_focus() || enter {
+                    action = Some(SidebarAction::FinishRenameProject);
+                }
+            } else {
+                let name = ui.painter().layout(
+                    project.name.clone(),
+                    theme::semibold(px(12.0)),
+                    if selected_project { p.ink } else { p.soft },
+                    f32::INFINITY,
+                );
+                ui.painter().with_clip_rect(name_rect).galley(egui::pos2(name_rect.left(), rect.center().y - name.size().y / 2.0), name, p.ink);
+            }
+            if hovered || new.hovered() || more.hovered() {
                 for (r, response, icon) in [(new_rect, &new, ph::NOTE_PENCIL), (more_rect, &more, ph::DOTS_THREE)] {
                     if response.hovered() {
                         ui.painter().rect_filled(r, CornerRadius::same(theme::R_XS), p.hover);
@@ -936,16 +953,21 @@ impl App {
                 if new.on_hover_text(self.t("Nuevo chat en este proyecto", "New chat in this project")).clicked() {
                     action = Some(SidebarAction::NewChat(project.id.clone()));
                 }
-                egui::Popup::menu(&more).show(|ui| {
-                    ui.set_min_width(190.0);
-                    if ui.button(self.t("Abrir en el explorador", "Reveal in file manager")).clicked() {
-                        open_path(&project.root);
-                    }
-                    if ui.button(self.t("Quitar proyecto", "Remove project")).clicked() {
-                        action = Some(SidebarAction::RemoveProject(project.id.clone()));
-                    }
-                });
             }
+            // Keep this call active after the pointer leaves the row. Otherwise egui
+            // closes the popup before the pointer can reach its menu items.
+            egui::Popup::menu(&more).show(|ui| {
+                ui.set_min_width(190.0);
+                if ui.button(self.t("Renombrar proyecto", "Rename project")).clicked() {
+                    action = Some(SidebarAction::StartRenameProject(project.id.clone(), project.name.clone()));
+                }
+                if ui.button(self.t("Abrir en el explorador", "Reveal in file manager")).clicked() {
+                    open_path(&project.root);
+                }
+                if ui.button(self.t("Quitar proyecto", "Remove project")).clicked() {
+                    action = Some(SidebarAction::RemoveProject(project.id.clone()));
+                }
+            });
             if row.clicked() {
                 action = Some(SidebarAction::ToggleProject(project.id.clone()));
             }
@@ -1033,6 +1055,16 @@ impl App {
             }
             Some(SidebarAction::NewChat(id)) => self.new_chat(&id),
             Some(SidebarAction::RemoveProject(id)) => self.remove_project(&id),
+            Some(SidebarAction::StartRenameProject(id, name)) => self.renaming_project = Some((id, name)),
+            Some(SidebarAction::FinishRenameProject) => {
+                if let Some((id, name)) = self.renaming_project.take()
+                    && !name.trim().is_empty()
+                    && let Some(project) = self.ws.projects.iter_mut().find(|project| project.id == id)
+                {
+                    project.name = name.trim().to_owned();
+                    self.dirty = true;
+                }
+            }
             Some(SidebarAction::Select(project, chat)) => self.select_chat(&project, &chat),
             Some(SidebarAction::DeleteChat(project, chat)) => self.delete_chat(&project, &chat),
             Some(SidebarAction::StartRename(project, chat, title)) => self.renaming = Some((project, chat, title)),
@@ -1053,6 +1085,8 @@ enum SidebarAction {
     ToggleProject(String),
     NewChat(String),
     RemoveProject(String),
+    StartRenameProject(String, String),
+    FinishRenameProject,
     Select(String, String),
     DeleteChat(String, String),
     StartRename(String, String, String),
@@ -1069,7 +1103,12 @@ impl App {
         let column = (width - 48.0).clamp(120.0, theme::COMPOSER_MAX_WIDTH);
         if !has_messages {
             // Empty state: centered title and composer, as in the Electron welcome view.
-            ui.add_space((ui.available_height() * 0.5 - 110.0).max(24.0));
+            let vertical_space = if ui.available_height() < 520.0 {
+                8.0
+            } else {
+                (ui.available_height() * 0.5 - 110.0).max(24.0)
+            };
+            ui.add_space(vertical_space);
             ui.vertical_centered(|ui| {
                 let title = if self.ws.projects.is_empty() {
                     self.t("Agrega una carpeta para empezar", "Add a folder to get started")
@@ -1090,8 +1129,8 @@ impl App {
             }
             return;
         }
-        let composer_height = 150.0;
-        let timeline_height = (ui.available_height() - composer_height).max(120.0);
+        let composer_height = 190.0;
+        let timeline_height = (ui.available_height() - composer_height).max(1.0);
         egui::ScrollArea::vertical()
             .id_salt(("timeline", self.ws.selected_chat.clone()))
             .max_height(timeline_height)
@@ -1600,7 +1639,11 @@ impl App {
                                 .desired_rows(1)
                                 .desired_width((column - 36.0).max(40.0))
                                 .return_key(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter));
-                            let response = ui.add(edit);
+                            let input_height = (ui.available_height() * 0.22).clamp(72.0, 168.0);
+                            let response = ui.add_sized(
+                                egui::vec2((column - 36.0).max(40.0), input_height),
+                                edit,
+                            );
                             if response.changed() {
                                 self.slash_index = 0;
                             }
