@@ -6,7 +6,9 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development
 
-Requires Rust 1.92 or newer.
+Building the app requires Rust 1.92 or newer. Node.js and the local Git hooks are optional for a first pull request.
+
+Pick a task from the [roadmap](ROADMAP.md).
 
 ```sh
 git config core.hooksPath .githooks   # optional: public-history checks (needs Node.js)
@@ -21,10 +23,10 @@ After changing dependencies, regenerate the notices with `python scripts/third-p
 
 Open a pull request against `develop`, one topic per PR, with **Allow edits by maintainers** turned on. Fill in the template:
 
-- **Why** — the root cause or user problem.
-- **What changed** — the behaviour change, not a file list.
-- **Test** — the test you added or the checks you ran, or `No test: <reason>`.
-- **Screenshots** — before and after for interface changes, or `No visual change: <reason>`.
+- **Why** â€” the root cause or user problem.
+- **What changed** â€” the behaviour change, not a file list.
+- **Test** â€” the test you added or the checks you ran, or `No test: <reason>`.
+- **Screenshots** â€” before and after for interface changes, or `No visual change: <reason>`.
 
 When the tool protocol, prompt framing or a module boundary changes, update [ARCHITECTURE.md](ARCHITECTURE.md) in the same PR.
 
