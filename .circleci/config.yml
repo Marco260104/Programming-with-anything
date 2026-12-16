@@ -106,7 +106,10 @@ jobs:
       - run:
           name: Verify and publish the release assets
           command: |
-            test -n "$GH_TOKEN"
+            if [ -z "$GH_TOKEN" ]; then
+              echo 'GH_TOKEN is missing. Check the pwa-release context and its restrictions.' >&2
+              exit 1
+            fi
             # cimg/base does not include GitHub's CLI package source.
             sudo mkdir -p /etc/apt/keyrings
             curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
@@ -119,13 +122,37 @@ jobs:
             sha256sum Programming-with-anything-Portable-macOS-universal.zip \
               Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz \
               programming-with-anything-linux-{x64,arm64} >> SHA256SUMS.txt
-            gh release create "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
-              --verify-tag --latest --title "Programming with anything $CIRCLE_TAG" \
-              --notes-file "../docs/release-notes/$CIRCLE_TAG.md" \
-              programming-with-anything.exe Programming-with-anything-Portable-Windows-x64.zip \
-              Programming-with-anything-Portable-macOS-universal.zip \
-              Programming-with-anything-Portable-Linux-{x64,arm64}.tar.gz \
-              programming-with-anything-linux-{x64,arm64} SHA256SUMS.txt
+            assets=(
+              programming-with-anything.exe
+              Programming-with-anything-Portable-Windows-x64.zip
+              Programming-with-anything-Portable-macOS-universal.zip
+              Programming-with-anything-Portable-Linux-x64.tar.gz
+              Programming-with-anything-Portable-Linux-arm64.tar.gz
+              programming-with-anything-linux-x64
+              programming-with-anything-linux-arm64
+              SHA256SUMS.txt
+            )
+            if gh release view "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything >/dev/null 2>&1; then
+              gh release edit "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
+                --latest --title "Programming with anything $CIRCLE_TAG" \
+                --notes-file "../docs/release-notes/$CIRCLE_TAG.md"
+              existing_assets=$(gh release view "$CIRCLE_TAG" \
+                --repo Marco260104/Programming-with-anything --json assets --jq '.assets[].name')
+              missing_assets=()
+              for asset in "${assets[@]}"; do
+                if ! grep -Fxq "$asset" <<< "$existing_assets"; then
+                  missing_assets+=("$asset")
+                fi
+              done
+              if ((${#missing_assets[@]})); then
+                gh release upload "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
+                  "${missing_assets[@]}"
+              fi
+            else
+              gh release create "$CIRCLE_TAG" --repo Marco260104/Programming-with-anything \
+                --verify-tag --latest --title "Programming with anything $CIRCLE_TAG" \
+                --notes-file "../docs/release-notes/$CIRCLE_TAG.md" "${assets[@]}"
+            fi
 
 workflows:
   portable-release:
