@@ -140,7 +140,7 @@ jobs:
                 --repo Marco260104/Programming-with-anything --json assets --jq '.assets[].name')
               missing_assets=()
               for asset in "${assets[@]}"; do
-                if ! grep -Fxq "$asset" <<< "$existing_assets"; then
+                if ! printf '%s\n' "$existing_assets" | grep -Fxq "$asset"; then
                   missing_assets+=("$asset")
                 fi
               done
