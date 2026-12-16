@@ -340,6 +340,30 @@ mod tests {
     }
 
     #[test]
+    fn full_access_project_question_keeps_read_only_guidance_after_inspection() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("README.md"), "An app for taking notes.").unwrap();
+        let mut chat = chat();
+        let access = Access::Full;
+        let language = PromptLanguage::Spanish;
+        let packet = start_request(&mut chat, dir.path(), "¿Para qué sirve esto?", access, false, language, "", &[]);
+        let reply = r#"<programming-with-anything-tool>{"name":"read","arguments":{"paths":["/workspace/README.md"]}}</programming-with-anything-tool>"#;
+        let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, access) else {
+            panic!("expected a read step");
+        };
+        let (ok, result) = run_step(dir.path(), &steps[0].action);
+        assert!(ok, "{result}");
+        steps[0].state = StepState::Done { ok, result };
+        let follow_up = finish_review(&mut chat, &steps, language, access, false);
+        for prompt in [packet.copy_text(), follow_up.clone()] {
+            assert!(prompt.contains("use read-only workspace tools such as read or find"));
+            assert!(prompt.contains("only when the user asks for a change, even with Full access"));
+        }
+        assert!(follow_up.contains("An app for taking notes."));
+        assert!(matches!(read_reply(&mut chat, "Es una app para tomar notas.", access), ReplyOutcome::Final));
+    }
+
+    #[test]
     fn rea_investigation_guides_each_tool_round_without_changing_access() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("sample.exe"), b"MZexample").unwrap();
