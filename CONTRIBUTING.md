@@ -6,7 +6,9 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development
 
-Requires Rust 1.92 or newer.
+Building the app requires Rust 1.92 or newer. Node.js and the local Git hooks are optional for a first pull request.
+
+Pick a task from the [roadmap](ROADMAP.md).
 
 ```sh
 git config core.hooksPath .githooks   # optional: public-history checks (needs Node.js)
