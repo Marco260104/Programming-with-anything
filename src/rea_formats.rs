@@ -429,6 +429,40 @@ pub(crate) fn bundle_metadata(bytes: &[u8]) -> Result<Value, String> {
     Ok(fields)
 }
 
+pub(super) fn apk_package(path: &std::path::Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|error| error.to_string())?;
+    let size = file.metadata().map_err(|error| error.to_string())?.len();
+    let (count, offset, directory) = zip_directory(&mut file, size)?;
+    let mut rest = directory.as_slice();
+    let mut manifest = None;
+    for _ in 0..count {
+        let header = rest.get(..46).filter(|header| header.starts_with(b"PK\x01\x02"))
+            .ok_or("Invalid APK directory entry")?;
+        let name_end = 46 + usize::from(le16(header, 28));
+        let next = name_end + usize::from(le16(header, 30)) + usize::from(le16(header, 32));
+        let (entry, tail) = rest.split_at_checked(next).ok_or("Truncated APK directory entry")?;
+        rest = tail;
+        if &entry[46..name_end] != b"AndroidManifest.xml" {
+            continue;
+        }
+        if manifest.is_some() {
+            return Err("Duplicate APK manifest entries".into());
+        }
+        let xml = zip_entry(&mut file, entry, offset, "AndroidManifest.xml", 1024 * 1024)?;
+        if crc32(&xml) != le32(header, 16) {
+            return Err("APK manifest CRC mismatch".into());
+        }
+        manifest = Some(super::manifest::parse(&xml)?);
+    }
+    if !rest.is_empty() {
+        return Err("Unexpected trailing APK directory entries".into());
+    }
+    let manifest = manifest.ok_or("Missing APK manifest")?;
+    let root = manifest["elements"].get(0).filter(|element| element["element"] == "manifest")
+        .ok_or("Missing APK manifest root")?;
+    root["attributes"]["package"].as_str().map(str::to_owned).ok_or_else(|| "Missing APK package name".into())
+}
+
 pub(crate) fn check_overlay(path: &std::path::Path, package: &str, target: &str, expected: &str) -> Result<Vec<u8>, &'static str> {
     let mut file = File::open(path).map_err(|_| "overlay_unavailable")?;
     let size = file.metadata().map_err(|_| "overlay_unavailable")?.len();
@@ -1425,7 +1459,8 @@ pub(crate) mod tests {
         let choices = crate::actions::method_choices("inspect_binary", &report);
         let origin = choices.iter().find(|c| c.kind == "dex_caller").unwrap();
         assert!(origin.command.ends_with("/dex 0 classes.dex "));
-        assert!(origin.label.contains("+0x0000"));
+        assert!(origin.label.contains("→ save"));
+        assert!(!origin.label.contains("0x"));
         let source = inspect_method(&origin.command);
         let preview = crate::rea::method_view::preview("inspect_binary", &source).unwrap();
         assert_eq!(preview.references.as_deref(), Some("+0x0000 → save · DEX #1"));
@@ -1779,8 +1814,11 @@ pub(crate) mod tests {
             "manifest":{"launchers":{"entries":[{"activity":"notes.Note","component":"notes.Icon"},
                 {"activity":"notes.Note"},{"activity":"bad /dex 1"}]}}});
         let choices = crate::actions::method_choices("inspect_binary", &report.to_string());
-        assert_eq!(choices.len(), 1);
+        assert_eq!(choices.len(), 2);
         assert_eq!(choices[0].kind, "launcher");
+        assert_eq!(choices[0].label, "notes.Note");
+        assert_eq!(choices[1].kind, "browse");
+        assert!(choices[1].command.ends_with("/method * "));
         for (class, expected) in [("notes.Note", 2), ("notes.note", 0), ("notes.Not", 0)] {
             let request = choices[0].command.replace("notes.Note", class);
             let action = crate::actions::rea_initial_action(&request).unwrap();
@@ -1791,6 +1829,7 @@ pub(crate) mod tests {
             if expected > 0 {
                 let methods = crate::actions::method_choices("inspect_binary", &output);
                 assert_eq!(methods.len(), 2);
+                assert!(!methods[1].label.contains('#'));
                 assert!(methods[1].command.contains("/dex 0 classes2.dex"));
             }
         }
@@ -1966,12 +2005,27 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "Set REA_SAMPLE_APK to a benchmark APK containing classes.dex and an ELF library"]
     fn benchmark_apk_streaming() {
-        let mut file = File::open(std::env::var_os("REA_SAMPLE_APK").unwrap()).unwrap();
+        let path = std::path::PathBuf::from(std::env::var_os("REA_SAMPLE_APK").unwrap());
+        let mut file = File::open(&path).unwrap();
         let size = file.metadata().unwrap().len();
         let output = apk(&mut file, size, "benchmark.apk").unwrap();
         let report: Value = serde_json::from_str(&output).unwrap();
         assert!(report["dex"][0]["analysis"].is_object(), "{output}");
         assert!(report["native_libraries"][0]["analysis"].is_object(), "{output}");
+        assert!(apk_package(&path).is_ok());
+    }
+
+    #[test]
+    #[ignore = "Set REA_SAMPLE_IPA to an IPA containing a declared Mach-O executable"]
+    fn benchmark_ipa_streaming() {
+        let path = std::path::PathBuf::from(std::env::var_os("REA_SAMPLE_IPA").unwrap());
+        let output = super::super::inspect(&path, "/workspace/benchmark.ipa").unwrap();
+        let report: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(report["format"], "IPA");
+        assert!(report["components"].as_array().is_some_and(|items| !items.is_empty()), "{output}");
+        assert!(report["candidates"].as_array().unwrap().iter().any(|item| {
+            item["binary"]["format"].as_str().is_some_and(|format| format.starts_with("Mach-O"))
+        }), "{output}");
     }
 
     #[test]

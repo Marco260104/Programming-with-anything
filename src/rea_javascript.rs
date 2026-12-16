@@ -553,7 +553,7 @@ function main() { return require("notes"); }"#;
     #[test]
     fn follows_lexical_uses_without_mixing_shadowed_names() {
         let project = tempfile::tempdir().unwrap();
-        let source = "function save() {}\nsave();\nfunction other(save) { save(); }\nconst fnRef = save;\nconst note = () => save();\nnote();\nclass Notes {}\nnew Notes();";
+        let source = "function save() {}\nsave();\nfunction other(save) { save(); }\nconst fnRef = save;\nconst note = () => save();\nnote();\nclass Notes {}\nnew Notes();\nsave = note;\nsave += 1;";
         std::fs::write(project.path().join("notes.js"), source).unwrap();
         let run = |request: &str| {
             let action = crate::actions::rea_initial_action(request).unwrap();
@@ -562,13 +562,13 @@ function main() { return require("notes"); }"#;
             output
         };
         let list = choices(&run("@rea /workspace/notes.js"));
-        for (name, expected) in [("save", vec![(2,"call"),(4,"reference"),(5,"call")]),
-            ("note", vec![(6,"call")]), ("Notes", vec![(8,"construct")])] {
+        for (name, expected) in [("save", vec![(2,"call"),(4,"reference"),(5,"call"),(9,"write"),(10,"read_write")]),
+            ("note", vec![(6,"call"),(9,"reference")]), ("Notes", vec![(8,"construct")])] {
             let entry = list.iter().find(|item| item.label.starts_with(name)).unwrap();
             let output = run(&entry.command);
             let report: Value = serde_json::from_str(&output).unwrap();
             let preview = super::super::method_view::preview("inspect_javascript", &output).unwrap();
-            if name == "save" { assert_eq!(preview.references.as_deref(), Some("3 · L2, L4, L5")); }
+            if name == "save" { assert_eq!(preview.references.as_deref(), Some("5 · L2, L4, L5, L9, L10")); }
             let refs = report["symbol"]["references"].as_array().expect(&output);
             assert_eq!(refs.len(), expected.len(), "{output}");
             for (item, (line, kind)) in refs.iter().zip(expected) {

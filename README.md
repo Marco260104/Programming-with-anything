@@ -42,7 +42,7 @@
 
 <p align="center">
   <a href="https://github.com/Marco260104/Programming-with-anything">Source</a> ·
-  <a href="https://t.me/neura_flok">Telegram community</a> ·
+  <a href="https://t.me/programming_with_anything">Telegram community</a> ·
   <a href="https://github.com/Marco260104/Programming-with-anything/releases">Releases</a> ·
   <a href="docs/setup.md">Setup guide</a> ·
   <a href="https://github.com/Marco260104/Programming-with-anything/issues">Report an issue</a>

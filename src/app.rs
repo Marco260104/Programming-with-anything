@@ -22,7 +22,7 @@ mod mobile_view;
 
 const GITHUB_URL: &str = "https://github.com/Marco260104/Programming-with-anything";
 const RELEASES_URL: &str = "https://github.com/Marco260104/Programming-with-anything/releases/latest";
-const TELEGRAM_URL: &str = "https://t.me/neura_flok";
+const TELEGRAM_URL: &str = "https://t.me/programming_with_anything";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -842,7 +842,7 @@ impl App {
                     ui.add_space(18.0);
                     egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
                         ui.set_min_width((width - 38.0).max(80.0));
-                        ui.label(RichText::new("REA").font(theme::semibold(px(16.0))).color(p.ink));
+                        ui.label(RichText::new("REA (Beta)").font(theme::semibold(px(16.0))).color(p.ink));
                         ui.add_space(5.0);
                         ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
                         ui.add_space(12.0);
@@ -1132,7 +1132,7 @@ impl App {
             ui.data_mut(|data| data.remove::<usize>(limit_id));
             ui.scroll_to_cursor(Some(Align::Min));
         }
-        for message in &chat.messages[start..] {
+        for (offset, message) in chat.messages[start..].iter().enumerate() {
             match message.role {
                 Role::User => {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -1158,113 +1158,122 @@ impl App {
                     ui.add_space(18.0);
                 }
                 Role::Tool => {
-                    let result_id = Id::new(("decoded-tool-result", &message.content));
-                    let result = ui.data_mut(|data| {
-                        data.get_temp::<std::sync::Arc<Option<(String, String)>>>(result_id)
-                            .unwrap_or_else(|| {
-                                let result = std::sync::Arc::new(flow::stored_result(&message.content));
-                                if message.content.len() <= 64 * 1024 {
-                                    data.insert_temp(result_id, result.clone());
+                    ui.push_id((&chat.id, start + offset), |ui| {
+                        let result_id = Id::new(("decoded-tool-result", &message.content));
+                        let result = ui.data_mut(|data| {
+                            data.get_temp::<std::sync::Arc<Option<(String, String)>>>(result_id)
+                                .unwrap_or_else(|| {
+                                    let result = std::sync::Arc::new(flow::stored_result(&message.content));
+                                    if message.content.len() <= 64 * 1024 {
+                                        data.insert_temp(result_id, result.clone());
+                                    }
+                                    result
+                                })
+                        });
+                        if let Some((name, content)) = result.as_ref() {
+                            let preview_id = Id::new(("rea-preview", &name, &content));
+                            let preview = ui.data_mut(|data| data.get_temp::<Option<crate::rea::method_view::Preview>>(preview_id))
+                                .unwrap_or_else(|| {
+                                    let value = crate::rea::method_view::preview(&name, &content);
+                                    ui.data_mut(|data| data.insert_temp(preview_id, value.clone()));
+                                    value
+                                });
+                            use crate::rea::method_view::PreviewKind;
+                            let native = preview.as_ref().is_some_and(|view| view.kind == PreviewKind::Assembly);
+                            let mut targets = Vec::new();
+                            if let Some(view) = preview {
+                                targets = view.targets;
+                                let kind = match view.kind {
+                                    PreviewKind::Dependencies => self.t("Bibliotecas declaradas", "Declared libraries"),
+                                    PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
+                                    PreviewKind::BootLayout => self.t("Secciones de la imagen de arranque", "Boot image sections"),
+                                    PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
+                                    PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
+                                    PreviewKind::RuntimeModules => self.t("Módulos cargados en el momento de la consulta", "Modules loaded at capture time"),
+                                    PreviewKind::DexSearch => self.t("DEX · Coincidencias / métodos revisados · … pendiente · × error", "DEX · Matches / methods scanned · … pending · × error"),
+                                    PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
+                                    PreviewKind::AndroidResource => self.t("Valor del recurso en el dispositivo", "Resource value on the device"),
+                                    PreviewKind::MachO => self.t("Arquitecturas · LC indica comandos de carga", "Architectures · LC denotes load commands"),
+                                    PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
+                                    PreviewKind::Source => self.t("Código fuente", "Source code"),
+                                    PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),
+                                    PreviewKind::Pseudo => self.t("Pseudocódigo", "Pseudocode"),
+                                    PreviewKind::Instructions => self.t("Instrucciones DEX", "DEX instructions"),
+                                    PreviewKind::Idmap => self.t("Recursos · Prioridad sin verificar", "Resources · Priority unverified"),
+                                    PreviewKind::Package => self.t("Paquete JavaScript", "JavaScript package"),
+                                };
+                                ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
+                                if let Some(refs) = view.references {
+                                    let label = self.t("Referencias en este archivo", "References in this file");
+                                    ui.label(RichText::new(format!("{label} · {refs}")).color(p.soft));
                                 }
-                                result
-                            })
-                    });
-                    if let Some((name, content)) = result.as_ref() {
-                        let preview_id = Id::new(("rea-preview", &name, &content));
-                        let preview = ui.data_mut(|data| data.get_temp::<Option<crate::rea::method_view::Preview>>(preview_id))
-                            .unwrap_or_else(|| {
-                                let value = crate::rea::method_view::preview(&name, &content);
-                                ui.data_mut(|data| data.insert_temp(preview_id, value.clone()));
-                                value
-                            });
-                        use crate::rea::method_view::PreviewKind;
-                        let native = preview.as_ref().is_some_and(|view| view.kind == PreviewKind::Assembly);
-                        let mut targets = Vec::new();
-                        if let Some(view) = preview {
-                            targets = view.targets;
-                            let kind = match view.kind {
-                                PreviewKind::Dependencies => self.t("Bibliotecas declaradas", "Declared libraries"),
-                                PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
-                                PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
-                                PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
-                                PreviewKind::DexSearch => self.t("DEX · Coincidencias / métodos revisados · … pendiente · × error", "DEX · Matches / methods scanned · … pending · × error"),
-                                PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
-                                PreviewKind::MachO => self.t("Arquitecturas · LC indica comandos de carga", "Architectures · LC denotes load commands"),
-                                PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
-                                PreviewKind::Source => self.t("Código fuente", "Source code"),
-                                PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),
-                                PreviewKind::Pseudo => self.t("Pseudocódigo", "Pseudocode"),
-                                PreviewKind::Instructions => self.t("Instrucciones DEX", "DEX instructions"),
-                                PreviewKind::Idmap => self.t("Recursos · Prioridad sin verificar", "Resources · Priority unverified"),
-                                PreviewKind::Package => self.t("Paquete JavaScript", "JavaScript package"),
-                            };
-                            ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
-                            if let Some(refs) = view.references {
-                                let label = self.t("Referencias en este archivo", "References in this file");
-                                ui.label(RichText::new(format!("{label} · {refs}")).color(p.soft));
-                            }
-                            if let Some(code) = view.register_code {
+                                if let Some(code) = view.register_code {
+                                    ui.horizontal(|ui| {
+                                        ui.label(self.t("Pseudocódigo de registros", "Register pseudocode"));
+                                        if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
+                                            ui.ctx().copy_text(code.clone());
+                                        }
+                                    });
+                                    ui.add(egui::Label::new(RichText::new(code).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                }
                                 ui.horizontal(|ui| {
-                                    ui.label(self.t("Pseudocódigo de registros", "Register pseudocode"));
+                                    ui.label(kind);
+                                    if view.partial { ui.label(self.t("Parcial", "Partial")); }
                                     if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
-                                        ui.ctx().copy_text(code.clone());
+                                        ui.ctx().copy_text(view.text.clone());
                                     }
                                 });
-                                ui.add(egui::Label::new(RichText::new(code).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                egui::Frame::new().fill(p.sunk).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                                        ui.add(egui::Label::new(RichText::new(view.text).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                    });
+                                });
                             }
-                            ui.horizontal(|ui| {
-                                ui.label(kind);
-                                if view.partial { ui.label(self.t("Parcial", "Partial")); }
-                                if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
-                                    ui.ctx().copy_text(view.text.clone());
-                                }
-                            });
-                            egui::Frame::new().fill(p.sunk).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                                    ui.add(egui::Label::new(RichText::new(view.text).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                            let cache = Id::new(("rea-methods", &name, &content));
+                            let mut choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
+                                .unwrap_or_else(|| {
+                                    let items = crate::actions::method_choices(&name, &content);
+                                    ui.data_mut(|data| data.insert_temp(cache, items.clone()));
+                                    items
                                 });
-                            });
-                        }
-                        self.tool_row(ui, &name, &content, es);
-                        let cache = Id::new(("rea-methods", &name, &content));
-                        let mut choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
-                            .unwrap_or_else(|| {
-                                let items = crate::actions::method_choices(&name, &content);
-                                ui.data_mut(|data| data.insert_temp(cache, items.clone()));
-                                items
-                            });
-                        choices.append(&mut targets);
-                        if !choices.is_empty() {
-                            ui.label(if choices[0].kind == "bundle_executable" { self.t("Inspeccionar ejecutable", "Inspect executable") } else if matches!(choices[0].kind, "call" | "construct" | "reference" | "declaration" | "previous_refs" | "next_refs") { self.t("Referencias en este archivo", "References in this file") } else if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Explorar direcciones", "Explore addresses") }
-                                else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
-                            egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
-                                for choice in choices {
-                                    let label = match choice.kind {
-                                        "call" => format!("{} · {}", self.t("Llamada", "Call"), choice.label),
-                                        "construct" => format!("{} · {}", self.t("Instancia", "Instance"), choice.label),
-                                        "reference" => format!("{} · {}", self.t("Uso", "Usage"), choice.label),
-                                        "declaration" => format!("{} · {}", self.t("Volver a la declaración", "Back to declaration"), choice.label),
-                                        "previous_refs" => format!("{} · {}", self.t("Usos anteriores", "Previous uses"), choice.label),
-                                        "next_refs" => format!("{} · {}", self.t("Más usos", "More uses"), choice.label),
-                                        "previous_excerpt" => format!("{} · {}", self.t("Fragmento anterior", "Previous excerpt"), choice.label),
-                                        "next_excerpt" => format!("{} · {}", self.t("Siguiente fragmento", "Next excerpt"), choice.label),
-                                        "module" => format!("{} · {}", self.t("Abrir módulo", "Open module"), choice.label),
-                                        "dex_caller" => format!("{} · {}", self.t("Abrir origen", "Open caller"), choice.label),
-                                        "dex_call" => format!("{} · {}", self.t("Llamada declarada", "Declared call"), choice.label),
-                                        "launcher" => format!("{} · {}", self.t("Métodos de inicio", "Launcher methods"), choice.label),
-                                        "browse" => format!("{} {}", self.t("Ver métodos", "Browse methods"), choice.label),
-                                        "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
-                                        "dex_batch" => format!("{} · {}", self.t("Siguiente grupo", "Next batch"), choice.label),
-                                        "pending" => format!("{} · {}", self.t("Buscar en", "Search in"), choice.label),
-                                        _ => choice.label,
-                                    };
-                                    if ui.button(label).clicked() {
-                                        selection = Some(choice.command);
+                            choices.append(&mut targets);
+                            if !choices.is_empty() {
+                                ui.label(if choices[0].kind == "bundle_executable" { self.t("Inspeccionar ejecutable", "Inspect executable") } else if matches!(choices[0].kind, "call" | "construct" | "reference" | "write" | "read_write" | "declaration" | "previous_refs" | "next_refs") { self.t("Referencias en este archivo", "References in this file") } else if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Bloques de código relacionados", "Related code blocks") }
+                                    else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
+                                egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                                    for choice in choices {
+                                        let label = match choice.kind {
+                                            "call" => format!("{} · {}", self.t("Llamada", "Call"), choice.label),
+                                            "construct" => format!("{} · {}", self.t("Instancia", "Instance"), choice.label),
+                                            "reference" => format!("{} · {}", self.t("Uso", "Usage"), choice.label),
+                                            "write" => format!("{} · {}", self.t("Escritura", "Write"), choice.label),
+                                            "read_write" => format!("{} · {}", self.t("Lectura y escritura", "Read and write"), choice.label),
+                                            "address" => format!("{} {}", self.t("Abrir bloque", "Open block"), choice.label),
+                                            "declaration" => format!("{} · {}", self.t("Volver a la declaración", "Back to declaration"), choice.label),
+                                            "previous_refs" => format!("{} · {}", self.t("Usos anteriores", "Previous uses"), choice.label),
+                                            "next_refs" => format!("{} · {}", self.t("Más usos", "More uses"), choice.label),
+                                            "previous_excerpt" => format!("{} · {}", self.t("Fragmento anterior", "Previous excerpt"), choice.label),
+                                            "next_excerpt" => format!("{} · {}", self.t("Siguiente fragmento", "Next excerpt"), choice.label),
+                                            "module" => format!("{} · {}", self.t("Abrir módulo", "Open module"), choice.label),
+                                            "dex_caller" => format!("{} · {}", self.t("Abrir origen", "Open caller"), choice.label),
+                                            "dex_call" => format!("{} · {}", self.t("Llamada declarada", "Declared call"), choice.label),
+                                            "launcher" => format!("{} · {}", self.t("Métodos de inicio", "Launcher methods"), choice.label),
+                                            "browse" | "next" if choice.label.is_empty() => if choice.kind == "browse" { self.t("Ver métodos", "Browse methods").to_owned() } else { self.t("Más resultados", "More results").to_owned() },
+                                            "browse" => format!("{} · {}", self.t("Ver métodos", "Browse methods"), choice.label),
+                                            "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
+                                            "dex_batch" => format!("{} · {}", self.t("Siguiente grupo", "Next batch"), choice.label),
+                                            "pending" => format!("{} · {}", self.t("Buscar en", "Search in"), choice.label),
+                                            _ => choice.label,
+                                        };
+                                        if ui.button(label).on_hover_text(choice.command.trim()).clicked() {
+                                            selection = Some(choice.command);
+                                        }
                                     }
-                                }
-                            });
+                                });
+                            }
+                            self.tool_row(ui, &name, &content, es);
                         }
-                    }
+                    });
                 }
             }
         }
@@ -1273,6 +1282,7 @@ impl App {
             if self.composer.trim().is_empty() {
                 self.composer = command;
                 self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                self.notify(self.t("Pulsa Enviar para abrir la opción elegida.", "Press Send to open the selected option."));
             } else {
                 self.notify(self.t("Guarda o borra tu borrador antes de elegir.", "Save or clear your draft before choosing."));
             }
@@ -1331,9 +1341,14 @@ impl App {
             ("update_plan", false) => "Plan",
             _ => name,
         };
-        let first = content.lines().next().unwrap_or_default();
+        let inspection = matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings");
+        let title = if inspection && content.trim_start().starts_with('{') {
+            self.t("Informe técnico completo", "Full technical report").to_owned()
+        } else {
+            format!("{label} · {}", truncate(content.lines().next().unwrap_or_default(), 90))
+        };
         egui::CollapsingHeader::new(
-            RichText::new(format!("{icon}  {label} · {}", truncate(first, 90)))
+            RichText::new(format!("{icon}  {title}"))
                 .font(theme::ui(px(13.0) * 0.88))
                 .color(if failed { p.red } else { p.soft }),
         )
@@ -1344,8 +1359,7 @@ impl App {
                 .corner_radius(CornerRadius::same(theme::R_SM))
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
-                    let inspection = matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings");
-                    let page_id = Id::new(("rea-report-page", name, content));
+                    let page_id = ui.id().with("rea-report-page");
                     let pages = crate::rea::report_pages::count(content);
                     let mut page = ui.data_mut(|data| data.get_temp::<usize>(page_id)).unwrap_or(0).min(pages - 1);
                     if inspection {
@@ -1719,7 +1733,7 @@ impl App {
                             let tools = widgets::footer_chip(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), false);
                             egui::Popup::menu(&tools).show(|ui| {
                                 ui.set_min_width(230.0);
-                                if ui.button(self.t("REA · Elegir archivo", "REA · Choose file")).clicked() {
+                                if ui.button(self.t("REA (Beta) · Elegir archivo", "REA (Beta) · Choose file")).clicked() {
                                     self.choose_rea_file();
                                 }
                                 ui.label(RichText::new(self.t("Inspecciona y continúa en el chat", "Inspect and continue in chat")).color(p.faint));

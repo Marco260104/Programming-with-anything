@@ -7,14 +7,20 @@ pub enum PreviewKind {
     Dependencies,
     #[serde(rename = "reaFirmware")]
     Firmware,
+    #[serde(rename = "reaBootLayout")]
+    BootLayout,
     #[serde(rename = "reaLinux")]
     Linux,
     #[serde(rename = "reaWindows")]
     Windows,
+    #[serde(rename = "reaRuntimeModules")]
+    RuntimeModules,
     #[serde(rename = "reaDexSearch")]
     DexSearch,
     #[serde(rename = "reaAndroid")]
     Android,
+    #[serde(rename = "reaAndroidResource")]
+    AndroidResource,
     #[serde(rename = "reaMachO")]
     MachO,
     #[serde(rename = "reaBundle")]
@@ -260,6 +266,44 @@ fn package_preview(content: &str) -> Option<Preview> {
 }
 
 pub fn preview(name: &str, content: &str) -> Option<Preview> {
+    if name == "inspect_binary" && content.len() <= 256 * 1024 && content.contains("\"Android runtime resource lookup\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["analysis"] == "Android runtime resource lookup" {
+            let package = report["package"].as_str()?;
+            let resource = report["resource"].as_str()?;
+            let output = report["command_output"].as_str()?;
+            let limit = output.floor_char_boundary(2048);
+            return Some(Preview { title: format!("{package}:{resource}"), text: output[..limit].to_owned(),
+                kind: PreviewKind::AndroidResource, partial: limit < output.len(), references: None,
+                register_code: None, targets: Vec::new() });
+        }
+    }
+    if name == "inspect_binary" && content.len() <= 128 * 1024
+        && content.contains("\"Windows runtime module snapshot\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        if report["analysis"] == "Windows runtime module snapshot" {
+            let file = report["path"].as_str()?.rsplit('/').next()?;
+            let pid = report["pid"].as_u64()?;
+            let modules = report["modules"].as_array()?;
+            let text = modules.iter().take(20).map(|module| {
+                let name: String = module["name"].as_str()?.chars().filter(|c| !c.is_control()).take(120).collect();
+                Some(format!("{name} · {} B", module["image_size_bytes"].as_u64()?))
+            }).collect::<Option<Vec<_>>>()?.join("\n");
+            return Some(Preview { title: format!("{file} · PID {pid}"), text, kind: PreviewKind::RuntimeModules,
+                partial: modules.len() > 20 || report["truncated"] == true,
+                references: None, register_code: None, targets: Vec::new() });
+        }
+    }
+    if name == "inspect_binary" && content.len() <= 8192 && content.contains("\"boot_layout\"") {
+        let report: Value = serde_json::from_str(content).ok()?;
+        let layout = &report["boot_layout"];
+        let mut lines = vec![format!("v{} · {} B/page", layout["header_version"].as_u64()?, layout["page_size_bytes"].as_u64()?)];
+        for section in layout["sections"].as_array()? {
+            lines.push(format!("{} · {:#x} · {} B", section["name"].as_str()?, section["offset"].as_u64()?, section["size_bytes"].as_u64()?));
+        }
+        return Some(Preview { title: report["format"].as_str()?.to_owned(), text: lines.join("\n"),
+            kind: PreviewKind::BootLayout, partial: false, references: None, register_code: None, targets: Vec::new() });
+    }
     if name == "inspect_javascript" && content.len() <= 128 * 1024 && content.contains("\"package.json\"") {
         if let Some(card) = package_preview(content) { return Some(card); }
     }
@@ -380,7 +424,7 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
             });
         }
     }
-    if content.len() <= 512 * 1024 && content.contains("\"APK (ZIP directory)\"") {
+    if content.len() <= 2 * 1024 * 1024 && content.contains("\"APK (ZIP directory)\"") {
         let report: Value = serde_json::from_str(content).ok()?;
         if report["format"] == "APK (ZIP directory)" { return apk_preview(&report); }
     }
@@ -438,7 +482,11 @@ pub fn preview(name: &str, content: &str) -> Option<Preview> {
         || body["instructions"].as_array().is_some_and(|instructions| {
             instructions.iter().any(|row| row["switch"]["cases_truncated"] == true)
         });
-    let rows = body[if pseudo { "pseudocode" } else { "instructions" }].as_array()?;
+    let rows = if pseudo {
+        body["structured_pseudocode"].as_array().or_else(|| body["pseudocode"].as_array())?
+    } else {
+        body["instructions"].as_array()?
+    };
     let mut text = String::new();
     for row in rows {
         let line = if pseudo {
@@ -652,7 +700,7 @@ fn native_preview(content: &str) -> Option<Preview> {
             }
             targets.push(crate::actions::MethodChoice {
                 kind: "address",
-                label: format!("0x{ip:x}"),
+                label: (targets.len() + 1).to_string(),
                 command: format!("@rea \"{path}\" /addr 0x{ip:x} "),
             });
         }
@@ -679,10 +727,34 @@ mod tests {
     #[test]
     fn preview_kinds_have_mobile_labels() {
         let client = include_str!("mobile/web/app.js");
-        for kind in [PreviewKind::Dependencies, PreviewKind::MachO, PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::Android, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
+        for kind in [PreviewKind::Dependencies, PreviewKind::MachO, PreviewKind::DexSearch, PreviewKind::Firmware, PreviewKind::BootLayout, PreviewKind::Linux, PreviewKind::Windows, PreviewKind::RuntimeModules, PreviewKind::Android, PreviewKind::AndroidResource, PreviewKind::Bundle, PreviewKind::Source, PreviewKind::Assembly, PreviewKind::Pseudo, PreviewKind::Instructions, PreviewKind::Idmap, PreviewKind::Package] {
             let key = serde_json::to_value(kind).unwrap();
             assert!(client.contains(&format!("{}: [", key.as_str().unwrap())), "{key}");
         }
+    }
+
+    #[test]
+    fn native_navigation_keeps_machine_addresses_in_the_command() {
+        let report = json!({"format":"ELF","path":"/workspace/app.elf","elf_details":{"entry_disassembly":{
+            "start_address":101015200,"architecture":"x86_64",
+            "instructions":[{"address":101015200,"instruction":"call"}],
+            "reference_trace":{"candidate_blocks":[{"start_address":101015452,"instructions":[{}]}]}
+        }}});
+        let view = preview("inspect_binary", &report.to_string()).unwrap();
+        let [target] = view.targets.as_slice() else { panic!("expected one related block"); };
+        assert_eq!(target.kind, "address");
+        assert_eq!(target.label, "1");
+        assert!(target.command.ends_with(&format!("/addr {:#x} ", 101015452)));
+    }
+
+    #[test]
+    fn large_apk_reports_keep_the_readable_summary() {
+        let report = json!({"format":"APK (ZIP directory)","dex_entry_count":4,
+            "manifest":{"elements":[{"element":"manifest","attributes":{"package":"org.notes"}}]},
+            "extra_analysis":"x".repeat(800_000)});
+        let view = preview("inspect_binary", &report.to_string()).unwrap();
+        assert_eq!(view.title, "APK · org.notes");
+        assert!(view.text.contains("DEX · 4"));
     }
 
     #[test]

@@ -10,9 +10,13 @@ mod long;
 mod calls;
 #[path = "rea_dex_exceptions.rs"]
 mod exceptions;
+#[path = "rea_dex_structure.rs"]
+mod structure;
 
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
+
+const SELECTED_INSTRUCTION_LIMIT: usize = 1024;
 
 fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
     Ok(u16::from_le_bytes(
@@ -141,6 +145,8 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     let mut previous_data_end = None;
     let mut payload_padding = std::collections::BTreeSet::new();
     let mut switch_case_budget = 512usize;
+    let mut conditional = None;
+    let mut simple_structure = limit == SELECTED_INSTRUCTION_LIMIT;
     while pc < count && decoded.len() + data_payloads.len() < limit {
         let word = u16_at(bytes, start + pc * 2)?;
         let op = word as u8;
@@ -689,6 +695,13 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
                 }
                 let rhs = right.map_or_else(|| "0".to_owned(), |r| format!("v{r}"));
                 let operator = ["==", "!=", "<", ">=", ">", "<="][usize::from((op - 0x32) % 6)];
+                if simple_structure {
+                    if conditional.is_some() {
+                        simple_structure = false;
+                    } else {
+                        conditional = Some((decoded.len(), format!("v{left} {operator} {rhs}")));
+                    }
+                }
                 branch = Some(target as usize);
                 (2, format!("if-{condition} v{left}, {rhs}, {target}"),
                     Some(format!("if (v{left} {operator} {rhs}) goto L{target};")))
@@ -925,6 +938,12 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
         complete = false;
     }
     let mut lines = Vec::new();
+    let structured = if simple_structure && complete && pc == count && payloads.is_empty()
+        && pseudocode.len() == decoded.len() {
+        conditional.and_then(|(index, condition)| structure::render(&decoded, &pseudocode, index, &condition))
+    } else {
+        None
+    };
     if complete {
         for (offset, line) in pseudocode {
             if targets.contains(&offset) { lines.push(format!("L{offset}:")); }
@@ -940,9 +959,11 @@ fn instructions_bounded(bytes: &[u8], offset: usize, limit: usize) -> Result<Val
     {
         complete = false;
     }
-    Ok(
-        json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"data_payloads":data_payloads,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."}),
-    )
+    let mut body = json!({"registers":registers,"instruction_code_units":count,"decoded_all":pc == count,"decoded_code_units":pc,"instruction_limit":limit,"stop_reason":stop_reason,"synchronization":synchronization,"data_payloads":data_payloads,"instructions":decoded,"pseudocode":if complete {Some(lines)} else {None},"complete":complete,"limitations":"Partial DEX disassembly includes branches and string indices; pseudocode is emitted only for supported methods with instruction-aligned branch labels without exception handlers."});
+    if let Some(structured) = structured.filter(|_| complete) {
+        body["structured_pseudocode"] = json!(structured);
+    }
+    Ok(body)
 }
 
 pub fn inspect(file: &mut (impl Read + Seek), size: u64, header: &[u8]) -> Result<Value, String> {
@@ -1017,7 +1038,7 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 index = index
                     .checked_add(uleb(&bytes, &mut data)?)
                     .ok_or("DEX method index overflow")?;
-                let _access = uleb(&bytes, &mut data)?;
+                let access = uleb(&bytes, &mut data)?;
                 let code = uleb(&bytes, &mut data)? as usize;
                 if query.is_some() {
                     if matches!(query, Some(super::DexQuery::Search(_, start)) if index < start) {
@@ -1041,7 +1062,7 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 let body = if code == 0 {
                     Value::Null
                 } else {
-                    match instructions_bounded(&bytes, code, if selected.is_some() { 1024 } else { 64 }) {
+                    match instructions_bounded(&bytes, code, if selected.is_some() { SELECTED_INSTRUCTION_LIMIT } else { 64 }) {
                         Ok(body) => body,
                         Err(error) if selected.is_some() => return Err(error),
                         Err(error) => json!({"error":error,"decoded_all":false,"complete":false}),
@@ -1072,7 +1093,15 @@ pub(super) fn inspect_selected(file: &mut (impl Read + Seek), size: u64, header:
                 }
                 let mut method = json!({"class_index":class,"method_index":index,"name":name,"code":body});
                 match identity {
-                    Ok(value) => method["identity"] = value,
+                    Ok(value) => {
+                        if selected.is_some() && code != 0 {
+                            match structure::parameter_layout(&value, access & 0x8 != 0, u16_at(&bytes, code)?, u16_at(&bytes, code + 2)?) {
+                                Ok(layout) => method["parameter_layout"] = layout,
+                                Err(error) => method["parameter_layout_error"] = json!(error),
+                            }
+                        }
+                        method["identity"] = value;
+                    }
                     Err(error) => method["identity_error"] = json!(error),
                 }
                 methods.push(method);
@@ -2167,6 +2196,33 @@ mod tests {
         assert!(instructions(&bytes, 0).is_err());
         bytes[18..20].copy_from_slice(&8u16.to_le_bytes());
         assert!(instructions(&bytes, 0).is_err());
+    }
+
+    #[test]
+    fn selected_methods_reconstruct_simple_regions_and_keep_branch_evidence() {
+        let selected = |words: &[u16]| {
+            let mut bytes = vec![0u8; 16];
+            bytes[0] = 1;
+            bytes[12..16].copy_from_slice(&(words.len() as u32).to_le_bytes());
+            bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
+            instructions_bounded(&bytes, 0, SELECTED_INSTRUCTION_LIMIT).unwrap()
+        };
+        let if_only = selected(&[0x0038, 3, 0x1012, 0x000f]);
+        assert_eq!(if_only["structured_pseudocode"], json!([
+            "if (!(v0 == 0)) {", "    v0 = 1;", "}", "return v0;"
+        ]));
+        assert_eq!(if_only["pseudocode"][0], "if (v0 == 0) goto L3;");
+        let diamond = selected(&[0x0038, 4, 0x1012, 0x0228, 0x2012, 0x000f]);
+        assert_eq!(diamond["structured_pseudocode"], json!([
+            "if (v0 == 0) {", "    v0 = 2;", "} else {", "    v0 = 1;", "}", "return v0;"
+        ]));
+        let loop_body = selected(&[0x0038, 4, 0x0012, 0xfd28, 0x000f]);
+        assert_eq!(loop_body["structured_pseudocode"], json!([
+            "while (!(v0 == 0)) {", "    v0 = 0;", "}", "return v0;"
+        ]));
+        let second_branch = selected(&[0x0038, 4, 0x0039, 2, 0x000f]);
+        assert!(second_branch["structured_pseudocode"].is_null());
+        assert!(second_branch["pseudocode"].is_array());
     }
     #[test]
     fn preserves_branch_labels_on_nops_after_early_returns() {

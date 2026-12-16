@@ -46,7 +46,28 @@ pub enum Action {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct InspectBinaryArgs { path: String, #[serde(default)] overlay_snapshot: bool, resource_config_hex: Option<String>, resource_apks: Option<Vec<String>>, resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>, code_address: Option<u64>, dex_method_index: Option<u32>, dex_method_query: Option<String>, dex_start: Option<u32>, dex_entry: Option<String>, dex_batch_from: Option<String>, ipa_component: Option<String>, #[serde(default)] dependencies_only: bool, js_symbol: Option<String> }
+pub struct InspectBinaryArgs {
+    path: String,
+    #[serde(default)]
+    overlay_snapshot: bool,
+    resource_config_hex: Option<String>,
+    resource_apks: Option<Vec<String>>,
+    resource_package_map: Option<Vec<crate::rea::resources::PackageRemap>>,
+    code_address: Option<u64>,
+    dex_method_index: Option<u32>,
+    dex_method_query: Option<String>,
+    dex_start: Option<u32>,
+    dex_entry: Option<String>,
+    dex_batch_from: Option<String>,
+    ipa_component: Option<String>,
+    #[serde(default)]
+    dependencies_only: bool,
+    js_symbol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime_pid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    android_lookup: Option<crate::rea::android_lookup::Lookup>,
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -334,6 +355,8 @@ pub fn rea_command_target(draft: &str) -> Option<&str> {
     let valid = match words.next()? {
         "/ipa" => words.next().is_some_and(valid_ipa_id),
         "/overlays" | "/dependencies" => true,
+        "/runtime" => words.next()?.parse::<std::num::NonZeroU32>().is_ok(),
+        "/android-lookup" => words.next().is_some() && words.next()?.parse::<u32>().is_ok() && words.next().is_some(),
         "/addr" => words.next()?.strip_prefix("0x").is_some_and(|v| u64::from_str_radix(v, 16).is_ok()),
         "/js" => words.next().is_some(),
         "/dex" => words.next()?.parse::<u32>().is_ok() && rea_dex_suffix(words.next()),
@@ -410,26 +433,51 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
     if candidates.len() != 1 { return None; }
     let path = candidates[0];
     let ext = Path::new(path).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut args = InspectBinaryArgs { path: path.to_owned(), overlay_snapshot: false, resource_config_hex: None, resource_apks: None, resource_package_map: None, code_address: None, dex_method_index: None, dex_method_query: None, dex_start: None, dex_entry: None, dex_batch_from: None, ipa_component: None, dependencies_only: false, js_symbol: None };
+    let mut args = InspectBinaryArgs {
+        path: path.to_owned(),
+        overlay_snapshot: false,
+        resource_config_hex: None,
+        resource_apks: None,
+        resource_package_map: None,
+        code_address: None,
+        dex_method_index: None,
+        dex_method_query: None,
+        dex_start: None,
+        dex_entry: None,
+        dex_batch_from: None,
+        ipa_component: None,
+        dependencies_only: false,
+        js_symbol: None,
+        runtime_pid: None,
+        android_lookup: None,
+    };
+    let message = paths.replace_all(request, " ");
+    let mut words = message.split_whitespace();
+    if words.any(|word| word == "/runtime") {
+        args.runtime_pid = Some(words.next()?.parse().ok()?);
+    }
+    let mut words = message.split_whitespace();
+    if words.any(|word| word == "/android-lookup") {
+        args.android_lookup = Some(crate::rea::android_lookup::Lookup {
+            serial: words.next()?.to_owned(), user: words.next()?.parse().ok()?, resource: words.next()?.to_owned(),
+        });
+    }
     if Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
         return Some(Action::InspectJavascript(args));
     }
     if matches!(ext.as_str(), "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
-        let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
         if words.any(|word| word == "/js") {
             args.js_symbol = Some(words.next()?.to_owned());
         }
     }
     if ext == "ipa" {
-        let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
         if words.any(|word| word == "/ipa") {
             args.ipa_component = Some(words.next()?.to_owned());
         }
     }
     if !matches!(ext.as_str(), "apk" | "dex" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") {
-        let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
         args.dependencies_only = words.clone().any(|word| word == "/dependencies");
         if words.any(|word| word == "/addr") {
@@ -438,7 +486,6 @@ pub fn rea_initial_action(request: &str) -> Option<Action> {
         }
     }
     if matches!(ext.as_str(), "apk" | "dex") {
-        let message = paths.replace_all(request, " ");
         let mut words = message.split_whitespace();
         args.overlay_snapshot = ext == "apk" && words.clone().any(|w| w == "/overlays");
         let mut locale = words.clone();
@@ -512,7 +559,7 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         identity: Option<Identity>,
     }
     #[derive(Deserialize)]
-    struct Identity { class: String }
+    struct Identity { class: String, prototype: Option<Value> }
     let Ok(report) = serde_json::from_str::<Report>(content) else { return Vec::new() };
     let path = report.path;
     if !path.starts_with("/workspace/") || path.len() > 1024 || path.contains(['"', '\n', '\r']) {
@@ -534,8 +581,8 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
                         || !seen.insert(class.clone()) { continue; }
                     choices.push(MethodChoice {
                         kind: "launcher",
-                        label: format!("MAIN · {class}"),
                         command: format!("@rea \"{path}\" /method class:{class} "),
+                        label: class,
                     });
                     if choices.len() == 4 { break; }
                 }
@@ -548,19 +595,26 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         }
         _ => return Vec::new(),
     }
+    let has_launcher = !choices.is_empty();
+    if has_launcher {
+        choices.push(MethodChoice {
+            kind: "browse",
+            label: String::new(),
+            command: format!("@rea \"{path}\" /method * "),
+        });
+        return choices;
+    }
     for (suffix, code) in groups {
         let Some(methods) = code.and_then(|code| code.methods) else { continue };
         for method in methods.into_iter().filter(|m| m.code.is_some()).take(6) {
             let index = method.method_index;
-            let owner = method.identity.map(|id| {
-                let short = id.class.trim_end_matches(';').rsplit('/').next().unwrap_or_default();
-                format!("{short}.")
-            }).unwrap_or_default();
-            let title: String = format!("{owner}{}", method.name).chars()
-                .filter(|c| !c.is_control()).take(64).collect();
+            let owner = method.identity.as_ref().map_or("", |id| id.class.as_str());
+            let parameters = method.identity.as_ref().and_then(|id| id.prototype.as_ref())
+                .and_then(|prototype| prototype["parameters"].as_array()).map(Vec::as_slice);
+            let title = dex_choice_title(owner, &method.name, parameters);
             choices.push(MethodChoice {
                 kind: "method",
-                label: format!("{title} · #{index}{suffix}"),
+                label: title,
                 command: format!("@rea \"{path}\" /dex {index}{suffix} "),
             });
         }
@@ -571,6 +625,28 @@ fn initial_method_choices(content: &str) -> Vec<MethodChoice> {
         });
     }
     choices
+}
+
+fn dex_choice_title(owner: &str, method: &str, parameters: Option<&[Value]>) -> String {
+    let short_class = |descriptor: &str| {
+        descriptor.trim_start_matches('L').trim_end_matches(';').rsplit('/').next().unwrap_or_default().to_owned()
+    };
+    let mut title = if owner.is_empty() { method.to_owned() } else { format!("{}.{method}", short_class(owner)) };
+    if let Some(parameters) = parameters {
+        let mut names: Vec<_> = parameters.iter().take(4).map(|parameter| {
+            let descriptor = parameter.as_str().unwrap_or("?");
+            let element = descriptor.trim_start_matches('[');
+            let base = match element {
+                "Z" => "boolean".into(), "B" => "byte".into(), "C" => "char".into(),
+                "S" => "short".into(), "I" => "int".into(), "J" => "long".into(),
+                "F" => "float".into(), "D" => "double".into(), _ => short_class(element),
+            };
+            format!("{base}{}", "[]".repeat((descriptor.len() - element.len()).min(4)))
+        }).collect();
+        if parameters.len() > 4 { names.push("…".into()); }
+        title.push_str(&format!("({})", names.join(", ")));
+    }
+    title.chars().filter(|c| !c.is_control()).take(88).collect()
 }
 
 fn valid_dex_entry(entry: &str) -> bool {
@@ -615,7 +691,7 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
     if !content.contains("\"dex_method_query\"") {
         let mut choices = initial_method_choices(content);
         if content.contains("\"declared_method\"") || content.contains("\"same_class_definition\"") {
-            let start = choices.iter().take_while(|c| c.kind == "launcher").count();
+            let start = choices.iter().take_while(|c| matches!(c.kind, "launcher" | "browse")).count();
             choices.splice(start..start, call_choices::collect(content));
         }
         return choices;
@@ -639,33 +715,45 @@ pub fn method_choices(name: &str, content: &str) -> Vec<MethodChoice> {
         let suffix = if apk { format!(" {entry}") } else { String::new() };
         Some(MethodChoice {
             kind: if start == 0 { "pending" } else { "next" },
-            label: format!("{query}{suffix} · #{start}"),
+            label: entry.to_owned(),
             command: format!("@rea \"{path}\" /method {query} /page {start}{suffix} "),
         })
     };
     let pages = report["pages"].as_array().map(Vec::as_slice).unwrap_or(std::slice::from_ref(&report));
+    let mut navigation = Vec::new();
     for page in pages {
         let entry = page["dex"].as_str().unwrap_or("");
         if apk && !valid_entry(entry) {
             continue;
         }
-        for item in page["search"]["matches"].as_array().into_iter().flatten() {
+        let mut matches: Vec<_> = page["search"]["matches"].as_array().into_iter().flatten().collect();
+        if report["dex_method_query"].as_str().is_some_and(|query| query.starts_with("class:")) {
+            matches.sort_by_key(|item| match item["name"].as_str().unwrap_or_default() {
+                "onCreate" => 0,
+                "onStart" | "onResume" | "onNewIntent" => 1,
+                name if name.contains('$') => 3,
+                _ => 2,
+            });
+        }
+        for item in matches {
+            if choices.len() == 56 { break; }
             if item["has_code"] != true { continue; }
             let Some(index) = item["method_index"].as_u64().filter(|i| *i <= 65535) else { continue };
             let Some(method) = item["name"].as_str() else { continue };
-            let title: String = method.chars().filter(|c| !c.is_control()).take(48).collect();
+            let title = dex_choice_title(item["class"].as_str().unwrap_or(""), method,
+                item["prototype"]["parameters"].as_array().map(Vec::as_slice));
             let suffix = if apk { format!(" {entry}") } else { String::new() };
             choices.push(MethodChoice {
                 kind: "method",
-                label: format!("{title} · #{index}{suffix}"),
+                label: if apk { format!("{title} · {entry}") } else { title },
                 command: format!("@rea \"{path}\" /dex {index}{suffix} "),
             });
-            if choices.len() >= 56 { return choices; }
         }
         if let Some(start) = page["search"]["next_dex_start"].as_u64() {
-            choices.extend(continuation(start, entry));
+            navigation.extend(continuation(start, entry));
         }
     }
+    choices.extend(navigation);
     if apk {
         if let Some(first) = report["next_batch_from"].as_str() {
             if let Some(mut choice) = continuation(0, first) {
@@ -707,12 +795,12 @@ pub const REA_FILTERS: &[(&str, &[&str])] = &[
 pub fn rea_format_hint(format: &str) -> [&'static str; 2] {
     match format {
         "Android" => [
-            "Elige un APK o DEX y pulsa Métodos. Cambia * por un nombre para filtrar. En APK, prueba /locale es-EC para ver recursos regionales.",
-            "Pick an APK or DEX and choose Methods. Replace * with a name to filter. For APKs, try /locale es-EC to inspect regional resources.",
+            "Elige un APK o DEX y pulsa Métodos. Cambia * por un nombre para filtrar. En APK, usa /locale es-EC para inspeccionar recursos regionales o /android-lookup SERIAL USUARIO tipo/nombre para consultar un dispositivo conectado por ADB.",
+            "Pick an APK or DEX and choose Methods. Replace * with a name to filter. For APKs, use /locale es-EC to inspect regional resources or /android-lookup SERIAL USER type/name to query a device connected through ADB.",
         ],
         "Windows" => [
-            "Elige un EXE o DLL y pulsa Dependencias para consultar su versión y las bibliotecas declaradas.",
-            "Pick an EXE or DLL and choose Dependencies for version information and declared libraries.",
+            "Elige un EXE o DLL y pulsa Dependencias para ver las bibliotecas declaradas. Si el EXE ya se ejecuta en Windows, añade /runtime PID para consultar sus módulos cargados.",
+            "Pick an EXE or DLL and choose Dependencies to see declared libraries. If the EXE is already running on Windows, append /runtime PID to inspect its loaded modules.",
         ],
         "iPhone" => [
             "Elige un IPA. En el informe, pulsa el nombre de la app o de una extensión para revisar su ejecutable.",
@@ -731,8 +819,8 @@ pub fn rea_format_hint(format: &str) -> [&'static str; 2] {
             "Pick package.json for entry modules or a source file to browse declarations and references.",
         ],
         "Firmware" => [
-            "Elige una imagen U-Boot clásica para consultar la cabecera y los controles CRC32 disponibles.",
-            "Pick a legacy U-Boot image for its header and available CRC32 checks.",
+            "Elige una imagen U-Boot clásica para consultar los CRC32 o una imagen Android boot o vendor boot para ver los rangos declarados de sus secciones.",
+            "Pick a legacy U-Boot image for CRC32 checks or an Android boot or vendor boot image for its declared section ranges.",
         ],
         _ => [
             "Elige un archivo del proyecto o filtra por plataforma. El archivo se analiza en la computadora.",
@@ -831,6 +919,23 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
         Action::InspectBinary(args) => {
             if args.js_symbol.is_some() { return Err("js_symbol requires inspect_javascript".into()); }
             let path = workspace.resolve(&args.path)?;
+            if args.runtime_pid.is_some() || args.android_lookup.is_some() {
+                if args.dependencies_only || args.overlay_snapshot || args.resource_config_hex.is_some()
+                    || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some()
+                    || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some()
+                    || args.dex_entry.is_some() || args.dex_batch_from.is_some() || args.ipa_component.is_some() {
+                    return Err("Runtime observations cannot be combined with static inspection options".into());
+                }
+                let display = workspace.display(&path);
+                return match (args.runtime_pid, &args.android_lookup) {
+                    (Some(pid), None) => crate::rea::runtime::inspect(&path, &display, pid),
+                    (None, Some(lookup)) if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("apk")) => {
+                        crate::rea::android_lookup::inspect(&path, &display, lookup)
+                    }
+                    (None, Some(_)) => Err("Android resource lookup requires an APK target".into()),
+                    _ => Err("Choose one runtime observation".into()),
+                };
+            }
             let supplied = args.resource_apks.as_deref().unwrap_or(&[]);
             if supplied.len() > 4 { return Err("At most four resource APKs may be supplied.".into()); }
             let paths = supplied.iter().map(|p| workspace.resolve(p)).collect::<Result<Vec<_>, _>>()?;
@@ -892,6 +997,9 @@ pub fn execute(root: &Path, action: &Action, approved: bool) -> ToolResult<Strin
             crate::rea::search_strings(&path, &workspace.display(&path), &args.query)
         },
         Action::InspectJavascript(args) => {
+            if args.runtime_pid.is_some() || args.android_lookup.is_some() {
+                return Err("Runtime observation requires a binary target".into());
+            }
             if args.overlay_snapshot || args.resource_config_hex.is_some() || args.resource_apks.is_some() || args.resource_package_map.is_some() || args.code_address.is_some() || args.dex_method_query.is_some() || args.dex_start.is_some() || args.dex_method_index.is_some() || args.dex_entry.is_some() || args.dex_batch_from.is_some() || args.ipa_component.is_some() || args.dependencies_only { return Err("Binary inspection options are not supported by inspect_javascript.".into()); }
             let path = workspace.resolve(&args.path)?;
             let output = crate::rea::javascript::inspect_symbol(&path, &workspace.display(&path), args.js_symbol.as_deref())?;
@@ -2062,6 +2170,22 @@ mod tests {
     }
 
     #[test]
+    fn rea_class_results_put_entry_methods_ahead_of_generated_names() {
+        let report = json!({"path":"/workspace/notes.dex","dex_method_query":"class:notes.Main",
+            "search":{"matches":[
+                {"method_index":21,"name":"lambda$0","class":"Lnotes/Main;","has_code":true},
+                {"method_index":22,"name":"save","class":"Lnotes/Main;","has_code":true},
+                {"method_index":23,"name":"onCreate","class":"Lnotes/Main;","has_code":true,
+                 "prototype":{"parameters":["Landroid/os/Bundle;"]}}
+            ]}});
+        let choices = method_choices("inspect_binary", &report.to_string());
+        assert_eq!(choices[0].label, "Main.onCreate(Bundle)");
+        assert!(choices[0].command.ends_with("/dex 23 "));
+        assert_eq!(choices[1].label, "Main.save");
+        assert_eq!(choices[2].label, "Main.lambda$0");
+    }
+
+    #[test]
     fn rea_picker_stays_in_project_and_returns_virtual_paths() {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir(root.path().join("apps")).unwrap();
@@ -2155,7 +2279,8 @@ mod tests {
     fn rea_reselection_drops_only_standalone_file_commands() {
         let target = r#"@rea "/workspace/old app.apk""#;
         for command in ["/method *", "/method save /page 42 classes2.dex", "/dex 17 classes.dex",
-            "/dex 0", "/js page-token", "/addr 0x1040", "/overlays"] {
+            "/dex 0", "/js page-token", "/addr 0x1040", "/overlays", "/runtime 1234",
+            "/android-lookup emulator-5554 0 string/app_name"] {
             let draft = format!("{target} {command} ");
             assert_eq!(rea_command_target(&draft), Some(target));
             assert_eq!(rea_insert_target(&draft, "/workspace/old app.apk"), draft);

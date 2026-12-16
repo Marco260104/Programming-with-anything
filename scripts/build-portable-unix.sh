@@ -45,7 +45,7 @@ case "$(uname -s)" in
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-    cp LICENSE NOTICE THIRD-PARTY-NOTICES.txt "$app/Contents/Resources"
+    cp LICENSE NOTICE THIRD-PARTY-NOTICES.txt docs/licenses/REA-MIT.txt "$app/Contents/Resources"
     plutil -lint "$app/Contents/Info.plist"
     # Ad hoc signing keeps the universal binary runnable on Apple silicon.
     # Public distribution still needs Developer ID and Apple notarization.
@@ -64,7 +64,7 @@ PLIST
     cargo build --release --locked --target-dir target
     install -m 755 target/release/programming-with-anything "$staging/$name/"
     install -m 755 target/release/programming-with-anything "dist/programming-with-anything-linux-$arch"
-    cp LICENSE NOTICE THIRD-PARTY-NOTICES.txt "$staging/$name/"
+    cp LICENSE NOTICE THIRD-PARTY-NOTICES.txt docs/licenses/REA-MIT.txt "$staging/$name/"
     tar -C "$staging" -czf "dist/$name.tar.gz" "$name"
     tar -tzf "dist/$name.tar.gz"
     ;;

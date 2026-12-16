@@ -34,7 +34,7 @@ pub fn disassemble(bytes: &[u8], address: u64) -> Value {
         "limitations":"Linear static decode from the entry point only; branch targets are not followed, and bytes may not be executable instructions. No source code is recovered."});
     if let Some(lines) = statements.filter(|lines| lines.len() > 1 && lines.last().is_some_and(|s| s == "return;")) {
         report["register_pseudocode"] = json!(lines);
-        report["pseudocode_scope"] = json!("ARM64 register effects only. Arithmetic wraps to operand width. No calling convention inferred.");
+        report["pseudocode_scope"] = json!("ARM64 register effects only. Arithmetic wraps to operand width. Division by zero yields zero; signed division truncates toward zero and MIN / -1 yields MIN. No calling convention inferred.");
     }
     report
 }
@@ -58,6 +58,20 @@ mod tests {
             assert!(decode(&[word, 0xd65f03c0])["register_pseudocode"].is_null());
         }
         assert!(decode(&[0xd2800540])["register_pseudocode"].is_null());
+    }
+
+    #[test]
+    fn renders_width_specific_multiply_and_divide() {
+        let words = [0x9b020c20u32, 0x1b069ca4, 0x9ac20c20, 0x1ac50883, 0xd65f03c0];
+        let bytes = words.into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let result = disassemble(&bytes, 0);
+        assert_eq!(result["register_pseudocode"], json!([
+            "x0 = add64(x3, mul64(x1, x2));",
+            "x4 = zero_extend32(sub32(low32(x7), mul32(low32(x5), low32(x6))));",
+            "x0 = arm64::sdiv64(x1, x2);",
+            "x3 = zero_extend32(arm64::udiv32(low32(x4), low32(x5)));",
+            "return;"
+        ]), "{result}");
     }
 
     #[test]

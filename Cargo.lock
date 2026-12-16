@@ -2945,7 +2945,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "programming-with-anything"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -2975,6 +2975,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "uuid",
+ "windows-sys 0.61.2",
  "winresource",
  "yaxpeax-arch",
  "yaxpeax-arm",

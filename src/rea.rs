@@ -43,6 +43,12 @@ mod macho;
 mod pe;
 #[path = "rea_trace.rs"]
 mod trace;
+#[path = "rea_runtime.rs"]
+pub(crate) mod runtime;
+#[path = "rea_android_boot.rs"]
+mod android_boot;
+#[path = "rea_android_lookup.rs"]
+pub(crate) mod android_lookup;
 #[path = "rea_x86.rs"]
 mod x86;
 #[path = "rea_resources.rs"]
@@ -246,12 +252,16 @@ pub fn inspect_with_options(
         if code_address.is_some() && facts["format"] != "PE" {
             return Err("code_address requires a valid PE signature for MZ files.".into());
         }
-    } else if b.starts_with(b"ANDROID!") {
-        facts["format"] = json!("Android boot image");
-        facts["scope"] = json!("header signature only; contents not decoded");
-    } else if b.starts_with(b"VNDRBOOT") {
-        facts["format"] = json!("Android vendor boot image");
-        facts["scope"] = json!("header signature only; contents not decoded");
+    } else if b.starts_with(b"ANDROID!") || b.starts_with(b"VNDRBOOT") {
+        let vendor = b.starts_with(b"VNDRBOOT");
+        facts["format"] = json!(if vendor { "Android vendor boot image" } else { "Android boot image" });
+        match android_boot::inspect(&mut file, metadata.len(), vendor) {
+            Ok(layout) => facts["boot_layout"] = layout,
+            Err(error) => {
+                facts["scope"] = json!("header signature only; contents not decoded");
+                facts["boot_layout_error"] = json!(error);
+            }
+        }
     } else if b.len() >= 8
         && &b[..4] == b"dex\n"
         && b[4..7].iter().all(u8::is_ascii_digit)

@@ -236,6 +236,8 @@ fn prepare_packet(
 
     if project_root.is_some() && mentions_rea(request) {
         append_section(&mut instructions, REA_WORKFLOW);
+        append_section(&mut instructions, "A Windows runtime module snapshot records the loader inventory at one instant for the PID explicitly supplied with /runtime. It is distinct from declared dependencies and does not resolve calls, execution paths or resources. Use the snapshot already included in the request. DEX structured_pseudocode is a rendering of simple decoded branches; the labeled pseudocode and original offsets remain available.");
+        append_section(&mut instructions, "Android runtime resource lookup reports the output of the device's overlay command for the package name, user and resource explicitly selected with /android-lookup. Installed APK identity and an individual app process's configuration remain unverified. Use the lookup already included in the request.");
     }
 
     if !custom_instructions.trim().is_empty() {

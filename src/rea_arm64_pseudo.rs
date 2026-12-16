@@ -21,7 +21,28 @@ pub(super) fn statement(ins: &Instruction, word: u32) -> Option<String> {
         _ if width == 32 => format!("low32(x{n})"),
         _ => format!("x{n}"),
     };
+    let register = |index: usize| match ins.operands[index] {
+        Operand::Register(s, n) if s == size => Some(read(n)),
+        _ => None,
+    };
     let expr = match ins.opcode {
+        Opcode::MADD | Opcode::MSUB => {
+            let left = register(1)?;
+            let right = register(2)?;
+            let accumulator = register(3)?;
+            let product = format!("mul{width}({left}, {right})");
+            match ins.opcode {
+                Opcode::MSUB => format!("sub{width}({accumulator}, {product})"),
+                _ if accumulator == "0" => product,
+                _ => format!("add{width}({accumulator}, {product})"),
+            }
+        }
+        Opcode::UDIV | Opcode::SDIV => {
+            let left = register(1)?;
+            let right = register(2)?;
+            let operation = if ins.opcode == Opcode::SDIV { "sdiv" } else { "udiv" };
+            format!("arm64::{operation}{width}({left}, {right})")
+        }
         Opcode::MOVZ | Opcode::MOVN | Opcode::MOVK => {
             let Operand::ImmShift(value, shift) = ins.operands[1] else {
                 return None;

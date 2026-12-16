@@ -40,7 +40,15 @@
     reaNextExcerpt: ['Siguiente fragmento', 'Next excerpt'],
     reaModule: ['Abrir módulo', 'Open module'],
     reaAssembly: ['Ensamblador', 'Assembly'],
-    reaAddresses: ['Explorar direcciones', 'Explore addresses'],
+    reaAddresses: ['Bloques de código relacionados', 'Related code blocks'],
+    reaBootLayout: ['Secciones de la imagen de arranque', 'Boot image sections'],
+    reaRuntimeModules: ['Módulos cargados en el momento de la consulta', 'Modules loaded at capture time'],
+    reaAndroidResource: ['Valor del recurso en el dispositivo', 'Resource value on the device'],
+    reaOpenBlock: ['Abrir bloque', 'Open block'],
+    reaTechnicalReport: ['Informe técnico completo', 'Full technical report'],
+    reaOpenSelection: ['Pulsa Enviar para abrir la opción elegida.', 'Press Send to open the selected option.'],
+    reaWrite: ['Escritura', 'Write'],
+    reaReadWrite: ['Lectura y escritura', 'Read and write'],
     reaPseudo: ['Pseudocódigo', 'Pseudocode'],
     reaInstructions: ['Instrucciones DEX', 'DEX instructions'],
     reaPartial: ['Parcial', 'Partial'],
@@ -578,7 +586,7 @@
       box.classList.add('rea-info');
       const steps = el('ol');
       for (const key of ['reaChooseStep', 'reaAskStep', 'reaResultStep']) steps.append(el('li', null, t(key)));
-      box.append(el('h3', null, 'REA'), el('p', 'rea-path', t('reaCredit')), steps, el('p', null, t('reaLimit')));
+      box.append(el('h3', null, 'REA (Beta)'), el('p', 'rea-path', t('reaCredit')), steps, el('p', null, t('reaLimit')));
       const choose = el('button', 'btn-primary', t('reaChoose'));
       choose.type = 'button';
       choose.addEventListener('click', () => { close(); openReaPicker('/workspace'); });
@@ -1101,16 +1109,18 @@
         const det = el('details', 'tool' + (m.failed ? ' failed' : ''));
         const sum = el('summary');
         const first = (m.content.split('\n')[0] || '').slice(0, 120);
-        sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
+        const inspection = ['inspect_binary', 'inspect_javascript', 'search_binary_strings'].includes(m.name);
+        const reportTitle = inspection && !m.failed && m.content.trimStart().startsWith('{')
+          ? t('reaTechnicalReport') : (T[m.name] ? t(m.name) : m.name) + ' · ' + first;
+        sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, reportTitle));
         const output = el('pre', null, m.content);
         det.append(sum);
         if (m.report_page) det.append(reportPager(m.report_page, output));
         det.append(output);
-        msgs.append(det);
         const methods = m.method_view?.kind === 'reaAssembly' ? m.method_view.targets : m.methods;
         if (methods?.length) {
           const choices = el('div', 'rea-files');
-          const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', declaration:'reaBack'};
+          const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', write:'reaWrite', read_write:'reaReadWrite', declaration:'reaBack'};
           choices.append(el('div', 'muted', t(methods[0].kind === 'bundle_executable' ? 'reaExecutable' : uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.kind === 'reaAssembly' ? 'reaAddresses' : 'reaMethods')));
           for (const method of methods) {
             const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
@@ -1120,19 +1130,24 @@
               : method.kind === 'dex_call' ? t('reaDexCall')
               : method.kind === 'launcher' ? t('reaLauncher')
               : method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
-            const button = el('button', 'rea-file', [prefix, method.label].filter(Boolean).join(' · '));
+            const label = method.kind === 'address' ? `${t('reaOpenBlock')} ${method.label}`
+              : [prefix, method.label].filter(Boolean).join(' · ');
+            const button = el('button', 'rea-file', label);
             button.type = 'button';
+            button.title = method.command.trim();
             button.addEventListener('click', () => {
               if (input.value.trim()) return toast(t('reaDraft'));
               input.value = method.command;
               autosize();
               input.focus();
               input.setSelectionRange(input.value.length, input.value.length);
+              toast(t('reaOpenSelection'));
             });
             choices.append(button);
           }
           msgs.append(choices);
         }
+        msgs.append(det);
       }
     }
     if (d.history_end < d.history_total) historyNavigation(msgs, d);

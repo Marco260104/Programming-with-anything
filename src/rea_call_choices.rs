@@ -79,13 +79,13 @@ pub(super) fn collect(content: &str) -> Vec<MethodChoice> {
             let to = clean(&row["target"]["name"]);
             choices.push(MethodChoice {
                 kind: "dex_call",
-                label: format!("{from} #{caller} → {to} #{index}{suffix}"),
+                label: format!("{from} → {to}"),
                 command: format!("@rea \"{path}\" /dex {index}{suffix} "),
             });
             if report["dex_method_index"].is_null() {
-                if let Some(offset) = row["offset_code_units"]
+                if row["offset_code_units"]
                     .as_u64()
-                    .filter(|n| *n <= u32::MAX as u64)
+                    .is_some_and(|n| n <= u32::MAX as u64)
                 {
                     let entry = if apk {
                         format!(" {source}")
@@ -94,7 +94,7 @@ pub(super) fn collect(content: &str) -> Vec<MethodChoice> {
                     };
                     choices.push(MethodChoice {
                         kind: "dex_caller",
-                        label: format!("{from} #{caller}{entry} · +0x{offset:04x} → {to}"),
+                        label: format!("{from} → {to}"),
                         command: format!("@rea \"{path}\" /dex {caller}{entry} "),
                     });
                 }

@@ -133,6 +133,8 @@ fn parse(source: &str, ty: SourceType, skip: usize, selected: Option<(usize, usi
                 let kind = match semantic.nodes().parent_kind(reference.node_id()) {
                     AstKind::CallExpression(call) if call.callee.span() == span => "call",
                     AstKind::NewExpression(call) if call.callee.span() == span => "construct",
+                    _ if reference.flags().is_read_write() => "read_write",
+                    _ if reference.is_write() => "write",
                     _ => "reference",
                 };
                 refs.push(
