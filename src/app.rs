@@ -22,11 +22,12 @@ mod mobile_view;
 
 const GITHUB_URL: &str = "https://github.com/Marco260104/Programming-with-anything";
 const RELEASES_URL: &str = "https://github.com/Marco260104/Programming-with-anything/releases/latest";
-const TELEGRAM_URL: &str = "https://t.me/neura_flok";
+const TELEGRAM_URL: &str = "https://t.me/programming_with_anything";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
     Chat,
+    Tools,
     Settings,
 }
 
@@ -36,6 +37,7 @@ struct Review {
     chat: String,
     steps: Vec<Step>,
     running: Option<(usize, Receiver<(bool, String)>)>,
+    initial_inspection: bool,
 }
 
 pub struct App {
@@ -76,18 +78,43 @@ pub struct App {
     next_update_check: Instant,
 }
 
+const TIMELINE_BATCH: usize = 24;
+
+fn timeline_start(len: usize, expanded_start: Option<usize>) -> usize {
+    let recent = len.saturating_sub(TIMELINE_BATCH);
+    expanded_start.map_or(recent, |start| start.min(recent))
+}
+
+#[test]
+fn expanded_history_keeps_its_first_message_when_results_arrive() {
+    assert_eq!(timeline_start(3, None), 0);
+    let first = timeline_start(180, None);
+    assert_eq!(first, 156);
+    let expanded = first.saturating_sub(TIMELINE_BATCH);
+    assert_eq!(timeline_start(181, Some(expanded)), 132);
+    assert_eq!(timeline_start(181, Some(0)), 0);
+    assert_eq!(timeline_start(8, Some(expanded)), 0);
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install_fonts(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
         crate::mobile::sweep_orphans();
-        let (store, ws, error) = match Store::open_default() {
+        let (store, mut ws, error) = match Store::open_default() {
             Ok(store) => match store.load() {
                 Ok(ws) => (Some(store), ws, None),
                 Err(error) => (Some(store), Workspace::default(), Some(error.to_string())),
             },
             Err(error) => (None, Workspace::default(), Some(error.to_string())),
         };
+        for project in &mut ws.projects {
+            for chat in &mut project.chats {
+                if chat.phase == Phase::AwaitingReview && chat.pending_prompt.is_some() {
+                    chat.phase = Phase::AwaitingResponse;
+                }
+            }
+        }
         let palette = match ws.settings.theme {
             Theme::Light => theme::LIGHT,
             _ => theme::DARK,
@@ -203,9 +230,13 @@ impl App {
     }
 
     fn selected_chat(&self) -> Option<&Chat> {
-        let project = self.selected_project()?;
-        let id = self.ws.selected_chat.as_deref()?;
-        project.chats.iter().find(|c| c.id == id)
+        Self::active_chat(&self.ws)
+    }
+
+    fn active_chat(ws: &Workspace) -> Option<&Chat> {
+        let project_id = ws.selected_project.as_deref()?;
+        let id = ws.selected_chat.as_deref()?;
+        ws.projects.iter().find(|p| p.id == project_id)?.chats.iter().find(|c| c.id == id)
     }
 
     fn chat_mut(&mut self, project: &str, chat: &str) -> Option<&mut Chat> {
@@ -316,9 +347,14 @@ impl App {
             return;
         };
         let Some(packet) = self.begin_turn(&project_id, &request, self.plan_mode) else { return };
-        ctx.copy_text(packet);
+        let inspecting = packet.is_empty();
+        if !inspecting { ctx.copy_text(packet); }
         self.composer.clear();
         self.plan_mode = false;
+        if inspecting {
+            self.notify(self.t("Inspeccionando el archivo para preparar el prompt.", "Inspecting the file to prepare the prompt."));
+            return;
+        }
         self.notify(self.t(
             "Prompt copiado. Pégalo en tu agente y trae su respuesta.",
             "Prompt copied. Paste it into your agent and bring back its reply.",
@@ -350,11 +386,13 @@ impl App {
         let chosen = crate::exchange::skills_for_request(request, None, &skills);
         let chat = self.chat_mut(project_id, &chat_id)?;
         let packet = flow::start_request(chat, &root, request, access, plan, language, &instructions, &chosen);
+        let initial_action = crate::actions::rea_initial_action(request);
+        if initial_action.is_some() { chat.phase = Phase::AwaitingReview; }
         self.reply.clear();
-        self.review = None;
+        self.review = initial_action.map(|action| Review { project: project_id.to_owned(), chat: chat_id, steps: vec![Step { action, state: StepState::Queued }], running: None, initial_inspection: true });
         self.prompt_open = false;
         self.save();
-        Some(packet.copy_text())
+        Some(if self.review.is_some() { String::new() } else { packet.copy_text() })
     }
 
     fn process_reply(&mut self) {
@@ -382,7 +420,7 @@ impl App {
                 ));
             }
             ReplyOutcome::Steps(steps) => {
-                self.review = Some(Review { project, chat: chat_id, steps, running: None });
+                self.review = Some(Review { project, chat: chat_id, steps, running: None, initial_inspection: false });
             }
         }
         self.reply.clear();
@@ -439,8 +477,9 @@ impl App {
         // Every step is done: record results and prepare the next packet.
         let review = self.review.take().expect("review");
         let language = self.prompt_language();
+        let access = self.ws.settings.access;
         if let Some(chat) = self.chat_mut(&review.project, &review.chat) {
-            let packet = flow::finish_steps(chat, &review.steps, language);
+            let packet = flow::finish_review(chat, &review.steps, language, access, review.initial_inspection);
             ctx.copy_text(packet);
         }
         self.notify(self.t(
@@ -514,6 +553,7 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(self.palette.page))
             .show(ctx, |ui| match self.view {
                 View::Chat => self.chat_view(ui),
+                View::Tools => self.tools_view(ui),
                 View::Settings => self.settings_view(ui),
             });
         self.mobile_dialog(ctx);
@@ -607,6 +647,7 @@ impl App {
                     ui.add_space(6.0);
                     let page = match self.view {
                         View::Chat => self.t("Espacio de trabajo", "Workspace"),
+                        View::Tools => self.t("Herramientas", "Tools"),
                         View::Settings => self.t("Ajustes", "Settings"),
                     };
                     ui.label(RichText::new(page).font(theme::ui(px(14.0))).color(p.soft));
@@ -722,6 +763,10 @@ impl App {
                     );
                     ui.add_space(6.0);
                 }
+                if widgets::row_button(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), 34.0, self.view == View::Tools, false).clicked() {
+                    self.view = View::Tools;
+                }
+                ui.add_space(6.0);
                 let new_chat = widgets::row_button(ui, &p, ph::PLUS, self.t("Nuevo chat", "New chat"), 34.0, false, true);
                 if new_chat.clicked() {
                     match self.ws.selected_project.clone() {
@@ -751,6 +796,81 @@ impl App {
                     ui.separator();
                 });
             });
+    }
+
+    fn choose_rea_file(&mut self) {
+        self.choose_rea_format(None);
+    }
+
+    fn choose_rea_format(&mut self, format: Option<(&str, &[&str])>) {
+        let Some(root) = self.selected_project().map(|p| p.root.clone()) else {
+            self.notify(self.t("Primero elige una carpeta de proyecto.", "Choose a project folder first."));
+            return;
+        };
+        let mut dialog = rfd::FileDialog::new().set_directory(&root);
+        if let Some((label, extensions)) = format {
+            dialog = dialog.add_filter(label, extensions);
+        }
+        dialog = dialog.add_filter(self.t("Todos los archivos", "All files"), &["*"]);
+        for &(label, extensions) in crate::actions::REA_FILTERS {
+            if format.is_none_or(|(selected, _)| selected != label) {
+                dialog = dialog.add_filter(label, extensions);
+            }
+        }
+        let Some(file) = dialog.pick_file() else { return };
+        match crate::actions::rea_target(&root, &file) {
+            Ok(path) => {
+                self.composer = crate::actions::rea_insert_target(&self.composer, &path);
+                self.view = View::Chat;
+            }
+            Err(error) => self.notify(&error),
+        }
+    }
+
+    fn tools_view(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.add_space(28.0);
+            let width = (ui.available_width() - 48.0).clamp(120.0, 680.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.label(RichText::new(self.t("Herramientas", "Tools")).font(theme::semibold(px(19.0))).color(p.ink));
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(self.t("Investiga archivos desde el chat con evidencia local.", "Investigate files from chat using local evidence.")).color(p.soft));
+                    ui.add_space(18.0);
+                    egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        ui.set_min_width((width - 38.0).max(80.0));
+                        ui.label(RichText::new("REA (Beta)").font(theme::semibold(px(16.0))).color(p.ink));
+                        ui.add_space(5.0);
+                        ui.label(RichText::new(self.t("Basada en REA · licencia MIT", "Based on REA · MIT license")).color(p.faint));
+                        ui.add_space(12.0);
+                        ui.label(self.t("1. Escribe @rea en el chat o elige un formato aquí.", "1. Type @rea in chat or choose a format here."));
+                        ui.add_space(6.0);
+                        for &(label, extensions) in crate::actions::REA_FILTERS {
+                            let [es, en] = crate::actions::rea_format_hint(label);
+                            ui.horizontal_top(|ui| {
+                                if ui.button(label).on_hover_text(extensions.join(" · ")).clicked() {
+                                    self.choose_rea_format(Some((label, extensions)));
+                                }
+                                ui.add(egui::Label::new(RichText::new(self.t(es, en)).color(p.soft)).wrap());
+                            });
+                            ui.add_space(4.0);
+                        }
+                        ui.label(RichText::new(self.t("Para ejecutables sin extensión, elige Todos los archivos.", "For extensionless executables, select All files.")).color(p.soft));
+                        ui.add_space(8.0);
+                        ui.label(self.t("2. Elige un archivo. Revisa la ruta que aparece en el chat, añade una pregunta o elige una acción y envía el mensaje.", "2. Choose a file. Review the path in chat, add a question or select an action, then send."));
+                        ui.add_space(6.0);
+                        ui.label(self.t("3. Revisa el informe local. Para continuar con tu agente, copia el prompt y pega aquí su respuesta.", "3. Review the local report. To continue with your agent, copy the prompt and paste its reply here."));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(self.t("El análisis es parcial y no recupera automáticamente todo el código fuente.", "Analysis is partial and does not automatically recover all source code.")).color(p.soft));
+                        ui.add_space(14.0);
+                        if widgets::text_button(ui, &p, self.t("Elegir archivo", "Choose file"), true, Some(ph::FILE_PLUS)).clicked() { self.choose_rea_file(); }
+                    });
+                });
+            });
+        });
     }
 
     fn project_list(&mut self, ui: &mut Ui) {
@@ -994,9 +1114,25 @@ impl App {
 
     fn timeline(&mut self, ui: &mut Ui) {
         let p = self.palette;
-        let Some(chat) = self.selected_chat().cloned() else { return };
+        let Some(chat) = Self::active_chat(&self.ws) else { return };
         let es = self.spanish();
-        for message in &chat.messages {
+        let mut selection = None;
+        let limit_id = Id::new(("timeline-start", &chat.id));
+        let expanded = ui.data(|data| data.get_temp::<usize>(limit_id));
+        let start = timeline_start(chat.messages.len(), expanded);
+        if start > 0 {
+            let label = if es { format!("Mostrar mensajes anteriores ({start})") } else { format!("Show earlier messages ({start})") };
+            if ui.button(label).clicked() {
+                ui.data_mut(|data| data.insert_temp(limit_id, start.saturating_sub(TIMELINE_BATCH)));
+                ui.ctx().request_repaint();
+            }
+            ui.add_space(12.0);
+        }
+        if expanded.is_some() && ui.button(self.t("Solo recientes", "Recent only")).clicked() {
+            ui.data_mut(|data| data.remove::<usize>(limit_id));
+            ui.scroll_to_cursor(Some(Align::Min));
+        }
+        for (offset, message) in chat.messages[start..].iter().enumerate() {
             match message.role {
                 Role::User => {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -1022,13 +1158,136 @@ impl App {
                     ui.add_space(18.0);
                 }
                 Role::Tool => {
-                    if let Some((name, content)) = flow::stored_result(&message.content) {
-                        self.tool_row(ui, &name, &content, es);
-                    }
+                    ui.push_id((&chat.id, start + offset), |ui| {
+                        let result_id = Id::new(("decoded-tool-result", &message.content));
+                        let result = ui.data_mut(|data| {
+                            data.get_temp::<std::sync::Arc<Option<(String, String)>>>(result_id)
+                                .unwrap_or_else(|| {
+                                    let result = std::sync::Arc::new(flow::stored_result(&message.content));
+                                    if message.content.len() <= 64 * 1024 {
+                                        data.insert_temp(result_id, result.clone());
+                                    }
+                                    result
+                                })
+                        });
+                        if let Some((name, content)) = result.as_ref() {
+                            let preview_id = Id::new(("rea-preview", &name, &content));
+                            let preview = ui.data_mut(|data| data.get_temp::<Option<crate::rea::method_view::Preview>>(preview_id))
+                                .unwrap_or_else(|| {
+                                    let value = crate::rea::method_view::preview(&name, &content);
+                                    ui.data_mut(|data| data.insert_temp(preview_id, value.clone()));
+                                    value
+                                });
+                            use crate::rea::method_view::PreviewKind;
+                            let native = preview.as_ref().is_some_and(|view| view.kind == PreviewKind::Assembly);
+                            let mut targets = Vec::new();
+                            if let Some(view) = preview {
+                                targets = view.targets;
+                                let kind = match view.kind {
+                                    PreviewKind::Dependencies => self.t("Bibliotecas declaradas", "Declared libraries"),
+                                    PreviewKind::Firmware => self.t("Firmware · CRC32 sin verificación de firma", "Firmware · CRC32 without signature verification"),
+                                    PreviewKind::BootLayout => self.t("Secciones de la imagen de arranque", "Boot image sections"),
+                                    PreviewKind::Linux => self.t("Lanzador de Linux", "Linux launcher"),
+                                    PreviewKind::Windows => self.t("Versión declarada · Firma sin verificar", "Declared version · Signature unverified"),
+                                    PreviewKind::RuntimeModules => self.t("Módulos cargados en el momento de la consulta", "Modules loaded at capture time"),
+                                    PreviewKind::DexSearch => self.t("DEX · Coincidencias / métodos revisados · … pendiente · × error", "DEX · Matches / methods scanned · … pending · × error"),
+                                    PreviewKind::Android => self.t("Manifiesto · Permisos solicitados", "Manifest · Requested permissions"),
+                                    PreviewKind::AndroidResource => self.t("Valor del recurso en el dispositivo", "Resource value on the device"),
+                                    PreviewKind::MachO => self.t("Arquitecturas · LC indica comandos de carga", "Architectures · LC denotes load commands"),
+                                    PreviewKind::Bundle => self.t("Info.plist · Las declaraciones no prueban el uso de permisos", "Info.plist · Declarations do not prove permission use"),
+                                    PreviewKind::Source => self.t("Código fuente", "Source code"),
+                                    PreviewKind::Assembly => self.t("Ensamblador", "Assembly"),
+                                    PreviewKind::Pseudo => self.t("Pseudocódigo", "Pseudocode"),
+                                    PreviewKind::Instructions => self.t("Instrucciones DEX", "DEX instructions"),
+                                    PreviewKind::Idmap => self.t("Recursos · Prioridad sin verificar", "Resources · Priority unverified"),
+                                    PreviewKind::Package => self.t("Paquete JavaScript", "JavaScript package"),
+                                };
+                                ui.label(RichText::new(view.title).font(theme::semibold(px(13.0))).color(p.ink));
+                                if let Some(refs) = view.references {
+                                    let label = self.t("Referencias en este archivo", "References in this file");
+                                    ui.label(RichText::new(format!("{label} · {refs}")).color(p.soft));
+                                }
+                                if let Some(code) = view.register_code {
+                                    ui.horizontal(|ui| {
+                                        ui.label(self.t("Pseudocódigo de registros", "Register pseudocode"));
+                                        if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
+                                            ui.ctx().copy_text(code.clone());
+                                        }
+                                    });
+                                    ui.add(egui::Label::new(RichText::new(code).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.label(kind);
+                                    if view.partial { ui.label(self.t("Parcial", "Partial")); }
+                                    if widgets::text_button(ui, &p, self.t("Copiar", "Copy"), false, Some(ph::COPY)).clicked() {
+                                        ui.ctx().copy_text(view.text.clone());
+                                    }
+                                });
+                                egui::Frame::new().fill(p.sunk).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                                        ui.add(egui::Label::new(RichText::new(view.text).font(theme::mono(px(12.0))).color(p.ink)).wrap());
+                                    });
+                                });
+                            }
+                            let cache = Id::new(("rea-methods", &name, &content));
+                            let mut choices = ui.data_mut(|data| data.get_temp::<Vec<crate::actions::MethodChoice>>(cache))
+                                .unwrap_or_else(|| {
+                                    let items = crate::actions::method_choices(&name, &content);
+                                    ui.data_mut(|data| data.insert_temp(cache, items.clone()));
+                                    items
+                                });
+                            choices.append(&mut targets);
+                            if !choices.is_empty() {
+                                ui.label(if choices[0].kind == "bundle_executable" { self.t("Inspeccionar ejecutable", "Inspect executable") } else if matches!(choices[0].kind, "call" | "construct" | "reference" | "write" | "read_write" | "declaration" | "previous_refs" | "next_refs") { self.t("Referencias en este archivo", "References in this file") } else if choices[0].kind.ends_with("_excerpt") { self.t("Código fuente", "Source code") } else if name == "inspect_javascript" { self.t("Elige una declaración o módulo", "Choose a declaration or module") } else if native { self.t("Bloques de código relacionados", "Related code blocks") }
+                                    else { self.t("Elige un método o continúa la búsqueda", "Choose a method or continue searching") });
+                                egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                                    for choice in choices {
+                                        let label = match choice.kind {
+                                            "call" => format!("{} · {}", self.t("Llamada", "Call"), choice.label),
+                                            "construct" => format!("{} · {}", self.t("Instancia", "Instance"), choice.label),
+                                            "reference" => format!("{} · {}", self.t("Uso", "Usage"), choice.label),
+                                            "write" => format!("{} · {}", self.t("Escritura", "Write"), choice.label),
+                                            "read_write" => format!("{} · {}", self.t("Lectura y escritura", "Read and write"), choice.label),
+                                            "address" => format!("{} {}", self.t("Abrir bloque", "Open block"), choice.label),
+                                            "declaration" => format!("{} · {}", self.t("Volver a la declaración", "Back to declaration"), choice.label),
+                                            "previous_refs" => format!("{} · {}", self.t("Usos anteriores", "Previous uses"), choice.label),
+                                            "next_refs" => format!("{} · {}", self.t("Más usos", "More uses"), choice.label),
+                                            "previous_excerpt" => format!("{} · {}", self.t("Fragmento anterior", "Previous excerpt"), choice.label),
+                                            "next_excerpt" => format!("{} · {}", self.t("Siguiente fragmento", "Next excerpt"), choice.label),
+                                            "module" => format!("{} · {}", self.t("Abrir módulo", "Open module"), choice.label),
+                                            "dex_caller" => format!("{} · {}", self.t("Abrir origen", "Open caller"), choice.label),
+                                            "dex_call" => format!("{} · {}", self.t("Llamada declarada", "Declared call"), choice.label),
+                                            "launcher" => format!("{} · {}", self.t("Métodos de inicio", "Launcher methods"), choice.label),
+                                            "browse" | "next" if choice.label.is_empty() => if choice.kind == "browse" { self.t("Ver métodos", "Browse methods").to_owned() } else { self.t("Más resultados", "More results").to_owned() },
+                                            "browse" => format!("{} · {}", self.t("Ver métodos", "Browse methods"), choice.label),
+                                            "next" => format!("{} · {}", self.t("Más resultados", "More results"), choice.label),
+                                            "dex_batch" => format!("{} · {}", self.t("Siguiente grupo", "Next batch"), choice.label),
+                                            "pending" => format!("{} · {}", self.t("Buscar en", "Search in"), choice.label),
+                                            _ => choice.label,
+                                        };
+                                        if ui.button(label).on_hover_text(choice.command.trim()).clicked() {
+                                            selection = Some(choice.command);
+                                        }
+                                    }
+                                });
+                            }
+                            self.tool_row(ui, &name, &content, es);
+                        }
+                    });
                 }
             }
         }
-        if flow::plan_ready(&chat)
+        let plan_ready = flow::plan_ready(chat);
+        if let Some(command) = selection {
+            if self.composer.trim().is_empty() {
+                self.composer = command;
+                self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                self.notify(self.t("Pulsa Enviar para abrir la opción elegida.", "Press Send to open the selected option."));
+            } else {
+                self.notify(self.t("Guarda o borra tu borrador antes de elegir.", "Save or clear your draft before choosing."));
+            }
+        }
+        if plan_ready
             && widgets::text_button(ui, &p, self.t("Aprobar y ejecutar plan", "Approve and execute plan"), true, Some(ph::CHECK)).clicked()
             && let Some(project) = self.ws.selected_project.clone()
         {
@@ -1041,10 +1300,11 @@ impl App {
         // A reply under review: each tool step with Approve / Skip where needed.
         if self.review.as_ref().is_some_and(|r| Some(&r.chat) == self.ws.selected_chat.as_ref()) {
             self.review_card(ui);
-        } else if chat.phase == Phase::AwaitingResponse
-            && let Some(prompt) = chat.pending_prompt.clone()
+        } else if let Some(chat) = self.selected_chat()
+            && chat.phase == Phase::AwaitingResponse
+            && chat.pending_prompt.is_some()
         {
-            self.exchange_card(ui, &prompt);
+            self.exchange_card(ui);
         }
     }
 
@@ -1054,6 +1314,9 @@ impl App {
         let icon = match name {
             "read" => ph::FILE_TEXT,
             "find" => ph::MAGNIFYING_GLASS,
+            "inspect_binary" => ph::WRENCH,
+            "search_binary_strings" => ph::MAGNIFYING_GLASS,
+            "inspect_javascript" => ph::FILE_CODE,
             "apply_patch" => ph::PENCIL_SIMPLE_LINE,
             "exec_command" => ph::TERMINAL_WINDOW,
             "update_plan" => ph::LIST_CHECKS,
@@ -1064,6 +1327,12 @@ impl App {
             ("read", false) => "Read",
             ("find", true) => "Búsqueda",
             ("find", false) => "Searched",
+            ("inspect_binary", true) => "Inspección de binario",
+            ("inspect_binary", false) => "Binary inspection",
+            ("search_binary_strings", true) => "Búsqueda de cadenas",
+            ("search_binary_strings", false) => "String search",
+            ("inspect_javascript", true) => "Inspección de JavaScript",
+            ("inspect_javascript", false) => "JavaScript inspection",
             ("apply_patch", true) => "Edición",
             ("apply_patch", false) => "Edited",
             ("exec_command", true) => "Comando",
@@ -1072,9 +1341,14 @@ impl App {
             ("update_plan", false) => "Plan",
             _ => name,
         };
-        let first = content.lines().next().unwrap_or_default();
+        let inspection = matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings");
+        let title = if inspection && content.trim_start().starts_with('{') {
+            self.t("Informe técnico completo", "Full technical report").to_owned()
+        } else {
+            format!("{label} · {}", truncate(content.lines().next().unwrap_or_default(), 90))
+        };
         egui::CollapsingHeader::new(
-            RichText::new(format!("{icon}  {label} · {}", truncate(first, 90)))
+            RichText::new(format!("{icon}  {title}"))
                 .font(theme::ui(px(13.0) * 0.88))
                 .color(if failed { p.red } else { p.soft }),
         )
@@ -1085,8 +1359,25 @@ impl App {
                 .corner_radius(CornerRadius::same(theme::R_SM))
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(truncate(content, 20_000)).font(theme::mono(px(11.0))).color(p.soft)).wrap());
+                    let page_id = ui.id().with("rea-report-page");
+                    let pages = crate::rea::report_pages::count(content);
+                    let mut page = ui.data_mut(|data| data.get_temp::<usize>(page_id)).unwrap_or(0).min(pages - 1);
+                    if inspection {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add_enabled(page > 0, egui::Button::new(self.t("Anterior", "Previous"))).clicked() { page -= 1; }
+                            ui.label(format!("{} / {pages}", page + 1));
+                            if ui.add_enabled(page + 1 < pages, egui::Button::new(self.t("Siguiente", "Next"))).clicked() { page += 1; }
+                            if ui.button(self.t("Copiar informe completo", "Copy full report")).clicked() {
+                                ui.ctx().copy_text(content.to_owned());
+                            }
+                        });
+                        ui.data_mut(|data| data.insert_temp(page_id, page));
+                    }
+                    let displayed = if inspection {
+                        crate::rea::report_pages::page(content, page).unwrap_or_default().to_owned()
+                    } else { truncate(content, 20_000) };
+                    egui::ScrollArea::vertical().id_salt(page_id.with(page)).max_height(260.0).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(displayed).font(theme::mono(px(11.0))).color(p.soft)).wrap());
                     });
                 });
         });
@@ -1094,7 +1385,9 @@ impl App {
     }
 
     /// The copy-this-prompt card and the box where the agent's reply is pasted.
-    fn exchange_card(&mut self, ui: &mut Ui, prompt: &str) {
+    fn exchange_card(&mut self, ui: &mut Ui) {
+        let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_deref()) else { return };
+        let chars = prompt.chars().count();
         let p = self.palette;
         ui.add_space(8.0);
         widgets::card_frame(&p, theme::R_LG).show(ui, |ui| {
@@ -1103,12 +1396,14 @@ impl App {
                 ui.label(RichText::new(ph::CLIPBOARD_TEXT).font(theme::icon(18.0)).color(p.ink));
                 ui.vertical(|ui| {
                     ui.label(RichText::new(self.t("Prompt listo para tu agente", "Prompt ready for your agent")).font(theme::semibold(px(13.0))).color(p.ink));
-                    let size = format!("{} {}", prompt.chars().count(), self.t("caracteres · instrucciones, árbol del proyecto y tu petición", "characters · instructions, project tree and your request"));
+                    let size = format!("{} {}", chars, self.t("caracteres · instrucciones, árbol del proyecto y tu petición", "characters · instructions, project tree and your request"));
                     ui.label(RichText::new(size).font(theme::ui(px(11.0))).color(p.faint));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::text_button(ui, &p, self.t("Copiar prompt", "Copy prompt"), true, Some(ph::COPY)).clicked() {
-                        ui.ctx().copy_text(prompt.to_owned());
+                        if let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_ref()) {
+                            ui.ctx().copy_text(prompt.clone());
+                        }
                         self.notify(self.t("Prompt copiado.", "Prompt copied."));
                     }
                     let label = if self.prompt_open { self.t("Ocultar", "Hide") } else { self.t("Ver", "View") };
@@ -1117,7 +1412,7 @@ impl App {
                     }
                 });
             });
-            if self.prompt_open {
+            if self.prompt_open && let Some(prompt) = self.selected_chat().and_then(|c| c.pending_prompt.as_deref()) {
                 ui.add_space(8.0);
                 egui::Frame::new().fill(p.sunk).corner_radius(CornerRadius::same(theme::R_SM)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                     egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
@@ -1296,7 +1591,7 @@ impl App {
                                     self.slash_dismissed = Some(self.composer.clone());
                                 }
                             }
-                            let hint = RichText::new(self.t("Pregunta lo que quieras...", "Ask anything...")).color(p.faint);
+                            let hint = RichText::new(self.t("Pregunta lo que quieras... Usa @rea para investigar", "Ask anything... Use @rea to investigate")).color(p.faint);
                             let edit = TextEdit::multiline(&mut self.composer)
                                 .id(input_id)
                                 .font(theme::ui(px(13.0)))
@@ -1321,6 +1616,50 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
+                        if let Some(target) = crate::actions::rea_command_target(&self.composer).map(str::to_owned) {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(10.0);
+                                if ui.button(self.t("Cambiar archivo", "Change file")).clicked() {
+                                    self.choose_rea_file();
+                                }
+                                if ui.button(self.t("Quitar comando", "Clear command")).clicked() {
+                                    self.composer = format!("{target} ");
+                                    self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                }
+                            });
+                            ui.add_space(6.0);
+                        } else if crate::actions::rea_target_only(&self.composer) {
+                            let suggestions = [
+                                (self.t("Resumen", "Overview"), self.t("Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses.")),
+                                (self.t("Inicio", "Startup"), self.t("Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next.")),
+                                (self.t("Datos", "Data"), self.t("¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified.")),
+                            ];
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(10.0);
+                                if ui.button(self.t("Cambiar archivo", "Change file")).clicked() {
+                                    self.choose_rea_file();
+                                }
+                                for &command in crate::actions::rea_shortcuts(&self.composer) {
+                                    let (label, hint) = match command {
+                                        "/method *" => (self.t("Métodos", "Methods"), self.t("Listar métodos DEX. Sustituye * por un nombre para filtrar.", "List DEX methods. Replace * with a name to filter.")),
+                                        "/dependencies" => (self.t("Dependencias", "Dependencies"), self.t("Ver bibliotecas declaradas por arquitectura", "Show declared libraries by architecture")),
+                                        "/overlays" => ("Overlays", self.t("Requiere el archivo .apk.overlays junto al APK.", "Requires the .apk.overlays file next to the APK.")),
+                                        _ => continue,
+                                    };
+                                    if ui.button(label).on_hover_text(hint).clicked() {
+                                        self.composer = format!("{} {command}", self.composer.trim_end());
+                                        self.focus_composer_tail(ui.ctx(), Id::new("composer-input"), usize::from(command == "/method *"));
+                                    }
+                                }
+                                for (label, prompt) in suggestions {
+                                    if ui.button(label).on_hover_text(prompt).clicked() {
+                                        self.composer = format!("{} {prompt}", self.composer.trim_end());
+                                        self.focus_composer_end(ui.ctx(), Id::new("composer-input"));
+                                    }
+                                }
+                            });
+                            ui.add_space(6.0);
+                        }
                         // Controls row: attach, access picker, send.
                         ui.horizontal(|ui| {
                             ui.add_space(10.0);
@@ -1339,7 +1678,11 @@ impl App {
                                     if !self.composer.is_empty() && !self.composer.ends_with(' ') {
                                         self.composer.push(' ');
                                     }
-                                    self.composer.push_str(&format!("/workspace/{path} "));
+                                    if path.chars().any(char::is_whitespace) {
+                                        self.composer.push_str(&format!("\"/workspace/{path}\" "));
+                                    } else {
+                                        self.composer.push_str(&format!("/workspace/{path} "));
+                                    }
                                 }
                             });
                             if widgets::footer_chip_with_active_fill(ui, &p, ph::LIST_CHECKS, self.t("Plan", "Plan"), self.plan_mode, Palette::mix(p.ink, p.hover, 0.12))
@@ -1387,6 +1730,14 @@ impl App {
                             if widgets::footer_chip(ui, &p, ph::FILES, self.t("Archivos", "Files"), self.files_open).clicked() {
                                 self.files_open = !self.files_open;
                             }
+                            let tools = widgets::footer_chip(ui, &p, ph::WRENCH, self.t("Herramientas", "Tools"), false);
+                            egui::Popup::menu(&tools).show(|ui| {
+                                ui.set_min_width(230.0);
+                                if ui.button(self.t("REA (Beta) · Elegir archivo", "REA (Beta) · Choose file")).clicked() {
+                                    self.choose_rea_file();
+                                }
+                                ui.label(RichText::new(self.t("Inspecciona y continúa en el chat", "Inspect and continue in chat")).color(p.faint));
+                            });
                             let skills = widgets::footer_chip(ui, &p, ph::AT, self.t("Habilidades", "Skills"), false);
                             if skills.clicked() {
                                 self.refresh_skills(true);
@@ -1479,6 +1830,9 @@ impl App {
         if self.slash_dismissed.as_deref() == Some(self.composer.as_str()) {
             return Vec::new();
         }
+        if crate::skills::rea_query(&self.composer).is_some() {
+            return vec![("@rea".into(), self.t("Elegir archivo del proyecto", "Choose project file").into())];
+        }
         let Some((_, query)) = crate::skills::slash_query(&self.composer) else { return Vec::new() };
         let needle = query.to_lowercase();
         let mut found: Vec<(String, String)> = self
@@ -1512,7 +1866,7 @@ impl App {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new(self.t("Habilidades", "Skills")).font(theme::semibold(px(10.5))).color(p.faint));
+                            ui.label(RichText::new(if matches.first().is_some_and(|(name, _)| name.starts_with('@')) { self.t("Investigar", "Investigate") } else { self.t("Habilidades", "Skills") }).font(theme::semibold(px(10.5))).color(p.faint));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.add_space(6.0);
                                 ui.label(RichText::new(self.t("↑↓ elegir · Enter usar · Esc cerrar", "↑↓ choose · Enter use · Esc close")).font(theme::ui(px(9.5))).color(p.faint));
@@ -1531,7 +1885,7 @@ impl App {
                                     response.scroll_to_me(None);
                                 }
                                 let top = if description.is_empty() { rect.center().y } else { rect.top() + 14.0 };
-                                ui.painter().text(egui::pos2(rect.left() + 10.0, top), Align2::LEFT_CENTER, format!("/{name}"), theme::semibold(px(11.5)), p.ink);
+                                ui.painter().text(egui::pos2(rect.left() + 10.0, top), Align2::LEFT_CENTER, if name.starts_with('@') { name.clone() } else { format!("/{name}") }, theme::semibold(px(11.5)), p.ink);
                                 if !description.is_empty() {
                                     let clip = rect.shrink2(egui::vec2(10.0, 0.0));
                                     ui.painter().with_clip_rect(clip).text(egui::pos2(rect.left() + 10.0, rect.top() + 32.0), Align2::LEFT_CENTER, truncate(description, 80), theme::ui(px(10.0)), p.faint);
@@ -1550,17 +1904,28 @@ impl App {
 
     /// Replace the `/` word being typed with the chosen skill and keep typing after it.
     fn insert_skill(&mut self, ctx: &egui::Context, input: Id, name: &str) {
-        let start = crate::skills::slash_query(&self.composer).map_or(self.composer.len(), |(start, _)| start);
+        let start = if name == "@rea" { crate::skills::rea_query(&self.composer) } else { crate::skills::slash_query(&self.composer) }.map_or(self.composer.len(), |(start, _)| start);
         self.composer.truncate(start);
-        self.composer.push('/');
+        if !name.starts_with('@') { self.composer.push('/'); }
         self.composer.push_str(name);
         self.composer.push(' ');
+        if name == "@rea" { self.choose_rea_file(); }
         self.slash_index = 0;
         ctx.data_mut(|d| d.remove::<egui::Rect>(Id::new("slash-menu-rect")));
+        self.focus_composer_end(ctx, input);
+    }
+
+    fn focus_composer_end(&self, ctx: &egui::Context, input: Id) {
+        self.focus_composer_tail(ctx, input, 0);
+    }
+
+    fn focus_composer_tail(&self, ctx: &egui::Context, input: Id, selection_len: usize) {
         ctx.memory_mut(|m| m.request_focus(input));
         if let Some(mut state) = TextEdit::load_state(ctx, input) {
-            let end = egui::text::CCursor::new(self.composer.chars().count());
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            let len = self.composer.chars().count();
+            let end = egui::text::CCursor::new(len);
+            let start = egui::text::CCursor::new(len.saturating_sub(selection_len));
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(start, end)));
             state.store(ctx, input);
         }
     }
@@ -1589,7 +1954,7 @@ impl App {
                     ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), p.hover);
                 }
                 let top = if description.is_empty() { rect.center().y } else { rect.top() + 14.0 };
-                ui.painter().text(egui::pos2(rect.left() + 8.0, top), Align2::LEFT_CENTER, format!("/{name}"), theme::semibold(px(11.5)), p.ink);
+                ui.painter().text(egui::pos2(rect.left() + 8.0, top), Align2::LEFT_CENTER, if name.starts_with('@') { name.clone() } else { format!("/{name}") }, theme::semibold(px(11.5)), p.ink);
                 if !description.is_empty() {
                     let clip = rect.shrink2(egui::vec2(8.0, 0.0));
                     ui.painter().with_clip_rect(clip).text(egui::pos2(rect.left() + 8.0, rect.top() + 32.0), Align2::LEFT_CENTER, truncate(description, 70), theme::ui(px(10.0)), p.faint);

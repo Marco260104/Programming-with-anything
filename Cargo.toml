@@ -1,6 +1,6 @@
 [package]
 name = "programming-with-anything"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 rust-version = "1.92"
 description = "Programming with anything: native manual coding workspace"
@@ -31,6 +31,20 @@ aes-gcm = { version = "0.10", default-features = false, features = ["aes", "allo
 base64 = "0.22"
 getrandom = "0.4"
 qrcodegen = "1.8"
+flate2 = "1.1.11"
+iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "intel", "instr_info"] }
+yaxpeax-arm = { version = "0.5.0", default-features = false, features = ["std", "fmt"] }
+yaxpeax-arch = { version = "0.3.2", default-features = false, features = ["std"] }
+plist = { version = "=1.10.5", default-features = false, features = ["enable_unstable_features_that_may_break_with_minor_version_bumps"] }
+oxc_parser = { version = "0.126.0", default-features = false }
+oxc_span = { version = "0.126.0", default-features = false }
+oxc_allocator = { version = "0.126.0", default-features = false }
+oxc_ast = { version = "0.126.0", default-features = false }
+oxc_ast_visit = { version = "0.126.0", default-features = false }
+oxc_semantic = { version = "0.126.0", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

@@ -10,10 +10,106 @@
     keyLabel: ['Clave de acceso', 'Access key'],
     enter: ['Entrar', 'Sign in'],
     newChat: ['Nuevo chat', 'New chat'],
+    tools: ['Herramientas', 'Tools'],
+    reaRegisters: ['Pseudocódigo de registros', 'Register pseudocode'],
+    reaReferences: ['Referencias en este archivo', 'References in this file'],
+    reaIdmap: ['Recursos · Prioridad sin verificar', 'Resources · Priority unverified'],
+    reaPackage: ['Paquete JavaScript', 'JavaScript package'],
+    reaFirmware: ['Firmware · CRC32 sin verificación de firma', 'Firmware · CRC32 without signature verification'],
+    reaLinux: ['Lanzador de Linux', 'Linux launcher'],
+    reaWindows: ['Versión declarada · Firma sin verificar', 'Declared version · Signature unverified'],
+    reaInspectApp: ['Inspeccionar app', 'Inspect app'],
+    reaExecutable: ['Inspeccionar ejecutable', 'Inspect executable'],
+    reaDexBatch: ['Siguiente grupo', 'Next batch'],
+    reaDexSearch: ['DEX · Coincidencias / métodos revisados · … pendiente · × error', 'DEX · Matches / methods scanned · … pending · × error'],
+    reaAndroid: ['Manifiesto · Permisos solicitados', 'Manifest · Requested permissions'],
+    reaMachO: ['Arquitecturas · LC indica comandos de carga', 'Architectures · LC denotes load commands'],
+    reaBundle: ['Info.plist · Las declaraciones no prueban el uso de permisos', 'Info.plist · Declarations do not prove permission use'],
+    reaSource: ['Código fuente', 'Source code'],
+    reaDeclarations: ['Elige una declaración o módulo', 'Choose a declaration or module'],
+    olderMessages: ['Anteriores', 'Older'],
+    newerMessages: ['Siguientes', 'Newer'],
+    latestMessages: ['Ir al final', 'Latest'],
+    reaPrevUses: ['Usos anteriores', 'Previous uses'],
+    reaNextUses: ['Más usos', 'More uses'],
+    reaCall: ['Llamada', 'Call'],
+    reaConstruct: ['Instancia', 'Instance'],
+    reaUsage: ['Uso', 'Usage'],
+    reaBack: ['Volver a la declaración', 'Back to declaration'],
+    reaPrevExcerpt: ['Fragmento anterior', 'Previous excerpt'],
+    reaNextExcerpt: ['Siguiente fragmento', 'Next excerpt'],
+    reaModule: ['Abrir módulo', 'Open module'],
+    reaAssembly: ['Ensamblador', 'Assembly'],
+    reaAddresses: ['Bloques de código relacionados', 'Related code blocks'],
+    reaBootLayout: ['Secciones de la imagen de arranque', 'Boot image sections'],
+    reaRuntimeModules: ['Módulos cargados en el momento de la consulta', 'Modules loaded at capture time'],
+    reaAndroidResource: ['Valor del recurso en el dispositivo', 'Resource value on the device'],
+    reaOpenBlock: ['Abrir bloque', 'Open block'],
+    reaTechnicalReport: ['Informe técnico completo', 'Full technical report'],
+    reaOpenSelection: ['Pulsa Enviar para abrir la opción elegida.', 'Press Send to open the selected option.'],
+    reaWrite: ['Escritura', 'Write'],
+    reaReadWrite: ['Lectura y escritura', 'Read and write'],
+    reaPseudo: ['Pseudocódigo', 'Pseudocode'],
+    reaInstructions: ['Instrucciones DEX', 'DEX instructions'],
+    reaPartial: ['Parcial', 'Partial'],
+    reaCopy: ['Copiar', 'Copy'],
+    reaDraft: ['Guarda o borra tu borrador antes de elegir.', 'Save or clear your draft before choosing.'],
+    reaMethods: ['Elige un método o continúa la búsqueda', 'Choose a method or continue searching'],
+    reaDexCaller: ['Abrir origen', 'Open caller'],
+    reaDexCall: ['Llamada declarada', 'Declared call'],
+    reaLauncher: ['Métodos de inicio', 'Launcher methods'],
+    reaBrowse: ['Ver métodos', 'Browse methods'],
+    reaNext: ['Más resultados', 'More results'],
+    reaPending: ['Buscar en', 'Search in'],
+    reaAllFiles: ['Todos los archivos', 'All files'],
+    reaFormat: ['Filtrar por plataforma', 'Filter by platform'],
+    reaNoMatch: ['Sin coincidencias. Cambia el filtro o la búsqueda.', 'No matches. Change the filter or search.'],
+    reaChooseHint: ['Elegir un archivo para investigar', 'Choose a file to investigate'],
+    reaPagePrev: ['Anterior', 'Previous'],
+    reaPageNext: ['Siguiente', 'Next'],
+    reaPage: ['Página del informe', 'Report page'],
+    reaDependencies: ['Bibliotecas declaradas', 'Declared libraries'],
+    reaDeps: ['Dependencias', 'Dependencies'],
+    reaDepsPrompt: ['Ver bibliotecas declaradas por arquitectura', 'Show declared libraries by architecture'],
+    reaListMethods: ["Métodos", "Methods"],
+    reaListMethodsPrompt: ["Sustituye * por un nombre para filtrar.", "Replace * with a name to filter."],
+    reaOverlayList: ["Overlays", "Overlays"],
+    reaOverlayListPrompt: ["Requiere el archivo .apk.overlays junto al APK.", "Requires the .apk.overlays file next to the APK."],
+    reaSummary: ["Resumen", "Overview"],
+    reaSummaryPrompt: ["Resume qué contiene este archivo y distingue los hechos de las hipótesis.", "Summarize this file and distinguish facts from hypotheses."],
+    reaEntry: ["Inicio", "Startup"],
+    reaEntryPrompt: ["Explica por dónde empieza la aplicación y qué archivo o función conviene revisar después.", "Explain where the application starts and which file or function to inspect next."],
+    reaStorage: ["Datos", "Data"],
+    reaStoragePrompt: ["¿Qué evidencia hay de cómo se guardan y recuperan los datos? Indica qué falta comprobar.", "What evidence shows how data is saved and retrieved? Identify what remains unverified."],
+    reaCredit: ['Basada en REA · licencia MIT', 'Based on REA · MIT license'],
+    reaChooseStep: ['Escribe @rea o pulsa Elegir archivo. Selecciona un archivo del proyecto en tu computadora.', 'Type @rea or tap Choose file. Select a project file on your computer.'],
+    reaAskStep: ['Revisa la ruta en el chat. Elige una acción o escribe tu pregunta y envía el mensaje.', 'Review the path in chat. Choose an action or type your question and send.'],
+    reaResultStep: ['Revisa el informe local. Para continuar con tu agente, copia el prompt y pega aquí su respuesta.', 'Review the local report. To continue with your agent, copy the prompt and paste its reply here.'],
+    reaLimit: ['El análisis es parcial y no recupera automáticamente todo el código fuente.', 'Analysis is partial and does not automatically recover all source code.'],
+    reaChangeFile: ['Cambiar archivo', 'Change file'],
+    reaClearCommand: ['Quitar comando', 'Clear command'],
+    reaChoose: ['Elegir archivo', 'Choose file'],
+    reaFolder: ['Carpeta del proyecto', 'Project folder'],
+    reaUp: ['Carpeta anterior', 'Parent folder'],
+    reaEmpty: ['No hay archivos en esta carpeta.', 'There are no files in this folder.'],
+    reaMore: ['Se muestran 500 resultados. Escribe más para acotar la búsqueda.', 'Showing 500 matches. Type more to narrow the search.'],
+    reaBadName: ['Este nombre de archivo no se puede insertar en el chat.', 'This file name cannot be inserted into the chat.'],
+    binaryTool: ['Inspección de binarios · basada en REA', 'Binary inspection · based on REA'],
+    binaryToolHint: ['Analiza manifiestos y recursos APK, DEX internos y cabeceras U-Boot. Reconstruye solo métodos DEX sencillos. REA: licencia MIT.', 'Inspect APK manifests and resources, embedded DEX, and U-Boot headers. Reconstructs simple DEX methods only. REA: MIT license.'],
+    useInChat: ['Usar en el chat', 'Use in chat'],
+    binaryRequest: ['Inspecciona el archivo /workspace/', 'Inspect the file /workspace/'],
+    moreRea: ['Más capacidades de REA se incorporarán por etapas.', 'More REA capabilities will be added in stages.'],
+    stringTool: ['Búsqueda de cadenas · inspirada en REA', 'String search · inspired by REA'],
+    stringToolHint: ['Busca texto ASCII en los primeros 16 MiB del archivo sin ejecutarlo.', 'Search ASCII text in the first 16 MiB of a file without executing it.'],
+    stringRequest: ['Busca la cadena [texto] en /workspace/', 'Search for the string [text] in /workspace/'],
+    jsTool: ['JavaScript y TypeScript · inspirada en REA', 'JavaScript and TypeScript · inspired by REA'],
+    jsToolHint: ['Revisa package.json y busca indicios de importaciones y mapas de código sin ejecutar el archivo.', 'Inspect package.json and find import and source-map hints without running the file.'],
+    jsRequest: ['Inspecciona el archivo JavaScript /workspace/', 'Inspect the JavaScript file /workspace/'],
     logout: ['Cerrar sesión', 'Sign out'],
     emptyTitle: ['¿En qué deberíamos trabajar?', 'What should we work on?'],
     noProjects: ['Agrega una carpeta de proyecto en la app de escritorio.', 'Add a project folder in the desktop app.'],
-    ask: ['Pregunta lo que quieras...', 'Ask anything...'],
+    ask: ['Pregunta lo que quieras... Usa @rea para investigar', 'Ask anything... Use @rea to investigate'],
+    reaHint: ['Elegir archivo del proyecto', 'Choose project file'],
     full: ['Acceso completo', 'Full access'],
     fullHint: ['Edita y ejecuta sin preguntar.', 'Edits and runs without asking.'],
     approval: ['Ejecutar con aprobación', 'Run with approval'],
@@ -64,9 +160,10 @@
     skills: ['Habilidades', 'Skills'],
     noSkills: ['No hay habilidades con ese nombre.', 'No skills with that name.'],
     read: ['Leído', 'Read'], find: ['Búsqueda', 'Searched'], apply_patch: ['Edición', 'Edited'],
-    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'],
+    exec_command: ['Comando', 'Ran command'], update_plan: ['Plan', 'Plan'], inspect_binary: ['Inspección de binario', 'Binary inspection'], search_binary_strings: ['Búsqueda de cadenas', 'String search'], inspect_javascript: ['Inspección de JavaScript', 'JavaScript inspection'],
     now: ['ahora', 'now'],
     searchChats: ['Buscar chats', 'Search chats'],
+    searchFiles: ['Buscar archivos', 'Search files'],
     noResults: ['Ningún chat coincide.', 'No chats match.'],
     rename: ['Renombrar', 'Rename'],
     renameTitle: ['Renombrar chat', 'Rename chat'],
@@ -483,6 +580,162 @@
     b.addEventListener('click', onClick);
     return b;
   }
+  function showReaInfo() {
+    closeDrawer();
+    sheet((box, close) => {
+      box.classList.add('rea-info');
+      const steps = el('ol');
+      for (const key of ['reaChooseStep', 'reaAskStep', 'reaResultStep']) steps.append(el('li', null, t(key)));
+      box.append(el('h3', null, 'REA (Beta)'), el('p', 'rea-path', t('reaCredit')), steps, el('p', null, t('reaLimit')));
+      const choose = el('button', 'btn-primary', t('reaChoose'));
+      choose.type = 'button';
+      choose.addEventListener('click', () => { close(); openReaPicker('/workspace'); });
+      box.append(choose);
+    });
+  }
+  function reaCommandTarget(draft) {
+    const match = draft.trim().match(/^(@rea +"\/workspace\/[^"\r\n]+") +\/(?:dependencies|ipa\s+[a-fA-F0-9]{16}|overlays|addr\s+0x[\da-fA-F]+|js\s+\S+|dex\s+\d+(?:\s+classes\d*\.dex)?|method\s+\S+(?:\s+\/page\s+\d+(?:\s+classes\d*\.dex)?|\s+\/batch\s+classes\d*\.dex)?)$/);
+    return match && match[1];
+  }
+  function insertReaTarget(draft, path) {
+    const target = reaCommandTarget(draft);
+    if (target) return target === '@rea "' + path + '"' ? draft : '@rea "' + path + '" ';
+    const hasRea = draft.split(/\s+/).some((word) => word.toLowerCase() === '@rea');
+    if (hasRea) {
+      const pattern = /(?:"(\/workspace\/[^"\r\n]+)"|`(\/workspace\/[^`\r\n]+)`|(\/workspace\/[^\s"`]+))/gi;
+      const iterator = draft.matchAll(pattern);
+      const matches = [iterator.next().value, iterator.next().value].filter(Boolean);
+      if (matches.length === 1) {
+        const match = matches[0];
+        const length = match[3] ? match[0].replace(/[,;:)]+$/, '').length : match[0].length;
+        const end = match.index + length;
+        return draft.slice(0, match.index) + '"' + path + '"' + draft.slice(end) + (end === draft.length ? ' ' : '');
+      }
+    }
+    const separator = draft.trim() && !/\s$/.test(draft) ? ' ' : '';
+    return draft + separator + (hasRea ? '' : '@rea ') + '"' + path + '" ';
+  }
+  function openReaPicker(initialPath) {
+    if (!S.project) { toast(t('pickProject')); return; }
+    sheet((box, close) => {
+      const title = el('h3', null, t('reaChoose'));
+      const pathLabel = el('div', 'rea-path');
+      const filter = el('input');
+      filter.type = 'search'; filter.placeholder = t('searchFiles');
+      filter.setAttribute('aria-label', t('searchFiles'));
+      box.classList.add('rea-picker');
+      const hint = el('div', 'rea-path');
+      hint.setAttribute('aria-live', 'polite');
+      const platform = el('select', 'rea-platform');
+      platform.setAttribute('aria-label', t('reaFormat'));
+      const all = el('option', null, t('reaAllFiles'));
+      all.value = '';
+      platform.append(all);
+      let selected = '';
+      const list = el('div', 'rea-files');
+      let current = initialPath;
+      let entries = [];
+      let parent = null;
+      let truncated = false;
+      let initial;
+      let timer;
+      const project = S.project;
+      let generation = 0;
+      function render() {
+        list.replaceChildren();
+        if (parent) {
+          const up = el('button', 'rea-file', '↑  ' + t('reaUp'));
+          up.type = 'button'; up.addEventListener('click', () => load(parent)); list.append(up);
+        }
+        const query = filter.value.toLowerCase();
+        const matches = entries.filter((entry) => entry.name.toLowerCase().includes(query));
+        for (const entry of matches) {
+          const row = el('button', 'rea-file', (entry.directory ? '▸  ' : '▧  ') + entry.name);
+          row.type = 'button';
+          const select = () => {
+            if (/["\r\n]/.test(entry.path)) return toast(t('reaBadName'));
+            input.value = insertReaTarget(input.value, entry.path);
+            close(); autosize(); input.focus();
+          };
+          row.addEventListener('click', entry.directory ? () => load(entry.path) : select);
+          list.append(row);
+          if (entry.directory && /\.app$/i.test(entry.name)) {
+            const inspect = el('button', 'rea-file', t('reaInspectApp') + ' · ' + entry.name);
+            inspect.type = 'button';
+            inspect.addEventListener('click', select);
+            list.append(inspect);
+          }
+        }
+        if (!matches.length) list.append(el('p', 'muted', t(query || selected ? 'reaNoMatch' : 'reaEmpty')));
+        if (truncated) list.append(el('p', 'muted', t('reaMore')));
+      }
+      async function load(path, query = '') {
+        clearTimeout(timer);
+        const requested = ++generation;
+        if (!box.isConnected || project !== S.project) return;
+        if (!query) filter.disabled = true;
+        list.replaceChildren();
+        try {
+          platform.disabled = true;
+          const data = await api('/api/rea-files', { project, path, query, filter: platform.value });
+          if (requested !== generation || !box.isConnected || project !== S.project) return;
+          if (!initial) {
+            for (const [name, extensions] of data.filters || []) {
+              const option = el('option', null, name + ' · ' + extensions.join(', '));
+              option.value = name;
+              platform.append(option);
+            }
+          }
+          hint.textContent = data.hint?.[es ? 0 : 1] || '';
+          selected = platform.value;
+          if (!query) initial = data;
+          current = data.path; entries = data.entries || []; parent = data.parent; truncated = data.truncated;
+          pathLabel.textContent = current; filter.value = query; render();
+        } catch (err) {
+          if (requested === generation && box.isConnected) {
+            platform.value = selected;
+            if (initial && !query) render();
+            toast(err.message);
+          }
+        } finally {
+          if (requested === generation) filter.disabled = platform.disabled = false;
+        }
+      }
+      filter.addEventListener('input', () => {
+        if (!initial) return;
+        platform.disabled = false;
+        clearTimeout(timer);
+        generation++;
+        const query = filter.value;
+        if (!initial.truncated || !query) {
+          entries = initial.entries;
+          truncated = initial.truncated;
+          return render();
+        }
+        list.replaceChildren();
+        timer = setTimeout(() => load(current, query), 220);
+      });
+      platform.addEventListener('change', async () => {
+        const query = filter.value;
+        await load(current);
+        if (query && box.isConnected && project === S.project && !filter.disabled) {
+          filter.value = query;
+          filter.dispatchEvent(new Event('input'));
+        }
+      });
+      box.append(title, pathLabel, platform, hint, filter, list);
+      queueMicrotask(() => load(current));
+    });
+  }
+  $('tools-btn').addEventListener('click', showReaInfo);
+  $('tools-chip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = $('tools-menu').hidden;
+    closePopovers();
+    $('tools-menu').hidden = !open;
+    $('tools-chip').setAttribute('aria-expanded', String(open));
+  });
+  $('rea-choose').addEventListener('click', () => { closePopovers(); openReaPicker('/workspace'); });
   function chatMenu(project, chat) {
     sheet((box, close) => {
       box.append(
@@ -592,6 +845,8 @@
   function closePopovers() {
     $('access-menu').hidden = true;
     $('slash').hidden = true;
+    $('tools-menu').hidden = true;
+    $('tools-chip').setAttribute('aria-expanded', 'false');
     S.browse = false;
     $('access-btn').setAttribute('aria-expanded', 'false');
     $('skills-btn').setAttribute('aria-expanded', 'false');
@@ -619,6 +874,10 @@
       $('access-menu').hidden = true;
       $('access-btn').setAttribute('aria-expanded', 'false');
     }
+    if (!inside('tools-menu') && !inside('tools-chip')) {
+      $('tools-menu').hidden = true;
+      $('tools-chip').setAttribute('aria-expanded', 'false');
+    }
     if (!inside('slash') && !inside('skills-btn') && e.target !== $('input')) {
       $('slash').hidden = true;
       S.browse = false;
@@ -626,7 +885,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (!$('access-menu').hidden || !$('slash').hidden)) closePopovers();
+    if (e.key === 'Escape' && (!$('access-menu').hidden || !$('slash').hidden || !$('tools-menu').hidden)) closePopovers();
   });
   document.querySelectorAll('#access-menu button').forEach((b) => b.addEventListener('click', async () => {
     closePopovers();
@@ -646,15 +905,32 @@
     const tl = $('timeline');
     tl.scrollTop = tl.scrollHeight;
   }
-  async function loadChat(force) {
+  let historyBefore = null;
+  let chatGeneration = 0;
+  let changingPage = false;
+  async function loadChat(force, before = force ? null : historyBefore) {
     if (!S.project || !S.chat) return renderChat();
-    const data = await api('/api/chat', { project: S.project, chat: S.chat, v: force ? 0 : S.v });
-    if (data.unchanged) return;
-    const stick = force || nearBottom();
+    if (!force && changingPage) return;
+    const project = S.project, chat = S.chat;
+    const generation = ++chatGeneration;
+    changingPage = force;
+    let data;
+    try {
+      data = await api('/api/chat', { project, chat, before, v: force ? 0 : S.v });
+    } finally {
+      if (generation === chatGeneration) changingPage = false;
+    }
+    if (generation !== chatGeneration || project !== S.project || chat !== S.chat || data.unchanged) return;
+    historyBefore = data.history_end < data.history_total ? data.history_end : null;
+    const stick = historyBefore === null && (force || nearBottom());
     S.v = data.v;
     S.data = data;
     renderChat();
-    if (stick) requestAnimationFrame(toBottom);
+    if (stick || force) requestAnimationFrame(() => {
+      if (generation !== chatGeneration) return;
+      if (stick) toBottom();
+      else $('timeline').scrollTop = 0;
+    });
   }
 
   function markdown(text, root) {
@@ -727,6 +1003,61 @@
   }
   const TOOL_ICON = { read: 'file', find: 'search', apply_patch: 'pencil', exec_command: 'term', update_plan: 'list' };
 
+  function historyNavigation(msgs, data) {
+    const {history_start: start, history_end: end, history_total: total} = data;
+    if (!start && !(end < total)) return;
+    const nav = el('div', 'history-nav');
+    const add = (key, before) => {
+      const link = el('button', 'chip', t(key));
+      link.type = 'button';
+      link.addEventListener('click', () => loadChat(true, before).catch(err => toast(err.message)));
+      nav.append(link);
+    };
+    if (start) add('olderMessages', start);
+    nav.append(el('span', 'muted', (start + 1) + '–' + end + ' / ' + total));
+    if (end < total) {
+      const next = end + data.history_size;
+      if (next < total) add('newerMessages', next);
+      add('latestMessages', null);
+    }
+    msgs.append(nav);
+  }
+
+  function reportPager(meta, output) {
+    const project = S.project, chat = S.chat;
+    const nav = el('nav', 'rea-pages');
+    nav.setAttribute('aria-label', t('reaPage'));
+    const prev = el('button', 'chip', t('reaPagePrev'));
+    const next = el('button', 'chip', t('reaPageNext'));
+    const count = el('span');
+    count.setAttribute('aria-live', 'polite');
+    prev.type = next.type = 'button';
+    let page = 0;
+    function refresh() {
+      prev.disabled = page === 0;
+      next.disabled = page + 1 >= meta.pages;
+      count.textContent = (page + 1) + ' / ' + meta.pages;
+    }
+    async function load(target) {
+      if (target < 0 || target >= meta.pages || (prev.disabled && next.disabled)) return;
+      prev.disabled = next.disabled = true;
+      try {
+        const data = await api('/api/rea-page', { project, chat, index: meta.index, version: meta.version, page: target });
+        if (!nav.isConnected || S.project !== project || S.chat !== chat) return;
+        output.textContent = data.content;
+        output.scrollTop = output.scrollLeft = 0;
+        page = target;
+      } catch (error) {
+        if (nav.isConnected) toast(error.message);
+      } finally { refresh(); }
+    }
+    prev.addEventListener('click', () => load(page - 1));
+    next.addEventListener('click', () => load(page + 1));
+    nav.append(prev, count, next);
+    refresh();
+    return nav;
+  }
+
   function renderChat() {
     const d = S.data && S.chat ? S.data : null;
     const msgs = $('messages');
@@ -737,6 +1068,7 @@
       S.cardKey = '';
       return;
     }
+    historyNavigation(msgs, d);
     for (const m of d.messages) {
       if (m.role === 'user') {
         msgs.append(el('div', 'msg user', m.content));
@@ -756,14 +1088,69 @@
         det.append(sum, diffView(m.changes));
         msgs.append(det);
       } else {
+        if (m.method_view) {
+          const view = m.method_view;
+          const panel = el('section', 'rea-preview');
+          const row = el('div', 'rea-preview-head');
+          const kind = t(view.kind);
+          row.append(el('span', 'muted', kind + (view.partial ? ' · ' + t('reaPartial') : '')));
+          row.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.text)) ? t('copied') : t('copyFail'))));
+          panel.append(el('strong', null, view.title));
+          if (view.references) panel.append(el('div', 'muted rea-references', t('reaReferences') + '\n' + view.references));
+          if (view.register_code) {
+            const heading = el('div', 'rea-preview-head');
+            heading.append(el('span', 'muted', t('reaRegisters')));
+            heading.append(button(t('reaCopy'), 'copy', '', async () => toast((await copyText(view.register_code)) ? t('copied') : t('copyFail'))));
+            panel.append(heading, el('pre', null, view.register_code));
+          }
+          panel.append(row, el('pre', null, view.text));
+          msgs.append(panel);
+        }
         const det = el('details', 'tool' + (m.failed ? ' failed' : ''));
         const sum = el('summary');
         const first = (m.content.split('\n')[0] || '').slice(0, 120);
-        sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, (T[m.name] ? t(m.name) : m.name) + ' · ' + first));
-        det.append(sum, el('pre', null, m.content));
+        const inspection = ['inspect_binary', 'inspect_javascript', 'search_binary_strings'].includes(m.name);
+        const reportTitle = inspection && !m.failed && m.content.trimStart().startsWith('{')
+          ? t('reaTechnicalReport') : (T[m.name] ? t(m.name) : m.name) + ' · ' + first;
+        sum.append(icon(TOOL_ICON[m.name] || 'wrench'), el('span', null, reportTitle));
+        const output = el('pre', null, m.content);
+        det.append(sum);
+        if (m.report_page) det.append(reportPager(m.report_page, output));
+        det.append(output);
+        const methods = m.method_view?.kind === 'reaAssembly' ? m.method_view.targets : m.methods;
+        if (methods?.length) {
+          const choices = el('div', 'rea-files');
+          const uses = {previous_refs:'reaPrevUses', next_refs:'reaNextUses', call:'reaCall', construct:'reaConstruct', reference:'reaUsage', write:'reaWrite', read_write:'reaReadWrite', declaration:'reaBack'};
+          choices.append(el('div', 'muted', t(methods[0].kind === 'bundle_executable' ? 'reaExecutable' : uses[methods[0].kind] ? 'reaReferences' : methods[0].kind?.endsWith('_excerpt') ? 'reaSource' : m.name === 'inspect_javascript' ? 'reaDeclarations' : m.method_view?.kind === 'reaAssembly' ? 'reaAddresses' : 'reaMethods')));
+          for (const method of methods) {
+            const prefix = uses[method.kind] ? t(uses[method.kind]) : method.kind === 'previous_excerpt' ? t('reaPrevExcerpt')
+              : method.kind === 'next_excerpt' ? t('reaNextExcerpt')
+              : method.kind === 'dex_batch' ? t('reaDexBatch')
+              : method.kind === 'dex_caller' ? t('reaDexCaller')
+              : method.kind === 'dex_call' ? t('reaDexCall')
+              : method.kind === 'launcher' ? t('reaLauncher')
+              : method.kind === 'module' ? t('reaModule') : method.kind === 'browse' ? t('reaBrowse') : method.kind === 'next' ? t('reaNext') : method.kind === 'pending' ? t('reaPending') : '';
+            const label = method.kind === 'address' ? `${t('reaOpenBlock')} ${method.label}`
+              : [prefix, method.label].filter(Boolean).join(' · ');
+            const button = el('button', 'rea-file', label);
+            button.type = 'button';
+            button.title = method.command.trim();
+            button.addEventListener('click', () => {
+              if (input.value.trim()) return toast(t('reaDraft'));
+              input.value = method.command;
+              autosize();
+              input.focus();
+              input.setSelectionRange(input.value.length, input.value.length);
+              toast(t('reaOpenSelection'));
+            });
+            choices.append(button);
+          }
+          msgs.append(choices);
+        }
         msgs.append(det);
       }
     }
+    if (d.history_end < d.history_total) historyNavigation(msgs, d);
     renderCards(d);
     renderTop();
   }
@@ -938,7 +1325,51 @@
   // ---------- composer and slash skills ----------
   const input = $('input');
   const fine = window.matchMedia('(pointer: fine)').matches;
+  function updateReaSuggestions() {
+    const row = $('rea-suggestions');
+    const selected = reaCommandTarget(input.value);
+    row.hidden = !selected && !/^@rea +"\/workspace\/[^"\r\n]+"$/.test(input.value.trim());
+    row.replaceChildren();
+    if (row.hidden) return;
+    const change = el('button', 'chip', t('reaChangeFile'));
+    change.type = 'button';
+    change.addEventListener('click', () => openReaPicker('/workspace'));
+    row.append(change);
+    if (selected) {
+      const clear = el('button', 'chip', t('reaClearCommand'));
+      clear.type = 'button';
+      clear.addEventListener('click', () => {
+        input.value = selected + ' ';
+        autosize();
+        input.focus();
+      });
+      row.append(clear);
+      return;
+    }
+    const options = [];
+    const target = input.value.trimEnd();
+    if (/\.(exe|dll|so|elf|dylib|macho)"$/i.test(target) || /\/[^/."]+"$/.test(target)) options.push(['reaDeps', '/dependencies']);
+    if (/\.(apk|dex)"$/i.test(target)) options.push(['reaListMethods', '/method *']);
+    if (/\.apk"$/i.test(target)) options.push(['reaOverlayList', '/overlays']);
+    options.push(['reaSummary'], ['reaEntry'], ['reaStorage']);
+    for (const [key, command] of options) {
+      const option = el('button', 'chip', t(key));
+      option.type = 'button';
+      option.title = t(key + 'Prompt');
+      option.addEventListener('click', () => {
+        input.value = input.value.trimEnd() + ' ' + (command || option.title);
+        if (command) toast(option.title);
+        autosize();
+        input.focus();
+        if (command === '/method *') {
+          input.setSelectionRange(input.value.length - 1, input.value.length);
+        }
+      });
+      row.append(option);
+    }
+  }
   function autosize() {
+    updateReaSuggestions();
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.34) + 'px';
     $('send').disabled = !input.value.trim();
@@ -959,22 +1390,29 @@
     }
     return S.skills;
   }
+  function reaQuery(text) {
+    const match = text.match(/(^|\s)(@[^\s]*)$/);
+    if (!match || !'rea'.startsWith(match[2].slice(1).toLowerCase())) return null;
+    return { start: text.length - match[2].length, query: match[2].slice(1).toLowerCase() };
+  }
   async function updateSlash() {
-    const q = S.browse ? { start: 0, query: '' } : slashQuery(input.value);
+    const rea = !S.browse && reaQuery(input.value);
+    const q = rea || (S.browse ? { start: 0, query: '' } : slashQuery(input.value));
     const box = $('slash');
     if (!q) {
       box.hidden = true;
       return;
     }
     let list;
-    try { list = await skills(); } catch (err) { toast(err.message); return; }
-    if (!S.browse && slashQuery(input.value)?.query !== q.query) return;
+    if (rea) list = [{ name: '@rea', description: t('reaHint') }];
+    else { try { list = await skills(); } catch (err) { toast(err.message); return; } }
+    if (!S.browse && (rea ? reaQuery(input.value)?.query : slashQuery(input.value)?.query) !== q.query) return;
     S.slash = list
-      .filter((s) => !q.query || s.name.toLowerCase().includes(q.query) || s.description.toLowerCase().includes(q.query))
+      .filter((s) => rea || !q.query || s.name.toLowerCase().includes(q.query) || s.description.toLowerCase().includes(q.query))
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.query)) - Number(!b.name.toLowerCase().startsWith(q.query)) || a.name.localeCompare(b.name));
     S.slashIndex = Math.min(S.slashIndex, Math.max(0, S.slash.length - 1));
     const title = el('div', 'micro pop-title');
-    title.append(el('span', null, t('skills')), el('span', null, t('count', { n: S.slash.length })));
+    title.append(el('span', null, t(rea ? 'tools' : 'skills')), el('span', null, t('count', { n: S.slash.length })));
     $('access-menu').hidden = true;
     box.replaceChildren(title);
     if (!S.slash.length) box.append(el('div', 'muted', t('noSkills')));
@@ -982,7 +1420,7 @@
       const b = el('button', i === S.slashIndex ? 'on' : '');
       b.type = 'button';
       b.setAttribute('role', 'option');
-      b.append(el('b', null, '/' + s.name), el('small', null, s.description));
+      b.append(el('b', null, s.name.startsWith('@') ? s.name : '/' + s.name), el('small', null, s.description));
       b.addEventListener('click', () => pickSkill(i));
       box.append(b);
     });
@@ -991,12 +1429,14 @@
   function pickSkill(i) {
     const s = S.slash[i];
     if (!s) return;
-    const q = slashQuery(input.value);
-    if (S.browse || !q) input.value = '/' + s.name + ' ' + input.value.trimStart();
-    else input.value = input.value.slice(0, q.start) + '/' + s.name + ' ';
+    const q = s.name === '@rea' ? reaQuery(input.value) : slashQuery(input.value);
+    const name = s.name.startsWith('@') ? s.name : '/' + s.name;
+    if (S.browse || !q) input.value = name + ' ' + input.value.trimStart();
+    else input.value = input.value.slice(0, q.start) + name + ' ';
     closePopovers();
     S.slashIndex = 0;
     autosize();
+    if (name === '@rea' && S.project) return openReaPicker('/workspace');
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
@@ -1040,7 +1480,7 @@
       S.v = 0;
       S.cardKey = null; // forces the cards to redraw, even to none
       S.reply = '';
-      const copied = await copyText(r.prompt);
+      const copied = r.prompt ? await copyText(r.prompt) : false;
       toast(copied ? t('copied') : t('sent'));
       await loadState();
       await loadChat(true);

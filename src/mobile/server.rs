@@ -5,7 +5,7 @@
 
 use super::auth::{Auth, LoginError};
 use super::e2e;
-use super::{Call, Command};
+use super::{Answer, Call, Command};
 use eframe::egui;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -432,10 +432,13 @@ fn handle(shared: &Shared, stream: TcpStream) {
         return error(&stream, 503, "The app is closing");
     }
     shared.ctx.request_repaint();
-    match rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(Ok(value)) => sealed_reply(200, &value),
-        Ok(Err(message)) => sealed_reply(400, &json!({ "error": message })),
-        Err(_) => error(&stream, 503, "The desktop app did not answer. Keep it open."),
+    let Ok(answer) = rx.recv_timeout(Duration::from_secs(20)) else {
+        return error(&stream, 503, "The desktop app did not answer. Keep it open.");
+    };
+    // Keep directory I/O on the existing connection thread.
+    match answer.and_then(Answer::resolve) {
+        Ok(value) => sealed_reply(200, &value),
+        Err(message) => sealed_reply(400, &json!({ "error": message })),
     }
 }
 
@@ -495,7 +498,32 @@ fn command_for(path: &str, args: &Value) -> Result<Command, u16> {
     Ok(match path {
         "/api/state" => Command::State,
         "/api/skills" => Command::Skills,
-        "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0) },
+        "/api/rea-files" => Command::ReaFiles {
+            project: text("project")?,
+            path: text("path")?,
+            filter: match args.get("filter") {
+                None => String::new(),
+                Some(Value::String(s)) if s.len() <= 64 => s.clone(),
+                _ => return Err(400),
+            },
+            query: match args.get("query") {
+                None => String::new(),
+                Some(Value::String(q)) if q.len() <= 1024 => q.clone(),
+                _ => return Err(400),
+            },
+        },
+        "/api/rea-page" => {
+            let number = |key: &str| args[key].as_u64().and_then(|v| usize::try_from(v).ok()).ok_or(400u16);
+            let version = text("version")?;
+            if version.len() != 16 || !version.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(400); }
+            Command::ReaPage { project: text("project")?, chat: text("chat")?, index: number("index")?, version, page: number("page")? }
+        }
+        "/api/chat" => Command::Chat { project: text("project")?, chat: text("chat")?, since: args["v"].as_u64().unwrap_or(0),
+            before: match args.get("before") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_u64().and_then(|v| usize::try_from(v).ok()).filter(|v| *v > 0).ok_or(400u16)?),
+            },
+        },
         "/api/send" => {
             let t = body()?;
             if t.text.trim().is_empty() {
@@ -572,6 +600,34 @@ mod tests {
         assert!(page(true).starts_with("<!doctype html>\n<html lang=\"es\">"));
         assert!(page(false).starts_with("<!doctype html>\n<html lang=\"en\">"));
         assert!(page(false).contains("id=\"intro\""));
+        assert!(page(true).contains("id=\"tools-btn\""));
+        assert!(page(true).contains("id=\"tools-chip\""));
+        assert!(SCRIPT.contains("@rea"));
+    }
+
+    #[test]
+    fn chat_history_cursor_must_be_a_positive_integer() {
+        for invalid in [json!(0), json!(-1), json!("24"), json!(1.5)] {
+            assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":invalid})), Err(400)));
+        }
+        assert!(matches!(command_for("/api/chat", &json!({"project":"p","chat":"c","before":24})), Ok(Command::Chat { before: Some(24), .. })));
+    }
+
+    #[test]
+    fn rea_report_page_validates_message_and_cursor() {
+        let request = json!({"project":"p","chat":"c","index":42,"version":"0123456789abcdef","page":0});
+        assert!(matches!(command_for("/api/rea-page", &request), Ok(Command::ReaPage { index:42, page:0, .. })));
+        for (key, value) in [("index",json!(-1)),("page",json!(1.2)),("version",json!("changed")),("chat",Value::Null)] {
+            let mut invalid = request.clone();
+            invalid[key] = value;
+            assert!(matches!(command_for("/api/rea-page", &invalid), Err(400)));
+        }
+    }
+
+    #[test]
+    fn rea_file_picker_requires_a_project_and_path() {
+        assert!(matches!(command_for("/api/rea-files", &json!({"project":"p", "path":"/workspace"})), Ok(Command::ReaFiles { .. })));
+        assert!(matches!(command_for("/api/rea-files", &json!({"project":"p"})), Err(400)));
     }
 
     #[test]
@@ -587,14 +643,21 @@ mod tests {
         let key = crate::mobile::auth::new_key();
         let (tx, rx) = mpsc::channel::<Call>();
         let server = Server::start(&key, tx, egui::Context::default(), Arc::new(AtomicBool::new(true))).unwrap();
-        // Stand-in for the window: answers every call, and echoes what it was sent.
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().to_owned();
+        std::fs::write(root.join("My Notes.apk"), []).unwrap();
+        std::fs::write(root.join("Other.apk"), []).unwrap();
         std::thread::spawn(move || {
             for call in rx {
                 let answer = match call.command {
+                    Command::ReaFiles { path, query, filter, .. } => {
+                        let _ = call.reply.send(Ok(Answer::ReaFiles { root: root.clone(), path, query, filter }));
+                        continue;
+                    }
                     Command::Send { text, .. } => json!({ "echo": text }),
                     _ => json!({ "projects": [] }),
                 };
-                let _ = call.reply.send(Ok(answer));
+                let _ = call.reply.send(Ok(Answer::Ready(answer)));
             }
         });
         let port = server.port;
@@ -673,6 +736,16 @@ mod tests {
         // Reads are POST only, so nothing ends up in a URL.
         assert!(send(port, &format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n")).starts_with("HTTP/1.1 405"));
 
+        let endpoint = "/api/rea-files";
+        let listing = call(endpoint, 3, json!({"project":"p","path":"/workspace","query":"notes"}));
+        assert!(listing.starts_with("HTTP/1.1 200") && !listing.contains("Notes.apk"));
+        let files = open(endpoint, 3, &listing);
+        assert_eq!(files["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(files["entries"][0]["path"], "/workspace/My Notes.apk");
+        let denied = call(endpoint, 4, json!({"project":"p","path":"/workspace/.."}));
+        assert!(denied.starts_with("HTTP/1.1 400"));
+        assert!(open(endpoint, 4, &denied)["error"].is_string());
+
         // Bodies over the limit are refused.
         let big = send(port, &format!("POST /api/send HTTP/1.1\r\nHost: {host}\r\nX-PWA: 1\r\nCookie: {token}\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1));
         assert!(big.starts_with("HTTP/1.1 413"), "{big}");
@@ -705,7 +778,7 @@ mod tests {
                     ], "pending_prompt": "PROMPT DEMO\n".repeat(40), "review": null }),
                     _ => json!({ "ok": true, "chat": "c", "prompt": "PROMPT DEMO" }),
                 };
-                let _ = call.reply.send(Ok(answer));
+                let _ = call.reply.send(Ok(Answer::Ready(answer)));
             }
         });
         let seconds = std::env::var("PWA_TUNNEL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
