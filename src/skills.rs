@@ -173,6 +173,12 @@ pub fn slash_query(text: &str) -> Option<(usize, &str)> {
         .then_some((start, query))
 }
 
+pub fn rea_query(text: &str) -> Option<(usize, &str)> {
+    let start = text.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
+    let query = text[start..].strip_prefix('@')?;
+    "rea".starts_with(&query.to_ascii_lowercase()).then_some((start, query))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,4 +211,13 @@ mod tests {
         assert_eq!(slash_query("crea un sitio"), None);
         assert_eq!(slash_query("/añ"), Some((0, "añ")));
     }
+    #[test]
+    fn rea_mention_matches_only_the_current_word() {
+        assert_eq!(rea_query("@"), Some((0, "")));
+        assert_eq!(rea_query("analiza @re"), Some((8, "re")));
+        assert_eq!(rea_query("name@example.com"), None);
+        assert_eq!(rea_query("@react"), None);
+        assert_eq!(rea_query("@rea "), None);
+    }
+
 }

@@ -24,7 +24,9 @@ use std::time::{Duration, Instant};
 pub enum Command {
     State,
     Skills,
-    Chat { project: String, chat: String, since: u64 },
+    ReaFiles { project: String, path: String, query: String, filter: String },
+    ReaPage { project: String, chat: String, index: usize, version: String, page: usize },
+    Chat { project: String, chat: String, since: u64, before: Option<usize> },
     Send { project: String, chat: Option<String>, text: String },
     Reply { project: String, chat: String, text: String },
     Decide { project: String, chat: String, index: usize, approve: bool },
@@ -36,9 +38,23 @@ pub enum Command {
     Access(String),
 }
 
+pub enum Answer {
+    Ready(Value),
+    ReaFiles { root: PathBuf, path: String, query: String, filter: String },
+}
+
+impl Answer {
+    pub fn resolve(self) -> Result<Value, String> {
+        match self {
+            Self::Ready(value) => Ok(value),
+            Self::ReaFiles { root, path, query, filter } => crate::actions::rea_files(&root, &path, &query, &filter),
+        }
+    }
+}
+
 pub struct Call {
     pub command: Command,
-    pub reply: Sender<Result<Value, String>>,
+    pub reply: Sender<Result<Answer, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

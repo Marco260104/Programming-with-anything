@@ -1,10 +1,13 @@
 # Build and package the Windows x64 executable with its license notices.
 param(
     [ValidatePattern('^[0-9a-fA-F]{40}$')]
-    [string]$SigningCertificateThumbprint
+    [string]$SigningCertificateThumbprint,
+    [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
+$OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $target = 'x86_64-pc-windows-msvc'
 $archiveName = 'Programming-with-anything-Portable-Windows-x64.zip'
 Push-Location $root
@@ -12,7 +15,7 @@ try {
     cargo build --release --locked --target $target --target-dir target
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed ($LASTEXITCODE)." }
 
-    $dist = New-Item -ItemType Directory -Force (Join-Path $root 'dist')
+    $dist = New-Item -ItemType Directory -Force $OutputDirectory
     $archive = Join-Path $dist.FullName $archiveName
     $exe = Join-Path $dist.FullName 'programming-with-anything.exe'
     Copy-Item -LiteralPath (Join-Path $root "target\$target\release\programming-with-anything.exe") -Destination $exe -Force
@@ -31,6 +34,7 @@ try {
         (Join-Path $root 'LICENSE')
         (Join-Path $root 'NOTICE')
         (Join-Path $root 'THIRD-PARTY-NOTICES.txt')
+        (Join-Path $root 'docs/licenses/REA-MIT.txt')
     )
     Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
     $checksums = foreach ($path in @($archive, $exe)) {

@@ -5,13 +5,79 @@
 use super::{App, truncate};
 use crate::flow::{self, StepState};
 use crate::history::{Access, Phase, Role};
-use crate::mobile::{Command, Event, Stage, Status};
+use crate::mobile::{Answer, Command, Event, Stage, Status};
 use crate::theme::{self, px};
 use crate::widgets;
 use eframe::egui::{self, Align2, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
+
+const HISTORY_PAGE: usize = 24;
+use crate::rea::report_pages;
+const REPORT_PAGE: usize = report_pages::PAGE_BYTES;
+
+fn rea_result(name: &str) -> bool {
+    matches!(name, "inspect_binary" | "inspect_javascript" | "search_binary_strings")
+}
+
+fn report_version(block: &str) -> String {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    block.hash(&mut hash);
+    format!("{:016x}", hash.finish())
+}
+
+fn report_page(text: &str, page: usize) -> Result<&str, String> {
+    report_pages::page(text, page).ok_or_else(|| "Invalid report page".to_owned())
+}
+
+fn read_report(block: &str, version: &str, page: usize) -> Result<Value, String> {
+    if report_version(block) != version { return Err("Report changed. Refresh the chat.".into()); }
+    let (name, content) = flow::stored_result(block).ok_or("Invalid report")?;
+    if !rea_result(&name) { return Err("Expected an REA result".into()); }
+    Ok(json!({"content":report_page(&content, page)?, "page":page, "pages":report_pages::count(&content)}))
+}
+
+#[test]
+fn report_pages_preserve_unicode_and_reject_stale_requests() {
+    let content = format!("{}🗒️{}", "a".repeat(REPORT_PAGE-1), "á".repeat(REPORT_PAGE));
+    let block = crate::actions::format_result("inspect_binary", &content);
+    let version = report_version(&block);
+    let mut all = String::new();
+    for index in 0..4 {
+        let result = read_report(&block, &version, index).unwrap();
+        all.push_str(result["content"].as_str().unwrap());
+    }
+    assert_eq!(all, content);
+    assert!(read_report(&block, &version, 4).is_err());
+    assert!(read_report(&block, &version, usize::MAX).is_err());
+    assert!(read_report(&block, "changed", 0).is_err());
+    let other = crate::actions::format_result("read", &content);
+    assert!(read_report(&other, &report_version(&other), 0).is_err());
+}
+
+fn history_window(len: usize, before: Option<usize>) -> std::ops::Range<usize> {
+    let end = before.unwrap_or(len).min(len);
+    end.saturating_sub(HISTORY_PAGE)..end
+}
+
+#[test]
+fn history_pages_cover_every_message_once() {
+    for len in [0, 1, 24, 25, 48, 71, 201] {
+        let mut page = history_window(len, None);
+        let mut seen = Vec::new();
+        loop {
+            assert!(page.len() <= HISTORY_PAGE);
+            seen.extend(page.clone().rev());
+            if page.start == 0 { break; }
+            let older = history_window(len, Some(page.start));
+            assert_eq!(history_window(len, Some(older.end + HISTORY_PAGE)), page);
+            page = older;
+        }
+        assert_eq!(seen, (0..len).rev().collect::<Vec<_>>());
+    }
+    assert_eq!(history_window(51, Some(usize::MAX)), 27..51);
+}
 
 fn phase_name(phase: Phase) -> &'static str {
     match phase {
@@ -89,7 +155,7 @@ impl App {
         self.review.as_ref().is_some_and(|r| r.project == project && r.chat == chat)
     }
 
-    fn mobile_command(&mut self, command: Command) -> Result<Value, String> {
+    fn mobile_command(&mut self, command: Command) -> Result<Answer, String> {
         match command {
             Command::State => {
                 let projects: Vec<Value> = self
@@ -128,7 +194,18 @@ impl App {
                     .collect();
                 Ok(json!({ "skills": skills }))
             }
-            Command::Chat { project, chat, since } => self.mobile_chat(&project, &chat, since),
+            Command::ReaFiles { project, path, query, filter } => {
+                let root = self.project_root(&project).ok_or("Project not found")?;
+                return Ok(Answer::ReaFiles { root, path, query, filter });
+            }
+            Command::ReaPage { project, chat, index, version, page } => {
+                let message = self.ws.projects.iter().find(|p| p.id == project)
+                    .and_then(|p| p.chats.iter().find(|c| c.id == chat))
+                    .and_then(|c| c.messages.get(index))
+                    .filter(|m| matches!(m.role, Role::Tool)).ok_or("Report not found")?;
+                read_report(&message.content, &version, page)
+            }
+            Command::Chat { project, chat, since, before } => self.mobile_chat(&project, &chat, since, before),
             Command::Send { project, chat, text } => {
                 if !self.ws.projects.iter().any(|p| p.id == project) {
                     return Err("Project not found".into());
@@ -202,10 +279,10 @@ impl App {
                 self.dirty = true;
                 Ok(json!({ "ok": true }))
             }
-        }
+        }.map(Answer::Ready)
     }
 
-    fn mobile_chat(&self, project: &str, chat_id: &str, since: u64) -> Result<Value, String> {
+    fn mobile_chat(&self, project: &str, chat_id: &str, since: u64, before: Option<usize>) -> Result<Value, String> {
         let chat = self
             .ws
             .projects
@@ -214,13 +291,15 @@ impl App {
             .and_then(|p| p.chats.iter().find(|c| c.id == chat_id))
             .ok_or("Chat not found")?;
         let review = self.review.as_ref().filter(|r| r.project == project && r.chat == chat_id);
+        let window = history_window(chat.messages.len(), before);
         // A cheap fingerprint so an unchanged chat costs the phone a few bytes.
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        window.hash(&mut hasher);
         (chat.updated_at, chat.messages.len(), phase_name(chat.phase), chat.title.as_str()).hash(&mut hasher);
         chat.pending_prompt.as_ref().map(String::len).hash(&mut hasher);
         if let Some(review) = review {
             for step in &review.steps {
-                format!("{:?}", step.state).hash(&mut hasher);
+                step.state.hash(&mut hasher);
             }
         }
         let version = hasher.finish() >> 11; // stays exact as a JavaScript number
@@ -228,18 +307,24 @@ impl App {
             return Ok(json!({ "unchanged": true, "v": version }));
         }
         let es = self.spanish();
-        let messages: Vec<Value> = chat
-            .messages
+        let messages: Vec<Value> = chat.messages[window.clone()]
             .iter()
-            .filter_map(|m| match m.role {
+            .enumerate()
+            .filter_map(|(index, m)| match m.role {
                 Role::User => Some(json!({ "role": "user", "content": truncate(&m.content, 40_000) })),
                 Role::Assistant => Some(json!({ "role": "assistant", "content": truncate(&m.content, 60_000) })),
                 Role::Tool => flow::stored_result(&m.content).map(|(name, content)| {
+                    let paged = rea_result(&name) && content.len() > REPORT_PAGE;
+                    let page = paged.then(|| json!({"index":window.start + index,"version":report_version(&m.content),
+                        "pages":report_pages::count(&content)}));
                     let failed = content.starts_with("SKIPPED") || content.starts_with("READ_ONLY") || content.contains("Exit code: 1");
                     json!({
                         "role": "tool",
                         "name": name,
-                        "content": truncate(&content, 6_000),
+                        "method_view": crate::rea::method_view::preview(&name, &content),
+                        "methods": crate::actions::method_choices(&name, &content),
+                        "report_page": page,
+                        "content": if paged { report_page(&content, 0).unwrap_or_default().to_owned() } else { truncate(&content, 6_000) },
                         "failed": failed,
                         "changes": m.changes.as_deref().map(|c| truncate(c, 60_000)),
                     })
@@ -275,8 +360,12 @@ impl App {
             "v": version,
             "title": chat.title,
             "phase": phase_name(chat.phase),
+            "history_size": HISTORY_PAGE,
+            "history_start": window.start,
+            "history_end": window.end,
+            "history_total": chat.messages.len(),
             "messages": messages,
-            "pending_prompt": if chat.phase == Phase::AwaitingResponse { chat.pending_prompt.clone() } else { None },
+            "pending_prompt": if chat.phase == Phase::AwaitingResponse { chat.pending_prompt.as_deref() } else { None },
             // After the actions run, the packet carries their results back to the agent.
             "pending_kind": if chat.messages.last().is_some_and(|m| m.role == Role::Tool) { "results" } else { "request" },
             "review": review,

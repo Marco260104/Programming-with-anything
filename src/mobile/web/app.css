@@ -195,6 +195,9 @@ svg.fill { fill: currentColor; stroke: none; }
 .chat-row:hover, .chat-row:active { background: var(--hover); }
 .chat-row .dot { position: absolute; left: 19px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--live); box-shadow: 0 0 8px var(--live); animation: pulse 1.6s ease-in-out infinite; }
 .muted { padding: 4px 12px 12px 39px; }
+.rea-pages { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 8px 0; font-size: 12px; }
+.rea-pages button:disabled { opacity: .45; }
+.rea-references { white-space: pre-line; overflow-wrap: anywhere; }
 .drawer-foot { display: flex; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); }
 .drawer-foot .icon-btn { color: var(--mute); }
 
@@ -220,7 +223,9 @@ details.tool summary::-webkit-details-marker { display: none; }
 details.tool summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 details.tool summary svg { width: 16px; height: 16px; color: var(--mute); }
 details.tool.failed summary, details.tool.failed summary svg { color: var(--red); }
-details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280px; overflow: auto; padding: 12px 14px; font: 12px/1.5 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rea-preview { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px 0; overflow-wrap: anywhere; min-width: 0; }
+.rea-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rea-preview pre, details.tool pre { margin: 0; border-top: 1px solid var(--line); max-height: 280px; overflow: auto; padding: 12px 14px; font: 12px/1.5 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- action cards ---------- */
 .card { margin: 18px 0 4px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset; animation: rise .35s var(--ease) both; display: grid; gap: 12px; }
@@ -275,6 +280,10 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 .sheet { margin: 0 8px calc(8px + var(--safe-b)); padding: 16px; display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow); animation: rise .28s var(--ease) both; }
 .sheet h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .sheet p { margin: 0; color: var(--soft); font-size: 14px; }
+.sheet.rea-info ol { display: grid; gap: 10px; padding-inline-start: 22px; margin: 0; font-size: 14px; line-height: 1.45; }
+.sheet.rea-info li::marker { color: var(--mute); font-weight: 650; }
+.sheet.rea-info, .sheet.rea-picker { min-width: 0; grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - 24px - var(--safe-b)); overflow-y: auto; }
+.sheet .rea-platform { width: 100%; min-width: 0; height: 42px; padding: 0 10px; font: 14px var(--sans); color: var(--ink); background: var(--sunk); border: 1px solid var(--line-2); border-radius: var(--r-md); }
 .sheet input { width: 100%; height: 46px; padding: 0 14px; font: 15px var(--sans); color: var(--ink); background: var(--sunk); border: 1px solid var(--line-2); border-radius: var(--r-md); }
 .sheet input:focus { outline: none; border-color: var(--focus-edge); box-shadow: 0 0 0 4px var(--focus-ring); }
 .sheet .menu-item { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 12px; font-size: 15px; font-weight: 550; border-radius: var(--r-md); }
@@ -289,6 +298,8 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 #input { display: block; width: 100%; resize: none; border: 0; outline: none; background: none; color: var(--ink); font: 15.5px/1.45 var(--sans); max-height: 32vh; padding: 14px 18px 6px; }
 #input::placeholder { color: var(--mute); }
 .composer-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px 10px; }
+.history-nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 8px 0; }
+#rea-suggestions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
 .chip { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); font-size: 13px; font-weight: 550; color: var(--soft); white-space: nowrap; min-width: 0; transition: background .15s, color .15s; }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip svg { width: 15px; height: 15px; }
@@ -332,3 +343,10 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.rea-files { max-height: 48vh; overflow-y: auto; display: grid; gap: 2px; }
+.rea-file { display: flex; width: 100%; text-align: left; align-items: center; gap: 10px; padding: 10px; border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.rea-file:hover, .rea-file:focus-visible { background: var(--hover); }
+.rea-path { font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.composer-bar { overflow-x: auto; }
+.composer-bar .send { flex: 0 0 auto; }
