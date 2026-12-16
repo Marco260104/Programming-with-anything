@@ -294,9 +294,11 @@ pub(crate) const REA_WORKFLOW: &str = "REA INVESTIGATION: The user selected @rea
 
 pub const WORK_REPLY_CONTRACT: &str = "REQUIRED REPLY FORMAT FOR PROJECT ACTIONS:\n\
 Your reply will be pasted into a separate desktop app. The app runs the actions described in your text. You do not call or need any tools in WhatsApp or in this chat.\n\
+For requests to explain, summarize, or understand the project, use read-only workspace tools such as read or find to inspect real project files, then answer from the results.\n\
+Use actions that can modify the project only when the user asks for a change, even with Full access. If their intent is unclear, ask before making changes.\n\
 When asked to create or change files, output only plain-text blocks with three lines: <programming-with-anything-tool>, a valid JSON object with name and arguments, and </programming-with-anything-tool>. Start the response with the opening tag. Use apply_patch for file changes and read if you first need the existing file contents. Encode newlines inside JSON strings as \\n. Put all source code inside the patch string.\n\
 Do not add headings, explanations, a code fence around the tags, or instructions for the user to save the files. Skill instructions guide the content of the files. This reply format takes precedence over any response style prescribed by a skill.\n\
-Wait for the desktop app's results before you report changes. Use ordinary prose if the user only asks a question or if you are giving a final answer after the app has returned results.";
+Wait for the desktop app's results before you report changes. Use ordinary prose once you have enough evidence to answer a question or report the final result.";
 
 const RESPONSE_STYLE: &str = "FINAL RESPONSE STYLE: Apply this only when no tool call is required. Answer the user's current question naturally and directly in the configured language. Keep it concise. For a structured answer or project overview with several features, use real Markdown headings and bullet lists: give a short summary, then group the features under a heading instead of leaving each one as a plain paragraph. Keep simple answers as concise prose. Do not provide an audit report, tool transcript, command output, or file path list unless the user asks for those details. State only useful results and limitations; never invent work.";
 
