@@ -161,7 +161,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .social:hover, .social:active { color: var(--ink); background: var(--raise); transform: translateY(-1px); }
 
 /* ---------- workspace shell ---------- */
-.app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; animation: fade .3s ease both; }
+.app { position: fixed; inset: 0; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, auto); animation: fade .3s ease both; }
 .top { display: flex; align-items: center; gap: 4px; height: calc(58px + var(--safe-t)); padding: var(--safe-t) 8px 0; background: linear-gradient(var(--bg) 70%, var(--bg-clear)); z-index: 5; }
 .icon-btn { display: grid; place-items: center; width: 40px; height: 40px; flex: none; color: var(--soft); border-radius: 50%; transition: background .15s, color .15s; }
 .icon-btn:hover, .icon-btn:active { background: var(--hover); color: var(--ink); }
@@ -202,7 +202,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .drawer-foot .icon-btn { color: var(--mute); }
 
 /* ---------- timeline ---------- */
-.timeline { overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 16px; -webkit-overflow-scrolling: touch; }
+.timeline { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 16px; -webkit-overflow-scrolling: touch; }
 .empty { min-height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; gap: 16px; padding: 24px 8px 72px; animation: rise .5s var(--ease) both; }
 .empty-logo { width: 52px; height: 53px; filter: var(--logo-glow); }
 .empty h2 { margin: 0; font-size: clamp(21px, 6vw, 27px); font-weight: 650; letter-spacing: -.015em; line-height: 1.2; }
@@ -292,10 +292,10 @@ details.tool .diff { margin: 0; border: 0; border-top: 1px solid var(--line); bo
 @media (min-width: 760px) { .sheet { width: 420px; justify-self: center; } }
 
 /* ---------- composer (same anatomy as the desktop) ---------- */
-.composer-wrap { position: relative; padding: 6px 12px calc(12px + var(--safe-b)); background: linear-gradient(var(--bg-clear), var(--bg) 22%); }
+.composer-wrap { position: relative; max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 12px calc(12px + var(--safe-b)); background: linear-gradient(var(--bg-clear), var(--bg) 22%); }
 .composer { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow); transition: border-color .2s, box-shadow .2s; }
 .composer:focus-within { border-color: var(--focus-edge); }
-#input { display: block; width: 100%; resize: none; border: 0; outline: none; background: none; color: var(--ink); font: 15.5px/1.45 var(--sans); max-height: 32vh; padding: 14px 18px 6px; }
+#input { display: block; width: 100%; resize: none; overflow-y: auto; overscroll-behavior: contain; border: 0; outline: none; background: none; color: var(--ink); font: 15.5px/1.45 var(--sans); max-height: min(32dvh, 200px); padding: 14px 18px 6px; }
 #input::placeholder { color: var(--mute); }
 .composer-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px 10px; }
 .history-nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 8px 0; }
