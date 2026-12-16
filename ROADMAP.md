@@ -1,13 +1,13 @@
 # Open contribution ideas
 
-Choose an open issue below and leave a comment before starting work. Each issue describes a small deliverable and how to check it.
+Choose an open issue below and leave a comment before starting work. Each issue describes a concrete change and how to verify it.
 
-| Area | First contribution |
+| Area | Contribution |
 | --- | --- |
-| Getting started | [Add a first-edit walkthrough to the setup guide](https://github.com/Marco260104/Programming-with-anything/issues/58) |
-| Mobile access | [Document how mobile access links are created and refreshed](https://github.com/Marco260104/Programming-with-anything/issues/59) |
-| REA | [Add a reproducible read-only REA example for JavaScript](https://github.com/Marco260104/Programming-with-anything/issues/60) |
-| Linux | [Clarify Linux portable download and launch instructions](https://github.com/Marco260104/Programming-with-anything/issues/61) |
-| Spanish guide | [Add a Spanish example of reviewing an edit for approval](https://github.com/Marco260104/Programming-with-anything/issues/62) |
+| Tests and safety | [Add focused tests for workspace path rejection](https://github.com/Marco260104/Programming-with-anything/issues/58) |
+| Getting started | [Document a first edit with Run with approval](https://github.com/Marco260104/Programming-with-anything/issues/59) |
+| REA and Spanish | [Translate REA JavaScript size-limit errors](https://github.com/Marco260104/Programming-with-anything/issues/60) |
+| Documentation | [Fix garbled punctuation in contributor docs](https://github.com/Marco260104/Programming-with-anything/issues/61) |
+| Terminal | [Show progress for long-running commands](https://github.com/Marco260104/Programming-with-anything/issues/62) |
 
 Browse the [current good first issues](https://github.com/Marco260104/Programming-with-anything/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and read the [contribution guide](CONTRIBUTING.md) before opening a PR against develop.

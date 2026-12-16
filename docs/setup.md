@@ -21,7 +21,7 @@ Start a message with `/name` (or pick one from **Habilidades / Skills**) to incl
 
 ## Earlier history
 
-**Settings â†’ Previous history** imports projects and chats from the Electron version.
+**Settings → Previous history** imports projects and chats from the Electron version.
 
 ## Troubleshooting
 
@@ -39,4 +39,4 @@ cargo build --release
 
 Programming with anything is licensed under the Apache License 2.0.
 
-[Architecture](../ARCHITECTURE.md) Â· [Security](../SECURITY.md) Â· [License](../LICENSE)
+[Architecture](../ARCHITECTURE.md) · [Security](../SECURITY.md) · [License](../LICENSE)

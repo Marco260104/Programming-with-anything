@@ -23,10 +23,10 @@ After changing dependencies, regenerate the notices with `python scripts/third-p
 
 Open a pull request against `develop`, one topic per PR, with **Allow edits by maintainers** turned on. Fill in the template:
 
-- **Why** â€” the root cause or user problem.
-- **What changed** â€” the behaviour change, not a file list.
-- **Test** â€” the test you added or the checks you ran, or `No test: <reason>`.
-- **Screenshots** â€” before and after for interface changes, or `No visual change: <reason>`.
+- **Why** — the root cause or user problem.
+- **What changed** — the behaviour change, not a file list.
+- **Test** — the test you added or the checks you ran, or `No test: <reason>`.
+- **Screenshots** — before and after for interface changes, or `No visual change: <reason>`.
 
 When the tool protocol, prompt framing or a module boundary changes, update [ARCHITECTURE.md](ARCHITECTURE.md) in the same PR.
 
