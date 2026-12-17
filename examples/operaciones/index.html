@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Meridiano · Operaciones</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f1f2ed;
+      color: #192f2e;
+      font:
+        16px system-ui,
+        sans-serif;
+    }
+    header {
+      background: #143f40;
+      color: white;
+      padding: 20px 6%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header strong {
+      font: 26px Georgia;
+    }
+    main {
+      max-width: 1050px;
+      margin: 48px auto;
+      padding: 0 24px;
+    }
+    h1 {
+      font: clamp(38px, 6vw, 64px) Georgia;
+      margin: 0 0 20px;
+    }
+    h2 {
+      font: 26px Georgia;
+    }
+    section,
+    form {
+      padding: 24px;
+      background: #fff;
+      border: 1px solid #ccd6cd;
+      border-radius: 14px;
+      margin: 18px 0;
+    }
+    form {
+      max-width: 440px;
+      margin: 10vh auto;
+    }
+    label {
+      display: block;
+      margin: 12px 0;
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      padding: 10px;
+      border: 1px solid #a3b4aa;
+      border-radius: 6px;
+    }
+    input {
+      width: 100%;
+    }
+    button {
+      background: #165351;
+      color: white;
+      cursor: pointer;
+    }
+    header button {
+      border-color: #648e86;
+    }
+    .controls,
+    .metrics {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .metrics section {
+      flex: 1;
+      margin-bottom: 0;
+    }
+    .metrics strong {
+      display: block;
+      font: 36px Georgia;
+      margin-top: 8px;
+    }
+    svg {
+      width: 100%;
+      height: 155px;
+    }
+    .bar {
+      fill: #408278;
+      transform-origin: bottom;
+      animation: grow 0.45s ease-out;
+    }
+    @keyframes grow {
+      from {
+        opacity: 0.2;
+        transform: scaleY(0.2);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+      }
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    td,
+    th {
+      padding: 10px 4px;
+      border-bottom: 1px solid #dce3dc;
+    }
+    small {
+      color: #45655d;
+    }
+  </style>
+  <header>
+    <strong>Meridiano</strong><button id="logout" hidden>Salir</button>
+  </header>
+  <main>
+    <form id="login">
+      <h1>Acceso</h1>
+      <p>Panel de operaciones · Cuenta de prueba</p>
+      <small>Usa demo@meridiano.test y la clave demo2026.</small
+      ><label>Correo<input type="email" id="email" required /></label
+      ><label>Clave<input type="password" id="password" required /></label
+      ><button>Entrar</button>
+      <p role="alert" id="error"></p>
+    </form>
+    <div id="dashboard" hidden>
+      <h1>Operaciones</h1>
+      <div class="controls">
+        <label
+          >Región
+          <select id="region">
+            <option>Todas</option>
+            <option>Costa</option>
+            <option>Sierra</option>
+          </select></label
+        ><label
+          >Estado
+          <select id="statusFilter">
+            <option>Todos</option>
+            <option>Entregado</option>
+            <option>En tránsito</option>
+          </select></label
+        >
+      </div>
+      <div class="metrics">
+        <section>Envíos<strong id="count"></strong></section>
+        <section>Unidades<strong id="total"></strong></section>
+      </div>
+      <section>
+        <h2>Volumen por día</h2>
+        <svg
+          viewBox="0 0 600 150"
+          role="img"
+          aria-label="Unidades por día de lunes a viernes"
+          id="chart"
+        ></svg>
+      </section>
+      <section>
+        <h2>Registro de envíos</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Envío</th>
+              <th>Región</th>
+              <th>Estado</th>
+              <th>Unidades</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    const el = (id) => document.getElementById(id);
+    const shipments = Array.from({ length: 15 }, (_, i) => ({
+      id: 3100 + i,
+      region: i % 2 ? "Costa" : "Sierra",
+      status: i % 3 ? "Entregado" : "En tránsito",
+      units: 12 + ((i * 17) % 73),
+      day: i % 5,
+    }));
+    function render() {
+      const data = shipments.filter(
+        (s) =>
+          (el("region").value === "Todas" || s.region === el("region").value) &&
+          (el("statusFilter").value === "Todos" ||
+            s.status === el("statusFilter").value),
+      );
+      el("rows").innerHTML = data
+        .map(
+          (s) =>
+            `<tr><td>MR-${s.id}</td><td>${s.region}</td><td>${s.status}</td><td>${s.units}</td></tr>`,
+        )
+        .join("");
+      el("count").textContent = data.length;
+      el("total").textContent = data.reduce((sum, s) => sum + s.units, 0);
+      const volumes = ["Lun", "Mar", "Mié", "Jue", "Vie"].map((label, i) => ({
+        label,
+        value: data
+          .filter((s) => s.day === i)
+          .reduce((sum, s) => sum + s.units, 0),
+      }));
+      el("chart").innerHTML = volumes
+        .map(({ label, value }, i) => {
+          const h = value / 2,
+            x = i * 120 + 15;
+          return `<rect class="bar" x="${x}" y="${120 - h}" width="76" height="${h}" rx="4"/><text x="${x}" y="${112 - h}">${value}</text><text x="${x}" y="145">${label}</text>`;
+        })
+        .join("");
+    }
+    function session(active) {
+      el("login").hidden = active;
+      el("dashboard").hidden = !active;
+      el("logout").hidden = !active;
+      if (active) render();
+    }
+    el("login").onsubmit = (e) => {
+      e.preventDefault();
+      if (
+        el("email").value !== "demo@meridiano.test" ||
+        el("password").value !== "demo2026"
+      ) {
+        el("error").textContent = "Revisa el correo y la clave.";
+        return;
+      }
+      sessionStorage.setItem("meridiano", "demo");
+      el("login").reset();
+      el("error").textContent = "";
+      session(true);
+    };
+    el("logout").onclick = () => {
+      sessionStorage.removeItem("meridiano");
+      session(false);
+    };
+    el("region").onchange = el("statusFilter").onchange = render;
+    session(sessionStorage.getItem("meridiano") === "demo");
+  </script>
+</html>

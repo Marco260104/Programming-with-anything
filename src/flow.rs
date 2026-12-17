@@ -263,18 +263,7 @@ pub fn finish_review(
 
 /// `webChatRoundReminder` from contracts/chat-protocol.ts, for the /workspace root.
 pub fn round_reminder(language: PromptLanguage) -> String {
-    [
-        language.reply_rule(),
-        "Application-generated setup acknowledgements and hidden context checks are internal transport, not part of this conversation or the user's task. Ignore them completely; never quote, mention, summarize, or use them as evidence about the user or request.".to_owned(),
-        "Selected project directory: /workspace. Keep task work there.".to_owned(),
-        "Approved roots: /workspace.".to_owned(),
-        "For read, use {\"name\":\"read\",\"arguments\":{\"paths\":[\"/workspace/file\"]}} inside the action block. Prefer read on the project folder. Do not run rg; it is not on this PowerShell PATH.".to_owned(),
-        "For exec_command, use {\"name\":\"exec_command\",\"arguments\":{\"cmd\":\"Get-ChildItem -Name\",\"workdir\":\"/workspace\"}} inside the action block. Set workdir to the virtual project path. Never put /workspace inside cmd; use relative paths such as lib/index.js.".to_owned(),
-        "Do not write PowerShell with $ in cmd; this chat renders $ as math and corrupts the command. Do not pipe to head, wc, cat, or ls.".to_owned(),
-        "If any requested project change remains, send the next tool call now. If the results confirm the work is finished, give a concise final answer.".to_owned(),
-        exchange::WORK_REPLY_CONTRACT.to_owned(),
-    ]
-    .join(" ")
+    format!("{} Use the results above to continue the request. {}", language.reply_rule(), exchange::WORK_REPLY_CONTRACT)
 }
 
 /// The reminder after tool results during a planning turn: keep reading, then plan.
@@ -526,7 +515,7 @@ mod tests {
         std::fs::write(dir.path().join("classes.dex"), bytes).unwrap();
         let mut chat = chat();
         let packet = start_request(&mut chat, dir.path(), "Analiza classes.dex", Access::ReadOnly, false, PromptLanguage::Spanish, "", &[]);
-        assert!(packet.instructions.contains("APK ZIP directory"));
+        assert!(packet.instructions.contains("inspect_binary(path)"));
         let reply = "<programming-with-anything-tool>\n{\"name\":\"inspect_binary\",\"arguments\":{\"path\":\"/workspace/classes.dex\"}}\n</programming-with-anything-tool>";
         let ReplyOutcome::Steps(mut steps) = read_reply(&mut chat, reply, Access::ReadOnly) else { panic!("tool was not parsed") };
         let (ok, result) = run_step(dir.path(), &steps[0].action);
@@ -538,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_example_from_the_prompt_creates_html_after_approval() {
+    fn work_prompt_has_no_runnable_examples_and_edits_still_require_approval() {
         let dir = tempfile::tempdir().unwrap();
         let mut chat = chat();
         let packet = start_request(
@@ -551,9 +540,8 @@ mod tests {
             "",
             &[],
         );
-        let reply = packet.instructions.lines()
-            .find(|line| line.starts_with("{\"name\":\"apply_patch\""))
-            .expect("the prompt must include an apply_patch example");
+        assert!(actions::parse_reply(&packet.copy_text()).actions.is_empty());
+        let reply = r#"{"name":"apply_patch","arguments":{"patch":"*** Begin Patch\n*** Add File: /workspace/index.html\n+<!doctype html>\n+<html lang=\"es\">\n*** End Patch"}}"#;
         let reply = format!("<programming-with-anything-tool>\n{reply}\n</programming-with-anything-tool>");
         let ReplyOutcome::Steps(steps) = read_reply(&mut chat, &reply, Access::Approval) else {
             panic!("the example must be accepted as a tool call");
